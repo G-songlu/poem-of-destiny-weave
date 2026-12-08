@@ -65,31 +65,15 @@ _PUBLIC_KNOWLEDGE_SOURCES = tuple(key for key in SOURCE_LABELS if key != "haewoo
 
 
 _FIELD_HELP = {
-    "action": "操作", "dossierId": "档案ID", "branchId": "方向(默认main)",
-    "protagonistId": "主控ID", "openingId": "开局模组ID", "saveId": "存档ID",
-    "sourceRef": "来源标识", "fromSourceRef": "现装源标识",
-    "refId": "原文标识", "uid": "条目UID", "versionId": "版本ID",
-    "expectedRevision": "上次修订号", "operationId": "幂等操作ID",
-    "data": "操作载荷", "stage": "创作阶段", "detail": "摘要或完整", "query": "检索词",
-    "offset": "续读偏移", "limit": "最大条数", "sources": "检索来源",
-    "sourceIds": "仿真书ID", "userQuote": "玩家确认原话", "confirmed": "是否确认",
-    "contentSHA256": "正文SHA-256", "enabled": "开关", "title": "标题",
-    "content": "正文", "name": "名称", "tier": "生命层级", "lifeTier": "生命层级",
-    "kind": "类型", "templateSpec": "角色模板声明",
-    "structuredDraft": "战斗构筑草稿", "eventGraph": "事件拓扑图",
-    "combatEnabled": "启用战斗构筑", "worldbookFields": "条目元字段", "manuscript": "档案正文",
-    "merge": "增量合并(默认true)", "entryHashes": "逐条哈希表",
-    "leftNodeId": "左节点ID", "rightNodeId": "右节点ID",
-    "targetKey": "构筑标识", "left": "左角色", "right": "右角色",
-    "format": "导出格式", "save_id": "存档ID", "protagonist_id": "主控ID", "chronicle_id": "编年ID",
-    "expected_revision": "上次修订号", "mode": "模式", "tab": "目标页签", "status": "状态",
-    "entry": "扩展条目对象", "draft": "扩展草案", "draftId": "扩展草案ID", "id": "记录ID",
-    "uids": "条目UID列表", "fromRevision": "起始修订号",
-    "toRevision": "目标修订号", "targetRevision": "回滚目标修订号",
-    "packId": "现装扩展ID", "saveRef": "存档楼层", "swipe": "刷卡序号",
-    "sourceLabel": "来源标签", "includeCombat": "含战斗体检(默认true)",
-    "origin_statement": "出处声明",
-    "reportKey": "战报ID", "runId": "仿真ID", "entryId": "条目ID",
+    "fromSourceRef": "现装源ID",
+    "operationId": "幂等ID",
+    "templateSpec": "模板声明",
+    "structuredDraft": "构筑草稿", "eventGraph": "事件图",
+    "worldbookFields": "元字段",
+    "merge": "增量合并", "entryHashes": "逐条哈希",
+    "targetKey": "构筑ID",
+    "packId": "现装ID", "saveRef": "楼层", "swipe": "刷卡号",
+    "origin_statement": "出处",
 }
 
 
@@ -103,17 +87,17 @@ def _tool(name: str, description: str, fields: dict, *required: str) -> dict:
 
 
 TOOLS = [
-    {**_tool("md_open_page", "在右栏展示档案、构筑、战报、主控、试戏或分区入口；推送后须告知玩家右栏入口与页签。",
+    {**_tool("md_open_page", "右栏展示档案、构筑、战报、主控、试戏或分区入口。",
              {**_CONTEXT, **PAGE_FIELDS, "sourceRef": _STR, "left": _STR, "right": _STR, "refId": _STR,
               "stage": _string("", "free", "appearance", "voices", "formal_entry", "combat", "profile", "skills", "biography"),
-              "buildBoard": {"type": "object", "description": "构筑展板：{title,plans:[{name,skills?,ascensions?,laws?,attributes?,resources?,equipment?}]}"},
+              "buildBoard": {"type": "object", "description": "构筑展板:{title,plans:[{name,skills,ascensions,equipment}]}"},
               "actionInfo": _STR, "reportKey": _STR, "caseId": _STR, "round": _INT,
               "rehearsal": _OBJ, "protagonistId": _STR,
               "protagonistTab": _string(
                   "主控页签",
                   "persona", "combat", "opening", "growth", "build", "causal", "rumors",
               ),
-              "battleReport": {"type": "object", "description": "战报对象(title,simulation等)"}}),
+              "battleReport": {"type": "object", "description": "战报对象"}}),
      "_meta": {"ui": {"resourceUri": _PAGE["uri"]},
                "com.google.antigravity/ui": {"entrypoints": [{"type": "aux_pane", "title": _PAGE["name"]}]}}},
     _tool("md_search_history", "检索历史设计讨论与酒馆剧情，可按时间截面筛选。", {
@@ -123,22 +107,24 @@ TOOLS = [
     _tool("md_inspect_history", "按历史检索 refId 逐段查看发言原文。", {
         "refId": _STR, "asOf": _STR, "offset": _INT,
     }, "refId"),
-    _tool("md_search_knowledge", "检索本机已连接的世界书与原创角色目录。", {
+    _tool("md_search_knowledge", "检索世界书与原创角色目录。", {
         "query": _STR, "limit": _INT, "mode": _string("", "search", "authored_characters"),
         "author": _STR, "sources": {"type": "array", "items": _string("", *_PUBLIC_KNOWLEDGE_SOURCES)}, **_CONTEXT, **_STAGE,
     }),
-    _tool("md_inspect_entry", "按 refId 或 UID 逐段只读查看世界书或存档原文。", {
+    _tool("md_inspect_entry", "按 refId/UID 逐段查看原件。", {
         "refId": _STR, "offset": _INT, **_UID, **_CONTEXT, **_STAGE,
     }),
-    _tool("md_stage_rules", "读取当前有效协议、阶段规则、创作偏好与随身护栏卡。", {**_CONTEXT, **_STAGE}),
-    _tool("md_preferences", "维护单一偏好池（list_inbox/upsert_inbox/delete_inbox/set_inbox_enabled）、正式准则、单项目豁免与 OC 防撞车。", {
+    _tool("md_stage_rules", "读取协议、阶段规则与偏好护栏卡。", {**_CONTEXT, **_STAGE}),
+    _tool("md_preferences", "维护单一偏好池、准则、豁免(source_exception)与防撞车。", {
         "action": _string(
-            "偏好池:list_inbox/upsert_inbox/delete_inbox/set_inbox_enabled;准则:view/save_override;防撞车:oc_library/oc_compare",
-            "view", "save_rule", "save_override",
+            "upsert_inbox/source_exception/oc_compare",
+            "view", "save_rule", "save_override", "source_exception",
             "list_inbox", "set_inbox_enabled", "upsert_inbox", "delete_inbox", "promote_inbox",
             "oc_library", "oc_compare", "upsert_motif", "delete_motif", "tag_character_motifs",
         ),
         "dossierId": _STR, "sourceRef": _STR, "ruleId": _STR, "concept": _STR, "race": _STR,
+        "exceptionAction": _string("", "add", "remove", "accept"),
+        "scope": _STR, "topic": _STR, "saveId": _STR,
         "lifeTier": {"anyOf": [_INT, _STR]},
         "keywords": {"anyOf": [_STR, {"type": "array", "items": _STR}]},
         "motifId": _STR, "name": _STR, "description": _STR, "characterRef": _STR,
@@ -146,23 +132,23 @@ TOOLS = [
         "preferenceId": _STR, "expectedRevision": _STR, "title": _STR, "content": _STR,
         "enabled": _BOOL, "reason": _STR, "confirmed": _BOOL, "userQuote": _STR,
     }),
-    _tool("md_battle_report", "执行 1.7.8 批量战斗模拟、重跑与代表局追踪，或记录/对照手动战报。", {
+    _tool("md_battle_report", "执行战斗模拟与战报对比记录。", {
         **_CONTEXT, **_REVISION, **_QUOTE,
         "action": _string("", "prepare", "compare", "preview", "save", "list", "read", *TACTICS_ACTIONS),
         "reportId": _STR, "round": _INT, "data": _OBJ,
     }, "action"),
-    _tool("md_reading_arrangement", "整理本机来源条目的阅读版章节与注释（不改原件）。", {
+    _tool("md_reading_arrangement", "整理本机来源阅读版章节与注释。", {
         "action": _string("", "status", "prepare", "apply", "reset"),
         "refId": _STR, "contentSHA256": _STR,
         "sections": {"type": "array", "items": _OBJ}, "annotations": {"type": "array", "items": _OBJ},
     }, "action", "refId"),
-    _tool("md_condensed_arrangement", "整理构筑长卡的逐条精简阅览摘要（逐条内容哈希、默认增量合并、不改原件）。", {
+    _tool("md_condensed_arrangement", "整理构筑逐条精简摘要（增量合并）。", {
         "action": _string("", "status", "apply", "reset"),
         "targetKey": _STR, "contentHash": _STR, "contentSHA256": _STR, "title": _STR,
         "entries": _OBJ, "entryHashes": _OBJ, "merge": _BOOL,
         "arrangementRevision": _STR, "sourceRevision": _STR,
     }, "action", "targetKey"),
-    _tool("md_rehearsal", "角色试戏房：查上下文/设定/常用情境、助手代演回填与采纳角色语料台词。", REHEARSAL_SCHEMA, "action"),
+    _tool("md_rehearsal", "试戏房：查上下文、代演回填与采纳语料。", REHEARSAL_SCHEMA, "action"),
     _tool("md_dossier_list", "只读检索角色档案、酒馆角色、事件与关系网。", {
         "action": _string("", "list", "tavern_characters", "events", "character_relations"),
         **_CONTEXT, "refId": _STR, "protagonistId": _STR, "protagonistSave": _STR, "versionId": _STR,
@@ -171,7 +157,7 @@ TOOLS = [
         "clues": {"type": "array", "items": {**_STR, "maxLength": MAX_CLUE_LENGTH}, "maxItems": MAX_CLUES},
         "limit": {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT},
     }),
-    _tool("md_dossier_open", "读取或新建档案（修订酒馆已有角色/事件传 fromSourceRef 继承整卡）。", {
+    _tool("md_dossier_open", "读取或新建档案（修订现装传 fromSourceRef）。", {
         **_CONTEXT, **_REVISION,
         "name": {"anyOf": [_STR, _NULL]}, "tagline": {"anyOf": [_STR, _NULL]},
         "kind": _string("", "character", "event"),
@@ -183,10 +169,10 @@ TOOLS = [
         "templateSpec": {"anyOf": [_OBJ, _NULL]}, "combatEnabled": {"anyOf": [_BOOL, _NULL]},
         "lifeTier": {"anyOf": [_INT, _STR, _NULL]}, "worldbookFields": {"anyOf": [_OBJ, _NULL]},
     }),
-    _tool("md_dossier_context", "读取档案方向全文、动态模板完整度、自动排雷、原始条目预览、来源、版本与护栏卡。", {
+    _tool("md_dossier_context", "读取档案全文、模板完整度、排雷、来源与版本。", {
         **_CONTEXT, "compareInstalled": _BOOL, "versionId": _STR,
     }, "dossierId"),
-    _tool("md_dossier_record", "记录修订稿、战斗构筑、模板、改名、护栏豁免、分叉与回滚（自动排雷）。", {
+    _tool("md_dossier_record", "记录修订、构筑、模板、改名、豁免、分叉与回滚。", {
         **_CONTEXT, **_REVISION, **_STAGE,
         "action": _string("", "revise", "archive", "combat", "guardrails", "collection", "fork", "rollback", "rename", "template", "delete_dossier", "bind_source"),
         "data": {
@@ -195,21 +181,21 @@ TOOLS = [
         },
         "confirmed": {"anyOf": [_BOOL, _NULL]}, "sourceRef": _STR,
     }, "dossierId", "expectedRevision", "action"),
-    _tool("md_ejs_draft", "静态检查/生成角色或事件脚本，或预览/保存第三方局部替换补丁。", {
+    _tool("md_ejs_draft", "检查/生成角色事件脚本或局部补丁。", {
         **_CONTEXT, **_UID, **_QUOTE, "action": _string("", "lint", "character", "event", "preview_span", "save_span"),
         "draft": _OBJ, "content": _STR, "start": _INT, "end": _INT,
         "expectedEntrySHA256": _STR, "expectedSpanSHA256": _STR, "replacement": _STR, "replacementSHA256": _STR,
     }, "action"),
     _tool("md_event_graph", "提取、读取或预览事件拓扑图与静态体检。", {
-        **_CONTEXT, **_UID, "action": _string("", "extract", "read", "draft"), "draft": _OBJ,
+        **_CONTEXT, **_UID, "sourceRef": _STR, "action": _string("", "extract", "read", "draft"), "draft": _OBJ,
     }, "action"),
-    _tool("md_audit_and_export", "导出整条/合集/独立角色语料世界书，或审阅与打包兼容补丁。", {
+    _tool("md_audit_and_export", "导出整条/合集/独立 OC 或审阅兼容补丁。", {
         **_CONTEXT, **_QUOTE,
-        "format": _string("", "whole_entry", "collection", "md", "txt", "ejs", "json", "patch", "patches", "approve_patch", "compat", "independent_oc", "voice_worldbook"),
-        "triggerNames": {"type": "array", "items": _STR}, "refId": _STR, "entrySHA256": _STR,
+        "format": _string("", "whole_entry", "collection", "md", "txt", "ejs", "json", "patch", "patches", "approve_patch", "compat", "independent_oc"),
+        "refId": _STR, "entrySHA256": _STR,
         "expectedRevision": _INT, "patchId": _STR, "contentSHA256": _STR,
     }),
-    _tool("md_protagonist", "管理主控档案、酒馆存档、开局模组、伙伴、风闻决策、成长规划与双轨导出。", {
+    _tool("md_protagonist", "管理主控、存档、开局模组、伙伴、风闻决策、成长与导出。", {
         "action": _string(
             "", "list", "open", "create", "update", "delete", "rollback", "delete_version", "version_snapshot",
             "tavern_saves", "open_tavern_save", "adopt_tavern_save",
@@ -224,7 +210,7 @@ TOOLS = [
         "protagonistId": _STR, "saveId": _STR, "expectedRevision": _INT, "operationId": _STR, "reason": _STR,
         "data": {
             "type": "object",
-            "description": "create/update/plan_save/rumor/decision/version_snapshot 载荷",
+            "description": "create/update/plan_save/rumor/decision/version_snapshot",
         },
         "versionId": _STR, "sourceRef": _STR, "openingRelation": _STR,
         "visibility": _string("", "public", "discerning", "hidden"), "isContract": _BOOL,
@@ -240,14 +226,15 @@ TOOLS = [
         "mode": _string("", "tavern_persona", "custom", "none"), "activeIndex": _INT,
         "filename": _STR, "imageBase64": _STR,
     }, "action"),
-    _tool("md_lorebook_sim", "离线仿真世界书触发、递归、注入顺位、Token 预算截断与未命中诊断。", {
+    _tool("md_lorebook_sim", "仿真世界书触发、递归、Token预算与诊断。", {
         "action": _string("", "sources", "sample-chat", "simulate", "diagnose"),
         "sourceIds": {"type": "array", "items": _STR}, "saveId": _STR, "depth": _INT,
         "messages": {"type": "array", "items": _OBJ}, "scanDepth": _INT, "recursionDepth": _INT,
-        "budget": _INT, "seed": _INT, "sampleContext": _OBJ, "runId": _STR, "entryId": _STR,
+        "budget": {"anyOf": [_INT, _NULL]}, "ejsConstantMode": _string("", "static_estimate", "raw", "exclude_budget"),
+        "seed": _INT, "sampleContext": _OBJ, "runId": _STR, "entryId": _STR,
         "customBooks": {"type": "array", "items": _OBJ},
     }, "action"),
-    _tool("md_consistency_playtest", "结构化事件分支试跑、现装手写 EJS 只读条件核查、全库一致性巡检与扩展覆写/MVU 审查。", {
+    _tool("md_consistency_playtest", "事件试跑、条件核查、一致性巡检与扩展矩阵。", {
         "action": _string("", "playtest/catalog", "playtest/analyze", "playtest/step",
                           "consistency/scan", "consistency/original", "expansion/matrix", "expansion/mvu-design"),
         "ref": _STR, "scope": _string("巡检范围", "editable", "all"),
@@ -259,7 +246,7 @@ TOOLS = [
 TOOLS.extend(_tool(name, description, tool_fields(name), "action") for name, (description, _) in DOMAIN_TOOLS.items())
 for _definition in TOOLS:
     if _definition["name"] in SUMMARY_ACTIONS:
-        _definition["inputSchema"]["properties"]["detail"] = _string("默认摘要，full 读取完整结果", "summary", "full")
+        _definition["inputSchema"]["properties"]["detail"] = _string("summary/full", "summary", "full")
 _SCHEMAS = {item["name"]: item["inputSchema"] for item in TOOLS}
 
 
@@ -414,7 +401,15 @@ class MCPConnection:
                 schema = _SCHEMAS[name]
                 required_fields = set(schema.get("required") or ())
                 prop_fields = schema.get("properties") or {}
-                args = {k: v for k, v in args.items() if not (v is None and k in prop_fields and k not in required_fields)}
+                args = {
+                    k: v for k, v in args.items()
+                    if not (
+                        v is None
+                        and k in prop_fields
+                        and k not in required_fields
+                        and not (name == "md_lorebook_sim" and k == "budget")
+                    )
+                }
             _validate(args, _SCHEMAS[name], "arguments")
             detail = args.pop("detail", "summary")
             if name == "md_dossier_record" and args["action"] not in {"delete_dossier", "bind_source"}:

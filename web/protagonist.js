@@ -502,6 +502,12 @@
         scrollToSection: pendingLocate?.section || "",
         onBindingChange: nextBinding => {
           shellState.binding = nextBinding;
+          if (!focusMode && window.StudioRouter?.syncUrl) {
+            window.StudioRouter.syncUrl(currentUrl(), { replace: true });
+          }
+          if (shellState.activeCtx && shellState.activeTab === "growth") {
+            renderActiveTab(shellState.activeCtx.bodyHost, shellState.activeCtx, { skipFetch: true });
+          }
         },
         onGoCombat: () => {
           shellState.activeTab = "combat";
@@ -630,13 +636,37 @@
     if (!window.CodexFocusFrame) {
       return null;
     }
+    let stopWatch = null;
+    const stopSync = () => {
+      if (typeof stopWatch === "function") {
+        stopWatch();
+        stopWatch = null;
+      }
+    };
     const spec = buildProtagonistShellSpec({
       protagonistId,
       saveId,
       tab: target.tab,
       binding: target.binding,
-    }, { ...opts, focusMode: true });
-    return window.CodexFocusFrame.mount(spec, { host: opts.host });
+    }, {
+      ...opts,
+      focusMode: true,
+      onClose: () => {
+        stopSync();
+        if (typeof opts.onClose === "function") opts.onClose();
+      },
+    });
+    const mounted = window.CodexFocusFrame.mount(spec, { host: opts.host });
+    if (mounted && window.StudioSync?.watch) {
+      stopWatch = window.StudioSync.watch({
+        scopes: ["protagonists", "preferences"],
+        onRefresh: sync => window.CodexFocusFrame.refreshCurrent(sync),
+      });
+      if (opts.signal) {
+        opts.signal.addEventListener("abort", stopSync, { once: true });
+      }
+    }
+    return mounted;
   }
 
   async function mount(container, ctx = {}) {
@@ -669,16 +699,8 @@
 
     if (isFocus && (protagonistId || saveId) && window.CodexFocusFrame) {
       mountProtagonistInFocusFrame({ protagonistId, saveId, tab, binding }, {
-        request, esc, query, host: container,
+        request, esc, query, host: container, signal,
       });
-      if (window.StudioSync) {
-        const stop = StudioSync.watch({
-          scopes: ["protagonists", "preferences"],
-          onRefresh: sync => window.CodexFocusFrame.refreshCurrent(sync),
-        });
-        signal.addEventListener("abort", stop, { once: true });
-        await stop.ready;
-      }
       return;
     }
 
@@ -707,16 +729,16 @@
       const sid = cleanText(state.route.get("save"));
       const reqTab = cleanText(state.route.get("tab"));
       const reqBinding = cleanText(state.route.get("binding"));
-      if (pid || sid) {
+      const section = views.resolveHubSection(state.route);
+      if ((pid || sid) && section !== "era-legacy") {
         if (window.CodexSheet) {
           // 始终保留底层三签目录架 DOM，再弹出宽小窗；关窗时零重绘顺滑回目录
           if (!container.querySelector(".pro-hub-bar")) {
             await views.renderHubPage(sync);
           }
-          const baseSection = views.resolveHubSection(state.route);
-          const baseUrl = baseSection === "mine"
+          const baseUrl = section === "mine"
             ? "/?view=protagonist"
-            : `/?view=protagonist&section=${encodeURIComponent(baseSection)}`;
+            : `/?view=protagonist&section=${encodeURIComponent(section)}`;
           openProtagonistInSheet(
             { protagonistId: pid, saveId: sid, tab: reqTab, binding: reqBinding },
             { baseUrl, replaceUrl: true, request, esc, query },

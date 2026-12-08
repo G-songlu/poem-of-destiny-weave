@@ -630,13 +630,24 @@ def _normalize_preflight_summary(
         existing_protocol = [item for item in existing_findings if _is_protocol_finding(item)]
         other_findings = [item for item in existing_findings if not _is_protocol_finding(item)]
 
-        need_protocol_backfill = bool(live_findings) and (
-            not existing_findings
-            or len(existing_protocol) < len(live_findings)
-            or any(not (item.get("cardName") and item.get("section")) for item in existing_protocol)
+        live_checked = live_protocol_findings is not None
+        has_stale_protocol = (
+            bool(existing_protocol)
+            or int(preflight.get("protocolRed") or 0) > 0
+            or int(preflight.get("protocolYellow") or 0) > 0
+        )
+        need_protocol_sync = live_checked and (
+            (not live_findings and has_stale_protocol)
+            or (bool(live_findings) and (
+                not existing_findings
+                or len(existing_protocol) != len(live_findings)
+                or int(preflight.get("protocolRed") or 0) != live_red
+                or int(preflight.get("protocolYellow") or 0) != live_yellow
+                or any(not (item.get("cardName") and item.get("section")) for item in existing_protocol)
+            ))
         )
 
-        if need_protocol_backfill:
+        if need_protocol_sync:
             merged_findings = [*live_findings, *other_findings]
             protocol_red = live_red
             protocol_yellow = live_yellow
@@ -665,7 +676,8 @@ def _normalize_preflight_summary(
             or conflict_count > 0
             or any(_normalize_light_level(item.get("level")) == "yellow" for item in merged_findings)
         )
-        status = "error" if has_red else ("warn" if has_yellow else str(preflight.get("status") or "ok"))
+        raw_status = str(preflight.get("status") or "ok")
+        status = "error" if has_red else ("warn" if has_yellow else ("ok" if raw_status in {"error", "warn"} else raw_status))
         out: dict[str, Any] = {
             "status": status,
             "checkedAt": str(preflight.get("checkedAt") or fallback_checked_at or ""),

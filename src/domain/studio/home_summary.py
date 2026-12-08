@@ -366,7 +366,7 @@ def _resolve_latest_draft(
                     "id": did,
                     "name": name,
                     "revisionLabel": rev_label,
-                    "openUrl": f"/?dossier={did}",
+                    "openUrl": f"/?view=events&dossier={did}" if kind == "event" else f"/?dossier={did}",
                     "updatedAt": updated,
                 },
             ))
@@ -545,15 +545,67 @@ def build_home_overview(service: Any) -> dict[str, Any]:
         exp_installed_count = 0
 
     pref_rules_count = 0
+    pref_motifs_count = 0
     try:
+        from src.domain.memory_library import read_preference_pool
+
+        data_root = service.dossiers.dossiers_dir.parent
+        pool_enabled, pool_rows = read_preference_pool(data_root / "wo30_preferences.json")
+        active_pool_rows = [row for row in pool_rows if row.get("enabled", True)] if pool_enabled else []
+        active_pool_ids = {row["id"] for row in active_pool_rows}
+
         pref_state = service.preferences.read()
-        pref_rules_count = len((pref_state.get("global_custom") or {}).get("rules") or [])
+        constitution_rows = (
+            [row for row in (pref_state.get("constitution") or []) if isinstance(row, dict) and row.get("enabled", True)]
+            if pref_state.get("constitution_enabled", True) is not False
+            else []
+        )
+        custom = pref_state.get("global_custom") or {}
+        custom_rows = (
+            [
+                row for row in (custom.get("rules") or [])
+                if isinstance(row, dict) and row.get("enabled", True) and row.get("id") not in active_pool_ids
+            ]
+            if custom.get("enabled", True)
+            else []
+        )
+        pref_rules_count = len(constitution_rows) + len(custom_rows) + len(active_pool_rows)
     except Exception:
         pref_rules_count = 0
+
+    try:
+        motifs_path = service.dossiers.dossiers_dir.parent / "wo36_motifs.json"
+        if motifs_path.is_file():
+            motifs_data = json.loads(motifs_path.read_text(encoding="utf-8"))
+            if isinstance(motifs_data, dict) and isinstance(motifs_data.get("motifs"), list):
+                pref_motifs_count = len(motifs_data["motifs"])
+    except Exception:
+        pref_motifs_count = 0
+
+    source_status = {"configured": True, "detectedRoot": None, "guidance": ""}
+    try:
+        from src.core.safety import CONFIG_PATH
+
+        if service.source_dlc_path is None and not CONFIG_PATH.is_file():
+            detected_root = None
+            guidance = "尚未接入本机酒馆，当前以空源模式启动；请运行 py -3 -X utf8 -m tools.tavern_setup 完成酒馆连接。"
+            try:
+                from tools.tavern_setup import detect_data_roots
+
+                roots = detect_data_roots()
+                if len(roots) == 1:
+                    detected_root = str(roots[0])
+                    guidance = f"已自动探测到酒馆目录：{detected_root}（尚未建立酒馆来源配置）。"
+            except Exception:
+                pass
+            source_status = {"configured": False, "detectedRoot": detected_root, "guidance": guidance}
+    except Exception:
+        pass
 
     return {
         "activeWorldline": active_worldline,
         "activeSave": active_worldline,
+        "sourceStatus": source_status,
         "featured": featured,
         "latestDraft": latest_draft,
         "showcaseCards": showcase_cards,
@@ -580,6 +632,7 @@ def build_home_overview(service: Any) -> dict[str, Any]:
             },
             "preferences": {
                 "rules": pref_rules_count,
+                "motifs": pref_motifs_count,
             },
         },
     }

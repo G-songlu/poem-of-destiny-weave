@@ -421,8 +421,10 @@
     const green = Math.max(0, finiteNumber(compRaw.green) ?? 0);
     const yellow = Math.max(0, finiteNumber(compRaw.yellow) ?? 0);
     const red = Math.max(0, finiteNumber(compRaw.red) ?? 0);
-    const total = Math.max(green + yellow + red, finiteNumber(compRaw.total) ?? 0);
-    const level = cleanStr(compRaw.level) || (red > 0 ? "red" : yellow > 0 ? "yellow" : total > 0 ? "green" : "");
+    const exempted = Math.max(0, finiteNumber(compRaw.exempted) ?? 0);
+    const total = Math.max(green + yellow + red + exempted, finiteNumber(compRaw.total) ?? 0);
+    const level = cleanStr(compRaw.level) || (red > 0 ? "red" : yellow > 0 ? "yellow" : exempted > 0 && green === 0 ? "exempted" : total > 0 ? "green" : "");
+    const planForms = Array.isArray(fallbackPlan?.forms) ? fallbackPlan.forms : (Array.isArray(side.forms) ? side.forms : []);
 
     return {
       node,
@@ -432,7 +434,8 @@
       hasStaticAttributes,
       resources: resRes.values,
       hasStaticResources,
-      compliance: { green, yellow, red, total, level },
+      compliance: { green, yellow, red, exempted, total, level },
+      forms: planForms,
       tagCounts,
       availableTags: Array.isArray(side.availableTags) && side.availableTags.length
         ? side.availableTags.map(cleanStr).filter(Boolean)
@@ -538,9 +541,10 @@
 
     const complianceHtml = comp.total > 0
       ? `<div class="bc-compliance-row" aria-label="协议审阅概况">
-          <span class="bc-lamp" data-lamp="green"><i></i><strong>${comp.green}</strong> 合规</span>
+          <span class="bc-lamp" data-lamp="green"><i></i><strong>${comp.green}</strong> 通过</span>
           <span class="bc-lamp" data-lamp="yellow"${comp.yellow === 0 ? ' data-zero="true"' : ""}><i></i><strong>${comp.yellow}</strong> 提醒</span>
           <span class="bc-lamp" data-lamp="red"${comp.red === 0 ? ' data-zero="true"' : ""}><i></i><strong>${comp.red}</strong> 越界</span>
+          ${comp.exempted > 0 ? `<span class="bc-lamp" data-lamp="exempted"><i></i><strong>${comp.exempted}</strong> 豁免</span>` : ""}
         </div>`
       : '<div class="bc-compliance-row"><span class="bc-lamp bc-lamp--quiet">暂未检出审阅条目</span></div>';
 
@@ -744,7 +748,7 @@
         <header class="bc-panel-head">
           <div>
             <h3 id="bc-tags-heading">战斗机制标签分布</h3>
-            <p class="bc-panel-sub">依据 canDLC 通用机制标签汇总</p>
+            <p class="bc-panel-sub">依据当前生效战斗协议机制标签汇总</p>
           </div>
         </header>
         <div class="bc-honest-empty">两位角色暂未统计到可分类的战斗机制标签。</div>
@@ -780,7 +784,7 @@
       <header class="bc-panel-head">
         <div>
           <h3 id="bc-tags-heading">战斗机制标签分布</h3>
-          <p class="bc-panel-sub">按 canDLC 通用标签镜像统计 · 点击任意机制行直达技能筛选</p>
+          <p class="bc-panel-sub">按当前战斗协议通用标签镜像统计 · 点击任意机制行直达技能筛选</p>
         </div>
         <span class="bc-panel-meta">主动 + 被动总计 ${left.activeSkills.length + left.passiveSkills.length} / ${right.activeSkills.length + right.passiveSkills.length}</span>
       </header>
@@ -907,12 +911,51 @@
     return { skill, roleLabel: pool === "passive" ? "被动技能" : "主动技能", key };
   }
 
-  function filterSideSkills(side, kindFilter, tagFilter) {
+  function sideAvailableForms(side) {
+    if (!side) return [];
+    const plan = sideHoldingsPlan(side);
+    if (typeof window.MingdingBuild?.availableForms === "function") {
+      return window.MingdingBuild.availableForms(plan);
+    }
+    const forms = new Set();
+    for (const f of side.forms || []) {
+      const s = cleanStr(f);
+      if (s) forms.add(s);
+    }
+    for (const item of [...side.activeSkills, ...side.passiveSkills, ...side.equipments, ...side.ascensions]) {
+      const raw = item?.forms ?? item?.form ?? item?.["限定形态"] ?? item?.["形态"];
+      const list = Array.isArray(raw) ? raw : (raw ? [raw] : []);
+      for (const token of list) {
+        for (const part of String(token).split(/[/／、,，]/u)) {
+          const cleanPart = part.trim().replace(/限定$/u, "");
+          if (cleanPart) forms.add(cleanPart);
+        }
+      }
+    }
+    return [...forms];
+  }
+
+  function skillMatchesForm(skill, selectedForm) {
+    if (!selectedForm) return true;
+    if (typeof window.MingdingBuild?.matchesForm === "function") {
+      return window.MingdingBuild.matchesForm(skill, selectedForm);
+    }
+    const raw = skill?.forms ?? skill?.form ?? skill?.["限定形态"] ?? skill?.["形态"];
+    if (!raw) return true;
+    const list = (Array.isArray(raw) ? raw : [raw])
+      .flatMap(v => String(v).split(/[/／、,，]/u))
+      .map(s => s.trim().replace(/限定$/u, ""))
+      .filter(Boolean);
+    return !list.length || list.includes(selectedForm);
+  }
+
+  function filterSideSkills(side, kindFilter, tagFilter, formFilter = "") {
     const activePool = kindFilter === "passive" ? [] : side.activeSkills;
     const passivePool = kindFilter === "active" ? [] : side.passiveSkills;
     const matchTag = skill => !tagFilter || (Array.isArray(skill._filterTags) && skill._filterTags.includes(tagFilter));
-    const active = activePool.filter(matchTag);
-    const passive = passivePool.filter(matchTag);
+    const matchForm = skill => skillMatchesForm(skill, formFilter);
+    const active = activePool.filter(skill => matchTag(skill) && matchForm(skill));
+    const passive = passivePool.filter(skill => matchTag(skill) && matchForm(skill));
     return { active, passive, totalMatched: active.length + passive.length, totalAll: side.activeSkills.length + side.passiveSkills.length };
   }
 
@@ -920,6 +963,11 @@
     const { left, right, tagOrder } = data;
     const kind = state.skillKind;
     const selectedTag = state.skillTag;
+
+    const leftForms = sideAvailableForms(left);
+    const rightForms = sideAvailableForms(right);
+    const leftForm = leftForms.includes(state.holdingForms?.left) ? state.holdingForms.left : "";
+    const rightForm = rightForms.includes(state.holdingForms?.right) ? state.holdingForms.right : "";
 
     // 汇总当前类型切换下的全部实有机制标签及数量
     const leftPoolForTags = kind === "active" ? left.activeSkills : kind === "passive" ? left.passiveSkills : [...left.activeSkills, ...left.passiveSkills];
@@ -944,8 +992,8 @@
       { id: "passive", label: "仅被动", count: `${left.passiveSkills.length} / ${right.passiveSkills.length}` },
     ];
 
-    const leftFiltered = filterSideSkills(left, kind, effectiveTag);
-    const rightFiltered = filterSideSkills(right, kind, effectiveTag);
+    const leftFiltered = filterSideSkills(left, kind, effectiveTag, leftForm);
+    const rightFiltered = filterSideSkills(right, kind, effectiveTag, rightForm);
 
     function renderSkillWithPick(skill, sideKey) {
       const pickKey = skill._pickKey;
@@ -962,7 +1010,16 @@
       });
     }
 
-    function renderSkillColumn(side, sideKey, filtered) {
+    function renderSideFormBar(forms, selectedForm, sideKey) {
+      if (!forms.length) return "";
+      return `<div class="build-equipment-forms bc-side-form-bar" role="group" aria-label="形态切换" data-bc-form-side="${sideKey}">
+        <span aria-hidden="true">形态</span>
+        <button type="button" data-bc-skill-form="" data-bc-form-side="${sideKey}" aria-pressed="${selectedForm === ""}">全部</button>
+        ${forms.map(label => `<button type="button" data-bc-skill-form="${escHtml(label)}" data-bc-form-side="${sideKey}" aria-pressed="${selectedForm === label}">${escHtml(label)}</button>`).join("")}
+      </div>`;
+    }
+
+    function renderSkillColumn(side, sideKey, filtered, forms, selectedForm) {
       const tierShort = tierShortText(side.identity.lifeTier);
       const hasAnyPool = filtered.totalAll > 0;
       const showSubgroups = kind === "all" && filtered.active.length > 0 && filtered.passive.length > 0;
@@ -970,9 +1027,11 @@
       if (filtered.totalMatched === 0) {
         const reason = !hasAnyPool
           ? "该角色暂无技能记录"
-          : effectiveTag
-            ? `该角色暂无「${effectiveTag}」类${kind === "active" ? "主动" : kind === "passive" ? "被动" : ""}技能`
-            : "该角色无此类技能";
+          : selectedForm
+            ? `「${selectedForm}」形态下暂无匹配技能`
+            : effectiveTag
+              ? `该角色暂无「${effectiveTag}」类${kind === "active" ? "主动" : kind === "passive" ? "被动" : ""}技能`
+              : "该角色无此类技能";
         cardsHtml = `<div class="bc-col-empty">${escHtml(reason)}</div>`;
       } else if (showSubgroups) {
         cardsHtml = `
@@ -985,7 +1044,7 @@
         cardsHtml = `<div class="bc-card-stack">${list.map(s => renderSkillWithPick(s, sideKey)).join("")}</div>`;
       }
 
-      const countText = effectiveTag || kind !== "all"
+      const countText = effectiveTag || kind !== "all" || selectedForm
         ? `命中 ${filtered.totalMatched} / ${filtered.totalAll}`
         : `共 ${filtered.totalAll} 项`;
 
@@ -998,6 +1057,7 @@
           </div>
           <span class="bc-col-count">${escHtml(countText)}</span>
         </header>
+        ${renderSideFormBar(forms, selectedForm, sideKey)}
         <div class="bc-col-body">${cardsHtml}</div>
       </section>`;
     }
@@ -1014,7 +1074,7 @@
         </div>
         ${availableTags.length ? `<div class="bc-toolbar-row bc-toolbar-row--tags">
           <span class="bc-toolbar-label">机制标签</span>
-          <div class="bc-tag-pills" role="group" aria-label="按 canDLC 战斗机制标签筛选">
+          <div class="bc-tag-pills" role="group" aria-label="按战斗机制标签筛选">
             <button type="button" class="bc-tag-pill" data-skill-tag="" aria-pressed="${effectiveTag === ""}">全部机制</button>
             ${availableTags.map(tag => {
               const tone = TAG_TONES[tag] || "slate";
@@ -1028,8 +1088,8 @@
       </div>
 
       <div class="bc-dual-grid">
-        ${renderSkillColumn(left, "left", leftFiltered)}
-        ${renderSkillColumn(right, "right", rightFiltered)}
+        ${renderSkillColumn(left, "left", leftFiltered, leftForms, leftForm)}
+        ${renderSkillColumn(right, "right", rightFiltered, rightForms, rightForm)}
       </div>
     </div>`;
   }
@@ -1040,6 +1100,8 @@
       items: side.items,
       assets: side.assets,
       skills: [...side.activeSkills, ...side.passiveSkills],
+      ascensions: side.ascensions,
+      ...(Array.isArray(side.forms) && side.forms.length ? { forms: side.forms } : {}),
     };
   }
 
@@ -1964,6 +2026,17 @@
         const nextTag = tagBtn.dataset.skillTag || "";
         state.skillTag = state.skillTag === nextTag ? "" : nextTag;
         renderStage();
+        return;
+      }
+
+      const skillFormBtn = event.target.closest("[data-bc-skill-form]");
+      if (skillFormBtn) {
+        const sideKey = skillFormBtn.dataset.bcFormSide;
+        const nextForm = skillFormBtn.dataset.bcSkillForm || "";
+        if (sideKey === "left" || sideKey === "right") {
+          state.holdingForms[sideKey] = state.holdingForms[sideKey] === nextForm ? "" : nextForm;
+          renderStage();
+        }
         return;
       }
 

@@ -31,13 +31,20 @@ def export_oc(entry: dict, expected_hash: str, *, dist: Path, port: int) -> dict
     from src.domain.character.independent_oc import build_independent_worldbook
     if not expected_hash or full_entry_hash(entry) != expected_hash:
         raise DossierConflict("所选条目的正文或工坊信息已变化，请重新核对后导出。")
-    book = build_independent_worldbook(entry)
+    built = build_independent_worldbook(entry, all_workshop_fields=True, allow_title_mention=True)
+    book = {"entries": built["entries"]}
+    warnings = list(built.get("warnings") or [])
     raw = (json.dumps(book, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     digest = sha256_bytes(raw)
     path = oc_artifact(dist, digest)
     file = filesystem_path(path)
     if not file.is_file() or file.read_bytes() != raw:
         _atomic_write(path, raw)
-    return {"format": "independent_oc", "filename": download_name(entry), "uid": entry["uid"],
-            "path": str(path), "sha256": digest, "sourceEntrySHA256": expected_hash,
-            "downloadURL": studio_url(port) + "api/workshop-update/independent-oc?" + urlencode({"version": digest})}
+    receipt = {
+        "format": "independent_oc", "filename": download_name(entry), "uid": entry["uid"],
+        "path": str(path), "sha256": digest, "sourceEntrySHA256": expected_hash,
+        "downloadURL": studio_url(port) + "api/workshop-update/independent-oc?" + urlencode({"version": digest}),
+    }
+    if warnings:
+        receipt["warnings"] = warnings
+    return receipt

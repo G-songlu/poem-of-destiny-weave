@@ -11,7 +11,14 @@ from urllib.parse import urlencode
 from src.domain.character.character_panel import _authored_objects, _authored_traits, _gallery, _portrait, primary_chat_identity
 from src.domain.character.portrait_overrides import get_target_override
 from src.protocol.combat_guardrail import _panel_level, _panel_text, role_tier
-from src.domain.dossier.dossier_store import DossierConflict, _atomic_write, _dossier_write_lock, _now_iso, dossier_version_labels
+from src.domain.dossier.dossier_store import (
+    DossierConflict,
+    _atomic_write,
+    _dossier_write_lock,
+    _now_iso,
+    active_dossier_version_id,
+    dossier_version_labels,
+)
 from src.domain.dossier.dossier_workflow import exact_text, view_url
 from src.domain.dossier.dossier_worldbook import compare_entry, synthesize_entry_skeleton
 from src.domain.entry_reader import _MARKUP, reading_view
@@ -197,6 +204,38 @@ def _extract_stage_media(service, actor: dict, body: str, metadata: dict) -> tup
             ))
         return resolved_portrait, gallery
 
+    if actor.get("dossierId"):
+        try:
+            override = get_target_override(service.dossiers.dossiers_dir, f"dossier:{actor['dossierId']}")
+        except (OSError, ValueError):
+            override = None
+        if isinstance(override, dict) and override.get("hasOverride"):
+            active = override.get("active")
+            override_portrait = _portrait_entry(active.get("url"), active.get("key"), alt) if isinstance(active, dict) else None
+            override_gallery = []
+            for idx, item in enumerate(override.get("items") or []):
+                if not isinstance(item, dict):
+                    continue
+                entry = _portrait_entry(item.get("url"), item.get("key"), alt)
+                if entry:
+                    override_gallery.append({
+                        "title": item.get("title") or ("主立绘" if idx == 0 else f"备用立绘 {idx + 1}"),
+                        "sources": [entry],
+                    })
+            if override_portrait is None and override_gallery:
+                override_portrait = override_gallery[0]["sources"][0]
+            if override_portrait is not None or override_gallery:
+                if override_portrait and override_gallery:
+                    active_key = override_portrait.get("key")
+                    active_url = override_portrait.get("url")
+                    override_gallery.sort(key=lambda item: (
+                        not any(
+                            (active_key and src.get("key") == active_key) or (active_url and src.get("url") == active_url)
+                            for src in item.get("sources") or []
+                        ),
+                    ))
+                return override_portrait, override_gallery, profile
+
     portrait, gallery = normalize_gallery(profile, linked_ref)
     if portrait is None and linked_ref and not ref:
         try:
@@ -206,24 +245,6 @@ def _extract_stage_media(service, actor: dict, body: str, metadata: dict) -> tup
             portrait, gallery = normalize_gallery(linked_profile, linked_ref)
         except (OSError, ValueError, KeyError):
             pass
-
-    if portrait is None and actor.get("dossierId"):
-        try:
-            override = get_target_override(service.dossiers.dossiers_dir, f"dossier:{actor['dossierId']}")
-        except (OSError, ValueError):
-            override = None
-        if isinstance(override, dict) and override.get("hasOverride"):
-            active = override.get("active")
-            if isinstance(active, dict):
-                portrait = _portrait_entry(active.get("url"), active.get("key"), alt)
-            gallery = []
-            for idx, item in enumerate(override.get("items") or []):
-                if not isinstance(item, dict):
-                    continue
-                entry = _portrait_entry(item.get("url"), item.get("key"), alt)
-                if entry:
-                    gallery.append({"title": item.get("title") or ("主立绘" if idx == 0 else f"备用立绘 {idx + 1}"),
-                                    "sources": [entry]})
 
     return portrait, gallery, profile
 
@@ -377,7 +398,7 @@ def _actor(service, args: dict) -> tuple[dict, str, dict]:
     versions = direction.get("versions") or []
     if not versions:
         raise ValueError("当前方向尚无可选的草稿版本。")
-    head_id = versions[-1]["version_id"]
+    head_id = active_dossier_version_id(direction) or versions[-1]["version_id"]
     version_id = version_id or head_id
     labels = dossier_version_labels(direction)
     position = next((idx for idx, version in enumerate(versions) if version["version_id"] == version_id), None)
@@ -730,9 +751,43 @@ def rehearsal(service, args: dict, *, origin: str = "chat") -> dict:
             raise ValueError("试戏情境的新增、修改、删除和恢复请在本机试戏房操作。")
         return scene_action(service, args)
     if action == "preset":
-        if (result := _preset(args)) is None:
-            raise ValueError("请先导入酒馆预设。")
-        return result
+        if args.get("presetText") is not None:
+            return inspect_preset(args["presetText"], args.get("orderId"), args.get("presetEdits"))
+        current = preset_action(service, {"action": "preset_selection"})
+        selection = current.get("selection")
+        preset_data = current.get("preset")
+        if not isinstance(preset_data, dict):
+            from src.domain.character.rehearsal_library import _library, _text
+            paths, default_id, _ = _library(service)
+            if default_id and default_id in paths:
+                name, source_label, _ = paths[default_id]
+                raw_text = _text(paths, default_id)
+                preset_data = inspect_preset(raw_text, args.get("orderId"), args.get("presetEdits"))
+                selection = {
+                    "id": default_id,
+                    "name": name,
+                    "source": source_label,
+                    "contentSHA256": sha256_text(raw_text),
+                    "orderId": preset_data.get("orderId"),
+                    "presetEdits": args.get("presetEdits") or [],
+                }
+        elif (args.get("orderId") is not None or args.get("presetEdits")) and isinstance(selection, dict) and selection.get("id"):
+            from src.domain.character.rehearsal_library import _library, _text
+            paths, _, _ = _library(service)
+            raw_text = _text(paths, selection["id"])
+            preset_data = inspect_preset(
+                raw_text,
+                args.get("orderId") if args.get("orderId") is not None else selection.get("orderId"),
+                args.get("presetEdits") if args.get("presetEdits") is not None else selection.get("presetEdits"),
+            )
+        if not isinstance(preset_data, dict):
+            raise ValueError("当前未检测到可用的酒馆激活预设；可传入 presetText 清洗指定预设，或先在试戏房导入酒馆预设。")
+        return {
+            **preset_data,
+            "name": selection.get("name") if isinstance(selection, dict) else "",
+            "source": selection.get("source") if isinstance(selection, dict) else "酒馆当前预设",
+            "selection": selection,
+        }
     if action in {"preview_adoption", "adopt"}:
         return _adopt(service, args, origin=origin, commit=action == "adopt")
     allowed = {"context", "preview", "generate", "agent_context", "record_turn", "actor_reference", *_SESSION_ACTIONS}

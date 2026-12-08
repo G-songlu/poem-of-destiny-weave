@@ -3,8 +3,43 @@ window.__ModuleLoader__.load({
   factory() {
     const KIND = 'mingding-studio-page';
     const TOOL = 'mcp__mingding-dlc-studio__md_open_page';
-    const ORIGIN = 'http://127.0.0.1:18473';
+    const LOOPBACK_ORIGIN = /^http:\/\/127\.0\.0\.1:(\d{1,5})$/;
     const MAX_AGE_MS = 30_000;
+    let configuredOrigin = null;
+
+    function normalizeOrigin(raw) {
+      if (typeof raw !== 'string' || !raw.trim()) return null;
+      try {
+        const parsed = new URL(raw.trim());
+        if (parsed.protocol !== 'http:' || parsed.hostname !== '127.0.0.1' || !parsed.port) return null;
+        const port = Number(parsed.port);
+        if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+        return parsed.origin;
+      } catch {
+        return null;
+      }
+    }
+
+    function resolveConfiguredOrigin(ctx) {
+      const explicitOrigin = normalizeOrigin(
+        ctx?.studioOrigin ?? ctx?.config?.studioOrigin ?? (typeof window !== 'undefined' ? window.__MINGDING_STUDIO_ORIGIN__ : undefined)
+      );
+      if (explicitOrigin) return explicitOrigin;
+      const rawPort = ctx?.studioPort ?? ctx?.config?.port ?? (typeof window !== 'undefined' ? window.__MINGDING_STUDIO_PORT__ : undefined);
+      if (rawPort !== undefined && rawPort !== null && String(rawPort).trim() !== '') {
+        const port = Number(rawPort);
+        if (Number.isInteger(port) && port >= 1 && port <= 65535) return `http://127.0.0.1:${port}`;
+      }
+      return null;
+    }
+
+    function isAllowedOrigin(origin) {
+      if (configuredOrigin) return origin === configuredOrigin;
+      const match = LOOPBACK_ORIGIN.exec(origin || '');
+      if (!match) return false;
+      const port = Number(match[1]);
+      return Number.isInteger(port) && port >= 1 && port <= 65535;
+    }
 
     const pageViews = {
       characters: 'characters', build: 'build', build_compare: 'build', report: 'report',
@@ -143,14 +178,15 @@ window.__ModuleLoader__.load({
       if (block?.type !== 'text' || typeof block.text !== 'string') return null;
       const line = block.text.split(/\r?\n/, 1)[0];
       const link = /^\[[^\]]+\]\(([^)\s]+)\)$/.exec(line);
-      if (!link || !(link[1] === ORIGIN + '/' || link[1].startsWith(ORIGIN + '/?')) || link[1].includes('#')) return null;
+      if (!link || link[1].includes('#')) return null;
       let url;
       try {
         url = new URL(link[1]);
       } catch {
         return null;
       }
-      if (url.origin !== ORIGIN || url.pathname !== '/' || url.username || url.password || url.hash) return null;
+      if (!isAllowedOrigin(url.origin) || url.pathname !== '/' || url.username || url.password || url.hash) return null;
+      if (!(link[1] === url.origin + '/' || link[1].startsWith(url.origin + '/?'))) return null;
       const parameters = [...url.searchParams];
       if (parameters.length !== target.size || new Set(parameters.map(([key]) => key)).size !== parameters.length ||
           parameters.some(([key, value]) => {
@@ -213,11 +249,10 @@ window.__ModuleLoader__.load({
       } catch {
         return rawUrl;
       }
-      if (parsed.origin !== ORIGIN || parsed.pathname !== '/') return rawUrl;
+      if (!isAllowedOrigin(parsed.origin) || parsed.pathname !== '/') return rawUrl;
       const sp = parsed.searchParams;
       if (sp.has('mode')) return rawUrl;
       const hasVal = key => Boolean((sp.get(key) || '').trim());
-      const view = (sp.get('view') || '').trim();
       const isSingleItem = (
         hasVal('dossier')
         || hasVal('sourceRef')
@@ -230,7 +265,6 @@ window.__ModuleLoader__.load({
         || hasVal('expansion')
         || hasVal('draft')
         || hasVal('packId')
-        || (view === 'era-legacy' && hasVal('id'))
       );
       if (!isSingleItem) return rawUrl;
       sp.set('mode', 'focus');
@@ -327,6 +361,7 @@ window.__ModuleLoader__.load({
     }
 
     function apply(ctx) {
+      configuredOrigin = resolveConfiguredOrigin(ctx);
       ctx.effect(() => ctx.uiConversation.events.register(definition()), 'mingding-studio: focused tool result');
       ctx.effect(() => watchPages(ctx), 'mingding-studio: current sidebar');
     }

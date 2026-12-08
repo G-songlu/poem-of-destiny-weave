@@ -108,12 +108,10 @@ def validate_external_url(url: object) -> tuple[str, str]:
         if not _public_ip(host):
             raise ValueError("图床外链不能指向本机、回环或私有网段 IP。")
 
-    if parsed.scheme == "https":
-        key = portrait_key(cleaned)
-        if not key:
-            raise ValueError("该图床外链未通过安全校验。")
-        return cleaned, key
-    return cleaned, sha256_text(cleaned)
+    key = portrait_key(cleaned)
+    if not key:
+        raise ValueError("该图床外链未通过安全校验。")
+    return cleaned, key
 
 
 def detect_image_format(raw_bytes: bytes) -> tuple[str, str]:

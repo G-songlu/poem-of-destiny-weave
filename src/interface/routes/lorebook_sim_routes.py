@@ -26,12 +26,14 @@ def lorebook_sim_action(service, args):
     if service.source_dlc_path is not None:
         paths["primary_dlc"] = service.source_dlc_path
     if action == "sources":
-        sources, default_selected_ids = _source_catalog(service, config, paths)
+        warnings = []
+        sources, default_selected_ids = _source_catalog(service, config, paths, warnings=warnings)
         return {
             "sources": sources,
             "defaultSelectedIds": default_selected_ids,
             "saves": _saves(service, paths),
             "defaults": _public_defaults(paths),
+            "warnings": warnings,
         }
     if action == "sample-chat":
         return _sample(paths, args)
@@ -47,11 +49,23 @@ def lorebook_sim_action(service, args):
             while len(_RUNS) > 6:
                 _RUNS.popitem(last=False)
         return result
+    rebuilt_run_id = None
     if run_id := args.get("runId"):
         with _RUNS_LOCK:
             rows = _RUNS.get((scope, run_id))
         if rows is None:
-            raise ValueError("这次透视结果已过期，请重新仿真。")
+            fallback_args = args.get("lastBody") if isinstance(args.get("lastBody"), dict) else None
+            if fallback_args is None and any(k in args for k in ("messages", "sourceIds", "customBooks")):
+                fallback_args = args
+            if fallback_args is None:
+                raise ValueError("这次透视结果已过期，请重新仿真。")
+            rebuilt = _run(service, config, paths, fallback_args)
+            rebuilt_run_id = secrets.token_urlsafe(18)
+            rows = _diagnoses(rebuilt)
+            with _RUNS_LOCK:
+                _RUNS[(scope, rebuilt_run_id)] = rows
+                while len(_RUNS) > 6:
+                    _RUNS.popitem(last=False)
     else:
         rows = _diagnoses(_run(service, config, paths, args))
     row = rows.get(args.get("entryId"))
@@ -60,7 +74,11 @@ def lorebook_sim_action(service, args):
     reason = row["reason"]
     task = (f"请按酒馆世界书规则复核《{row['sourceName']}》中的「{row['title']}」。"
             f"本次透视结果为「{reason}」。请结合原有主词、次词和扫描楼数，建议最小改动及一句验证用对话。")
-    return {"entry": row, "reason": reason, "instruction": task}
+    payload = {"entry": row, "reason": reason, "instruction": task}
+    if rebuilt_run_id is not None:
+        payload["runId"] = rebuilt_run_id
+        payload["rebuilt"] = True
+    return payload
 
 
 def handle_get(service, path, first, qs):

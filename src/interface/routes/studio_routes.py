@@ -210,7 +210,7 @@ class StudioRoutes(ProtagonistRoutes):
 
     def _studio_download(self, relative: str) -> None:
         self._check_studio_origin()
-        if not re.fullmatch(r"dos_[a-zA-Z0-9_-]+/(?:main|dir_[a-z0-9]+)/[0-9a-f]{20}/(?:manuscript\.(?:md|txt)|script\.ejs|(?:voice-)?worldbook\.json)", relative):
+        if not re.fullmatch(r"dos_[a-zA-Z0-9_-]+/(?:main|dir_[a-z0-9]+)/[0-9a-f]{20}/(?:manuscript\.(?:md|txt)|script\.ejs|worldbook\.json)", relative):
             raise FileNotFoundError("未找到导出文件。")
         root = (self._studio().dist_dir / "studio").resolve()
         target = assert_writable_path(root / relative)

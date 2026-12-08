@@ -309,8 +309,10 @@
           const res = await readAction(p, "growth_view", {save_id:choose.value});
           if (!panel.isConnected || !choose.isConnected) return;
           detail.growth = res.growth;
+          choose.disabled = false;
           if (typeof opts.onBindingChange === "function") {
             opts.onBindingChange(choose.value);
+            if (panel.isConnected) renderGrowth(panel, detail, opts);
           } else {
             views.updateUrl({protagonist:p.protagonist_id, tab:"growth", binding:choose.value}, true);
             views.paintDetail("growth");

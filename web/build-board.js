@@ -1166,7 +1166,7 @@
   }
 
   const reviewGuide = "打开构筑即由织谱本地按当前生效协议自动体检：标明越界与提醒项，并支持按单条一键豁免。只有准备改稿时才需交给助手。";
-  const OFFICIAL_BASE_PROTOCOL_NOTICE = "当前仅载入官方基础协议，细分技能威力与装备数值区间需挂载对应扩展协议";
+  const OFFICIAL_BASE_PROTOCOL_NOTICE = "当前使用官方基础战斗协议，已按官方核心数值表与品质限定核对技能威力、消耗与装备攻防";
   const BUILD_COMPLIANCE_SCOPE_HINT = "仅统计当前战斗构筑项，书眉胶囊统计全档案总计（含设定与触发条目）";
   function isOfficialBaseProtocol(protocol) {
     if (!protocol || typeof protocol !== "object") return false;
@@ -1439,7 +1439,21 @@
   }
 
   function availableForms(plan) {
-    return [...new Set([...plan.equipment, ...plan.skills].flatMap(cardForms))];
+    if (!plan || typeof plan !== "object") return [];
+    const rawForms = Array.isArray(plan.forms) ? plan.forms : (typeof plan.forms === "string" ? [plan.forms] : []);
+    const explicitForms = rawForms
+      .flatMap(value => clean(value).split(/[/／、,，]/u))
+      .map(name => name.trim().replace(/限定$/u, ""))
+      .filter(hasValue);
+    const equipCards = Array.isArray(plan.equipment) ? plan.equipment : (Array.isArray(plan.equipments) ? plan.equipments : []);
+    const skillCards = Array.isArray(plan.skills) ? plan.skills : [];
+    const ascCards = Array.isArray(plan.ascension) ? plan.ascension : (Array.isArray(plan.ascensions) ? plan.ascensions : []);
+    return [...new Set([
+      ...explicitForms,
+      ...equipCards.flatMap(cardForms),
+      ...skillCards.flatMap(cardForms),
+      ...ascCards.flatMap(cardForms),
+    ])];
   }
 
   function renderForms(forms, selected) {
@@ -1452,24 +1466,55 @@
     return clean(item.slot ?? item["位置"] ?? item["部位"] ?? item["穿戴部位"]);
   }
 
+  const HAND_SINGLE_SLOT_RE = /^(?:主手|副手|左手|右手)$/u;
+  const HAND_TWO_SLOT_RE = /^(?:双手(?:武器|剑|斧|锤)?|双持(?:武器)?|主手\s*[/／+＋、和及与]\s*副手|左手\s*[/／+＋、和及与]\s*右手)$/u;
+
   function renderEquipmentMap(equipment, selected) {
     const positions = new Map();
+    const formsOverlap = (a, b) => !a.length || !b.length || a.some(form => b.includes(form));
     for (const { item, index } of equipment) {
       const type = SkillTags.classify(item.type ?? item["类型"]).icon;
       const position = equipmentPosition(item);
       if (!hasValue(position) || /^(?:无|不适用)$/u.test(position)) continue;
-      const twoHands = type === "weapon" && [position, ...cardLabels(item)].some(value =>
-        /^(?:双手(?:武器|剑|斧|锤)?|双持(?:武器)?|主手\s*[/／+＋、和及与]\s*副手|左手\s*[/／+＋、和及与]\s*右手)$/u.test(value));
+      const twoHands = (type === "weapon" || HAND_TWO_SLOT_RE.test(position)) && [position, ...cardLabels(item)].some(value =>
+        HAND_TWO_SLOT_RE.test(value));
+      const forms = cardForms(item);
       if (!positions.has(position)) positions.set(position, { position, type, occupants: [] });
-      positions.get(position).occupants.push({ item, index, twoHands });
+      positions.get(position).occupants.push({ item, index, twoHands, forms });
+    }
+    const twoHandOccupants = [];
+    const singleHandOccupants = [];
+    for (const row of positions.values()) {
+      for (const occ of row.occupants) {
+        if (occ.twoHands || HAND_TWO_SLOT_RE.test(row.position)) {
+          twoHandOccupants.push({ position: row.position, ...occ });
+        } else if (HAND_SINGLE_SLOT_RE.test(row.position)) {
+          singleHandOccupants.push({ position: row.position, ...occ });
+        }
+      }
+    }
+    const crossHandConflicts = new Map();
+    for (const th of twoHandOccupants) {
+      for (const sh of singleHandOccupants) {
+        if (th.position === sh.position || th.index === sh.index) continue;
+        if (!formsOverlap(th.forms, sh.forms)) continue;
+        if (!crossHandConflicts.has(th.position)) crossHandConflicts.set(th.position, new Set());
+        if (!crossHandConflicts.has(sh.position)) crossHandConflicts.set(sh.position, new Set());
+        crossHandConflicts.get(th.position).add(sh.item.name);
+        crossHandConflicts.get(sh.position).add(th.item.name);
+      }
     }
     const slot = ({ position, occupants }) => {
       const content = `<span class="build-slot-name">${escape(position)}</span>`;
-      const forms = occupants.map(({ item }) => cardForms(item));
-      const conflicts = forms.some((active, index) => forms.slice(index + 1).some(other =>
-        !active.length || !other.length || active.some(form => other.includes(form))));
-      if (conflicts) return `<div class="build-equipment-slot" data-slot="${escape(position)}" data-slot-conflict>
-        ${content}<span class="build-slot-item">位置冲突 · ${escape(occupants.map(({ item }) => item.name).join("、"))}</span></div>`;
+      const forms = occupants.map(({ forms: f }) => f);
+      const sameSlotConflict = forms.some((active, idx) => forms.slice(idx + 1).some(other => formsOverlap(active, other)));
+      const crossNames = crossHandConflicts.has(position) ? [...crossHandConflicts.get(position)] : [];
+      if (sameSlotConflict || crossNames.length) {
+        const names = [...new Set([...occupants.map(({ item }) => item.name), ...crossNames])];
+        const suffix = crossNames.length && !sameSlotConflict ? "（双手与单手槽位冲突）" : "";
+        return `<div class="build-equipment-slot" data-slot="${escape(position)}" data-slot-conflict>
+        ${content}<span class="build-slot-item">位置冲突 · ${escape(names.join("、"))}${suffix}</span></div>`;
+      }
       return occupants.map(({ item, index, twoHands }, occupant) => `<button class="build-equipment-slot" data-slot="${escape(position)}" type="button" data-build-equipment-slot="${index}"
         aria-pressed="${selected.has(index)}" title="点击加入或移出装备对比">${content}
         <span class="build-slot-item">${escape(item.name)}${twoHands ? ' <small>占双槽</small>' : ""}${occupants.length > 1 ? ` <small>${escape(forms[occupant].join(" / "))}</small>` : ""}</span></button>`).join("");
@@ -2031,9 +2076,10 @@
     const mode = coverage.exception ? "豁免" : coverage.strict ? "严格校验" : "仅供参考";
     const covAttr = coverage.exception ? ' data-compliance="exempted"' : "";
     const covNote = cleanExceptionNote(coverage.exception?.reason || coverage.exception?.exceptionNote);
+    const showCoverException = Boolean(exceptionFor && (coverage.strict || coverage.exception));
     return `<section class="build-coverage"${covAttr}><h4>高阶机制覆盖 <span${covAttr}>${mode}</span></h4><p>${escape(explanation)}</p>
       ${covNote ? `<p class="build-exception-note"><strong>豁免备注</strong> ${escape(covNote)}</p>` : ""}
-      ${exceptionFor ? exceptionFor("coverage", "高阶机制覆盖")?.({
+      ${showCoverException ? exceptionFor("coverage", "高阶机制覆盖")?.({
         rule_id:"CORE-COVER", level: coverage.exception ? "exempted" : "yellow", exception:Boolean(coverage.exception), scope:coverage.exception?.scope || "coverage:高阶机制覆盖"
       }) || "" : ""}
       <ul>${categories.map(({ name, sources }) => {
@@ -2081,7 +2127,8 @@
       ? src.skills
       : [...(Array.isArray(src.activeSkills) ? src.activeSkills : []), ...(Array.isArray(src.passiveSkills) ? src.passiveSkills : [])];
     const skills = named(rawSkills);
-    return { equipment, items, assets, skills };
+    const ascension = Array.isArray(src.ascension) ? src.ascension : (Array.isArray(src.ascensions) ? src.ascensions : []);
+    return { equipment, items, assets, skills, ascension, ...(src.forms ? { forms: src.forms } : {}) };
   }
 
   function holdingsForms(plan) {
@@ -3124,9 +3171,9 @@
   function mount(container, board, { tabs, reviewControls, compliance = board?.compliance, diff, diffs, skillName,
     preferSkills = false, emptyMessage = "暂无构筑方案。", signal, onSwitch, initialView, initialSection, initialPlan, initialLeft, initialRight, initialReview,
     initialComplianceFilter = "", initialLocate = null, focusSection = "", focusCard = "", hideReviseAction = false,
-    dossierId: boundDossierId, branchId: boundBranchId, sourceRef: boundSourceRef, collectContext,
+    dossierId: boundDossierId, branchId: boundBranchId, sourceRef: boundSourceRef, saveId: boundSaveId, collectContext,
     layout = "auto", hideProtocol = false, activeProtocol, sidebar, inSheet = false,
-    focusMode = false, lastChangeSummary = null, onCondensedAction = null, scrollHost = null } = {}) {
+    focusMode = false, lastChangeSummary = null, onCondensedAction = null, onExceptionsChanged = null, scrollHost = null } = {}) {
     const inheritedSignal = signal;
     const controller = new AbortController();
     signal = inheritedSignal ? AbortSignal.any([inheritedSignal, controller.signal]) : controller.signal;
@@ -3254,11 +3301,13 @@
     const planChanges = plans.map((plan, index) => changesForPlan(plan, baseline[index]));
     const totals = planChecks.map((cards, index) => {
       const summary = index === 0 ? adjacent[1]?.summary?.review?.before : adjacent[index]?.summary?.review?.after;
-      if (!cards.length) return summary || {};
+      const extraCoverExempted = Boolean(plans[index]?.coverage?.exception)
+        && !cards.some(card => card.kind === "coverage" && complianceDimensions(card.compliance).has("exempted"));
+      if (!cards.length && !extraCoverExempted) return summary || {};
       return {
         red: cards.filter(card => complianceDimensions(card.compliance).has("red")).length,
         yellow: cards.filter(card => complianceDimensions(card.compliance).has("yellow")).length,
-        exempted: cards.filter(card => complianceDimensions(card.compliance).has("exempted")).length,
+        exempted: cards.filter(card => complianceDimensions(card.compliance).has("exempted")).length + (extraCoverExempted ? 1 : 0),
         green: cards.filter(card => inspectCompliance(card.compliance).level === "green").length,
       };
     });
@@ -3404,8 +3453,12 @@
     const events = signal ? { signal } : undefined;
     const editingDossier = boundDossierId || collectContext?.dossierId;
     const resolvedSourceRef = boundSourceRef || collectContext?.sourceRef || board?.sourceRef;
-    const targetOptions = editingDossier ? { dossierId: editingDossier, branchId: boundBranchId || collectContext?.branchId }
-      : resolvedSourceRef ? { sourceRef: resolvedSourceRef } : {};
+    const resolvedSaveId = clean(boundSaveId || collectContext?.saveId);
+    const targetOptions = editingDossier
+      ? { dossierId: editingDossier, branchId: boundBranchId || collectContext?.branchId, ...(resolvedSaveId ? { saveId: resolvedSaveId } : {}) }
+      : resolvedSourceRef
+        ? { sourceRef: resolvedSourceRef, ...(resolvedSaveId ? { saveId: resolvedSaveId } : {}) }
+        : {};
     const targets = plans.map((_, index) => typeof request === "function" && condensedTarget(board, plans, index, route, container, targetOptions));
     const arrangements = new Map();
     const condensedDisplayModes = new Map();
@@ -4421,6 +4474,7 @@
           },
         });
         if (signal.aborted || !root.isConnected) return true;
+        onExceptionsChanged?.(result);
         const next = result.board;
         if (!next?.value) {
           showCollectToast("豁免已更新，请刷新页面查看最新状态。", false);
@@ -4436,7 +4490,7 @@
           hideReviseAction, initialComplianceFilter: serializeComplianceFilters(complianceFilters),
           initialView: view, initialSection: current, initialPlan: planIndex, initialLeft: pair.left, initialRight: pair.right,
           initialReview: review, collectContext, onSwitch, layout, hideProtocol, activeProtocol, sidebar, inSheet: isInSheet,
-          focusMode: isFocusMode, lastChangeSummary, onCondensedAction, scrollHost,
+          focusMode: isFocusMode, lastChangeSummary, onCondensedAction, onExceptionsChanged, scrollHost,
         });
         const newPanel = container.querySelector(".build-tab-panel");
         if (newPanel) newPanel.scrollTop = position;
@@ -5261,7 +5315,7 @@
     isOfficialBaseProtocol, OFFICIAL_BASE_PROTOCOL_NOTICE, BUILD_COMPLIANCE_SCOPE_HINT,
     renderSkillFilters, renderRailSkillFilters, formatSkillFilterToggleLabel,
     characterPlan, hasCharacterBuild, hasPanelContent, renderSkill, renderEquipment, renderAscension, tacticsLink,
-    renderHoldingsBlock, bindHoldingsBlock, availableForms, toggleCardView,
+    renderHoldingsBlock, bindHoldingsBlock, availableForms, matchesForm, cardForms, renderEquipmentMap, toggleCardView,
     openCompareDialog, comparePickButton, focusItem,
     compareMasonryColumnCount, distributeCompareMasonry, parseComplianceFilters, matchesComplianceFilter,
     complianceDimensions, skillFilters, skillFacets,

@@ -50,7 +50,9 @@ from src.domain.expansion.installed_catalog import (
 )
 from src.domain.knowledge_base import _worldbook_rows, classify_role_tagged_entry, worldbook_entry
 from src.protocol import combat_guardrail
+from src.protocol.dossier_guardrail import RULE_TITLE_MAP, localize_rule_title, sanitize_finding_title
 from src.protocol.entry_audits import audit_entries_batch, audit_entry_narrative_and_mvu, load_life_tier_scale_baseline
+from src.protocol.entry_guardrail import _collect_batch_declared_prefixes
 from src.core.safety import assert_writable_path, entry_name, get_source_paths, load_config, sha256_text
 from src.core.portrait_cache import PortraitCache, PortraitUnavailable, portrait_key
 from src.domain.character import portrait_overrides
@@ -74,58 +76,50 @@ _RACE_FIELDS = (
     "habit", "examples", "classification", "overview_line",
 )
 _RACE_QUERY_KEYS = frozenset({"race_name", "raw_line", *_RACE_FIELDS})
-_BOOK_ROLES = ("official_worldbook", "candlc_framework", "primary_dlc")
-_COMBAT_LEVEL_TO_SEVERITY = {"red": "error", "yellow": "warning", "green": "info"}
-_SEVERITY_SORT_RANK = {"error": 3, "warning": 2, "info": 1}
+_BOOK_ROLES = ("official_worldbook", "candlc_framework", "primary_dlc", "bound_worldbook")
+_COMBAT_LEVEL_TO_SEVERITY = {"red": "error", "yellow": "warning", "exempted": "exempted", "green": "info"}
+_SEVERITY_SORT_RANK = {"error": 3, "warning": 2, "exempted": 1, "info": 0}
 _COMBAT_RULE_LABELS = {
-    "A-01-DIRECT-ATTR-MOD": "直接修改基础五维",
-    "A-02-SKILL-POWER": "技能威力超出常规区间",
-    "A-02-SKILL-COST": "技能资源消耗超出区间",
-    "A-03-AFFIX-CAP": "效果词条数超限",
-    "A-04-DAMAGE-CATEGORY": "缺少伤害大类",
-    "A-ACTION-POWER": "动作技填写了攻击威力",
-    "A-DISTANCE-LAYER": "距离层次与数值不符",
-    "A-DISTANCE-QUALITY-CAP": "低品质技能使用了超距",
-    "A-GEAR-STAT-RANGE": "装备攻防数值超限",
-    "A-HOLDING-QUALITY": "持有物品质待补齐",
-    "A-HOLDING-TIER": "持有物品质越阶",
-    "A-MOVE-CAP": "位移距离超限",
-    "A-QUALITY-NAME": "品质名称不在协议表",
-    "A-SKILL-POWER-FORMAT": "技能威力写法建议",
-    "A-TIER-QUALITY-CAP": "技能品质超过层级上限",
-    "A-UNIQUE-CRAFT": "唯一品质被写成可量产",
-    "A-UNIQUE-ORIGIN": "唯一品质缺少出处依据",
-    "A-UNIQUE-POWER-QUALITY": "唯一品质强度档位未说明",
-    "C-01-NO-SAVE-CHECK": "对敌减益或控制缺少对抗检定",
-    "CORE-AFFIX-DAMAGE-STACK": "多条效果单纯叠加伤害",
-    "CORE-ASCENSION-COUNT": "登神能力数量与等级不符",
-    "CORE-ASCENSION-EXCLUSIVE": "同时持有互斥登神项",
-    "CORE-ATTRIBUTE-BUDGET": "五维属性超出守恒规则",
-    "CORE-COVER": "高阶机制覆盖缺口",
-    "CORE-EQUIPMENT-CLASS": "部分装备缺少类型分类",
-    "CORE-HOLDING-LIMIT": "持有物栏位数量超限",
-    "CORE-HOLDING-QUANTITY": "持有数量无效",
-    "CORE-LEVEL-TIER": "等级与生命层级不符",
-    "CORE-PARTIAL-PANEL": "五维或资源面板数据不全",
-    "CORE-RESOURCE-CURRENT": "当前资源值超出上限",
-    "CORE-RESOURCE-FORMULA": "资源上限与面板公式有偏差",
-    "CORE-SKILL-COUNT": "技能数量与常规区间不符",
-    "D-01-TIER-MISMATCH": "登神能力阶位不足",
-    "D-02-LAW-FORMAT": "法则缺少完整主被动结构",
-    "D-03-ABSOLUTE-WORDING": "绝对化效果缺少反制机会",
-    "D-ELEMENT-PASSIVE-COST": "要素应为常驻被动且无消耗",
+    **RULE_TITLE_MAP,
     "D-LAW-ACTIVE-COST": "法则主动消耗与协议不符",
     "D-LAW-COST-SOURCE": "法则主动消耗暂缺核对依据",
     "D-POWER-ACTIVE-COST": "权能主动消耗与协议不符",
     "D-POWER-COST-SOURCE": "权能主动消耗暂缺核对依据",
-    "D-POWER-NESTED-FORMAT": "权能效果排版建议",
-    "PROTOCOL-SOURCE-UNVERIFIED": "协议来源暂不可核实",
-    "SOFT-COMPLEXITY": "同时记录的数值或状态偏多",
-    "SOFT-RANGE-TARGETS": "范围效果未说明是否波及友方",
-    "STATIC-COMBAT-DYNAMIC": "动态战斗字段需人工核对",
-    "STATIC-COMBAT-UNAVAILABLE": "战斗 EJS 暂未能静态读取",
-    "SYNTAX-EJS-ERR": "战斗 EJS 语法有误",
 }
+
+
+def _bound_worldbook_paths(service, paths=None):
+    seen = set()
+    result = []
+    if isinstance(paths, dict):
+        raw_bound = paths.get("bound_worldbook")
+        candidates = raw_bound if isinstance(raw_bound, (list, tuple)) else ([raw_bound] if raw_bound else [])
+        for item in candidates:
+            if hasattr(item, "is_file") and item.is_file():
+                key = str(item.resolve())
+                if key not in seen:
+                    seen.add(key)
+                    result.append(item)
+    if service is not None and hasattr(service, "character_books"):
+        try:
+            _, books = service.character_books()
+        except (OSError, ValueError, RuntimeError, KeyError):
+            books = ()
+        for role, path, _ in books:
+            if role == "bound_worldbook" and hasattr(path, "is_file") and path.is_file():
+                key = str(path.resolve())
+                if key not in seen:
+                    seen.add(key)
+                    result.append(path)
+    return result
+
+
+def _paths_with_bound(service, paths):
+    enriched = dict(paths or {})
+    bound = _bound_worldbook_paths(service, enriched)
+    if bound:
+        enriched["bound_worldbook"] = bound
+    return enriched
 
 
 def _source_paths(service):
@@ -146,9 +140,9 @@ def _entry_kind(entry):
 
 def _installed_entries(service, *, all_entries=False):
     _, books = service.character_books()
-    # The installed preflight batch covers DLCs; the picker also supports official-only installations.
+    # The installed preflight batch covers DLCs, mounted books and char archives; falls back to official-only.
     candidates = [(role, path, scoped) for role, path, scoped in books
-                  if role in {"primary_dlc", "bound_worldbook"}]
+                  if role in {"primary_dlc", "bound_worldbook", "char_archive_book"}]
     if not candidates:
         candidates = [(role, path, scoped) for role, path, scoped in books if role == "official_worldbook"]
     entries = []
@@ -194,23 +188,32 @@ def _catalog(service, paths):
 
     dossier_rows = []
     for dossier in dossiers:
-        row = _dossier_row(dossier, dossier)
         did = dossier["dossier_id"]
+        portrait_meta = {}
         ov = overrides.get(f"dossier:{did}")
         if ov and ov.get("active"):
-            row["portraitUrl"] = ov["active"].get("url") or ""
-            row["portraitKey"] = ov["active"].get("portraitKey") or ""
+            portrait_meta["portraitUrl"] = ov["active"].get("url") or ""
+            portrait_meta["portraitKey"] = ov["active"].get("portraitKey") or ""
         else:
             origin_ref = (dossier.get("tavern_binding") or {}).get("ref") or dossier.get("origin_source_ref") or ""
             origin_ov = overrides.get(origin_ref) if origin_ref else None
             if origin_ov and origin_ov.get("active"):
-                row["portraitUrl"] = origin_ov["active"].get("url") or ""
-                row["portraitKey"] = origin_ov["active"].get("portraitKey") or ""
+                portrait_meta["portraitUrl"] = origin_ov["active"].get("url") or ""
+                portrait_meta["portraitKey"] = origin_ov["active"].get("portraitKey") or ""
             elif origin_ref and origin_ref in installed_portraits:
                 url = installed_portraits[origin_ref]
-                row["portraitUrl"] = url
-                row["portraitKey"] = portrait_key(url)
-        dossier_rows.append(row)
+                portrait_meta["portraitUrl"] = url
+                portrait_meta["portraitKey"] = portrait_key(url)
+        branches = [("main", dossier), *(dossier.get("branches") or {}).items()]
+        for branch_id, direction in branches:
+            if not isinstance(direction, dict):
+                continue
+            row = {**_dossier_row(dossier, direction), "branchId": branch_id, **portrait_meta}
+            if branch_id != "main":
+                branch_label = str(direction.get("branch_name") or branch_id).strip()
+                row["branchName"] = branch_label
+                row["title"] = f"{dossier['name']}（{branch_label}）"
+            dossier_rows.append(row)
 
     return {"installed": installed_rows, "dossiers": dossier_rows}
 
@@ -270,7 +273,7 @@ def _selected_entry(service, paths, selector):
         _, _, _, entry = worldbook_entry(normalized_ref, paths)
         kind = _entry_kind(entry)
         if kind not in _AUDIT_TYPES:
-            raise ValueError("请选取角色、事件、种族或扩展条目。")
+            kind = "general"
         portrait = _entry_portrait_info(service, source_ref=normalized_ref)
         if not portrait["portraitKey"] and selector["sourceRef"] != normalized_ref:
             portrait = _entry_portrait_info(service, source_ref=selector["sourceRef"])
@@ -288,9 +291,37 @@ def _selected_entry(service, paths, selector):
     return {**_dossier_row(dossier, direction), "branchId": branch, "entry": entry, **portrait}
 
 
-def _audit_paths(paths):
-    return {"worldbook_path": paths.get("official_worldbook"),
-            "candlc_path": paths.get("candlc_framework"), "dlc_path": paths.get("primary_dlc")}
+def _audit_paths(paths, *, service=None):
+    result = {
+        "worldbook_path": paths.get("official_worldbook"),
+        "candlc_path": paths.get("candlc_framework"),
+        "dlc_path": paths.get("primary_dlc"),
+    }
+    bound_paths = _bound_worldbook_paths(service, paths)
+    if bound_paths:
+        extra_prefixes = set()
+        for book_path in bound_paths:
+            try:
+                rows = _worldbook_rows(book_path)
+            except (OSError, ValueError, TypeError):
+                continue
+            extra_prefixes.update(_collect_batch_declared_prefixes([r for r in rows if isinstance(r, dict)]))
+        if extra_prefixes:
+            result["extra_allowed_prefixes"] = sorted(extra_prefixes)
+    return result
+
+
+def _localize_report_findings(report):
+    findings = []
+    for item in report.get("findings") or []:
+        if not isinstance(item, dict):
+            continue
+        row = dict(item)
+        row["title"] = sanitize_finding_title(row.get("title"), rule_id=row.get("rule_id"))
+        findings.append(row)
+    summary = dict(report.get("summary") or {})
+    summary.setdefault("exempted", sum(1 for f in findings if f.get("severity") == "exempted" or f.get("level") == "exempted"))
+    return {**report, "findings": findings, "summary": summary}
 
 
 def _audit_meta(option, entry):
@@ -300,9 +331,9 @@ def _audit_meta(option, entry):
 def _should_merge_combat(kind, entry_content, draft=None, meta_entry_type=None):
     if kind == "character":
         return True
-    if kind in ("event", "race", "expansion", "general"):
+    if kind in ("event", "race", "expansion", "general", "protagonist"):
         return False
-    if meta_entry_type in ("事件", "种族", "扩展"):
+    if meta_entry_type in ("事件", "种族", "扩展", "主控"):
         return False
     if meta_entry_type in ("角色", "character"):
         return True
@@ -321,6 +352,7 @@ def _merge_combat_findings(
     dossier=None,
     meta_entry_type=None,
 ):
+    report = _localize_report_findings(report)
     if not _should_merge_combat(kind, entry_content, draft, meta_entry_type=meta_entry_type):
         return report
     if baseline is None:
@@ -339,35 +371,39 @@ def _merge_combat_findings(
         card_name = str(card.get("name") or entry_title or "战斗面板")
         for item in card.get("findings") or []:
             level = str(item.get("level") or "").lower()
-            if level not in ("red", "yellow"):
+            if level not in ("red", "yellow", "exempted"):
                 continue
             severity = _COMBAT_LEVEL_TO_SEVERITY[level]
             rule_id = str(item.get("rule_id") or "COMBAT-RULE")
             reason = str(item.get("reason") or "")
             hint = str(item.get("hint") or "")
-            if item.get("exception") and "已登记" not in reason and "例外" not in reason:
-                reason = f"{reason}（已登记玩家确认例外）" if reason else "已登记玩家确认例外。"
-            dedupe_key = (rule_id, card_name, reason)
+            is_exempted = level == "exempted" or bool(item.get("exception"))
+            if is_exempted and "已登记" not in reason and "豁免" not in reason and "例外" not in reason:
+                reason = f"{reason}（已豁免）" if reason else "已登记单项豁免。"
+            dedupe_key = (rule_id, card_name, level, reason)
             if dedupe_key in seen:
                 continue
             seen.add(dedupe_key)
-            label = _COMBAT_RULE_LABELS.get(rule_id) or rule_id
-            combat_findings.append(
-                {
-                    "rule_id": rule_id,
-                    "severity": severity,
-                    "level": level,
-                    "category": "combat",
-                    "title": f"[{card_name}] {label}",
-                    "reason": reason,
-                    "hint": hint,
-                    "evidence": card_name,
-                    "line": None,
-                    "source_ref": "canDLC 战斗协议 / 官方 uid=42",
-                    "suggestion": None,
-                    "path": None,
-                }
-            )
+            label = _COMBAT_RULE_LABELS.get(rule_id) or localize_rule_title(rule_id)
+            finding_row = {
+                "rule_id": rule_id,
+                "severity": severity,
+                "level": level,
+                "category": "combat",
+                "title": sanitize_finding_title(f"{card_name} · {label}", rule_id=rule_id, card_name=card_name),
+                "reason": reason,
+                "hint": hint,
+                "evidence": card_name,
+                "line": None,
+                "source_ref": "canDLC 战斗协议 / 官方 uid=42",
+                "suggestion": None,
+                "path": None,
+            }
+            if is_exempted:
+                finding_row["exempted"] = True
+                finding_row["exception"] = True
+                finding_row["exceptionNote"] = str(item.get("exceptionNote") or "")
+            combat_findings.append(finding_row)
     merged = sorted(
         [*(report.get("findings") or []), *combat_findings],
         key=lambda f: (
@@ -378,14 +414,16 @@ def _merge_combat_findings(
     )
     errors = sum(1 for f in merged if f.get("severity") == "error")
     warnings = sum(1 for f in merged if f.get("severity") == "warning")
+    exempted = sum(1 for f in merged if f.get("severity") == "exempted" or f.get("level") == "exempted")
     infos = sum(1 for f in merged if f.get("severity") == "info")
-    status = "error" if errors > 0 else ("warning" if warnings > 0 else "ok")
-    level_color = "red" if errors > 0 else ("yellow" if warnings > 0 else "green")
+    status = "error" if errors > 0 else ("warning" if warnings > 0 else ("exempted" if exempted > 0 else "ok"))
+    level_color = "red" if errors > 0 else ("yellow" if warnings > 0 else ("exempted" if exempted > 0 else "green"))
     counts = review.get("counts") or {}
     combat_summary = {
         "cards": len(review.get("cards") or []),
         "red": int(counts.get("red", 0)),
         "yellow": int(counts.get("yellow", 0)),
+        "exempted": int(counts.get("exempted", exempted)),
         "green": int(counts.get("green", 0)),
     }
     return {
@@ -394,6 +432,7 @@ def _merge_combat_findings(
         "summary": {
             "errors": errors,
             "warnings": warnings,
+            "exempted": exempted,
             "infos": infos,
             "status": status,
             "level": level_color,
@@ -475,10 +514,13 @@ def _audit(service, paths, body):
         entry_title = selected["title"]
         meta_entry_type = meta.get("entry_type")
         if selected.get("dossierId"):
-            dossier = load_dossier(selected["dossierId"], dossiers_dir=service.dossiers.dossiers_dir)
-            direction = _direction(dossier, selected.get("branchId") or "main")
+            loaded = load_dossier(selected["dossierId"], dossiers_dir=service.dossiers.dossiers_dir)
+            direction = _direction(loaded, selected.get("branchId") or "main")
+            dossier = direction if isinstance(direction, dict) else loaded
             draft = direction.get("structured_draft") if isinstance(direction, dict) else None
-    report = audit_entry_narrative_and_mvu(content, meta=meta, **_audit_paths(paths))
+        elif selected.get("sourceRef"):
+            dossier = service.source_project_state(selected["sourceRef"])
+    report = audit_entry_narrative_and_mvu(content, meta=meta, **_audit_paths(paths, service=service))
     if include_combat:
         report = _merge_combat_findings(
             report,
@@ -490,6 +532,8 @@ def _audit(service, paths, body):
             dossier=dossier,
             meta_entry_type=meta_entry_type,
         )
+    else:
+        report = _localize_report_findings(report)
     meta_info = report.get("meta") if isinstance(report.get("meta"), dict) else {}
     scale_ref = report.get("scale_reference") if isinstance(report.get("scale_reference"), dict) else {}
     checked_paths = _extract_checked_mvu_paths(report, content)
@@ -514,7 +558,7 @@ def _batch(service, paths, scope):
     combat_contexts = []
     if scope == "installed":
         pairs = _installed_entries(service, all_entries=True)
-        combat_contexts = [(None, None) for _ in pairs]
+        combat_contexts = [(service.source_project_state(item["sourceRef"]), None) for item, _ in pairs]
     elif scope == "dossiers":
         pairs = []
         for dossier in iter_dossiers(dossiers_dir=service.dossiers.dossiers_dir):
@@ -535,12 +579,75 @@ def _batch(service, paths, scope):
                     skipped.append({**item, "reason": "这份档案还没有可用的正文。"})
                 else:
                     pairs.append((item, entry))
-                    combat_contexts.append((dossier, direction.get("structured_draft")))
+                    combat_contexts.append((direction, direction.get("structured_draft")))
+
+        data_root = service.dossiers.dossiers_dir.parent.resolve()
+        exp_folder = data_root / "expansions"
+        if exp_folder.is_dir():
+            listed_exp = _list_drafts(exp_folder)
+            exp_rows = listed_exp.get("drafts") or [] if isinstance(listed_exp, dict) else (listed_exp or [])
+            for exp_row in exp_rows:
+                if not isinstance(exp_row, dict):
+                    continue
+                exp_id = exp_row.get("id")
+                if not exp_id:
+                    continue
+                try:
+                    resolved_entries, exp_draft = resolve_entries_for_compile(None, service, folder=exp_folder, draft_id=exp_id)
+                except (OSError, ValueError, FileNotFoundError, KeyError):
+                    continue
+                pack_name = str((exp_draft or {}).get("name") or exp_row.get("name") or exp_id).strip()
+                for row in resolved_entries:
+                    if not isinstance(row, dict) or not isinstance(row.get("content"), str) or not row.get("content").strip():
+                        continue
+                    uid_val = row.get("uid")
+                    entry_title = _title(row) or f"条目 #{uid_val}"
+                    item = {
+                        "expansionDraftId": exp_id,
+                        "uid": uid_val,
+                        "title": f"{pack_name} · {entry_title}",
+                        "kind": "expansion",
+                    }
+                    pairs.append((item, row))
+                    combat_contexts.append((None, None))
+
+        pro_folder = data_root / "protagonists"
+        if pro_folder.is_dir():
+            try:
+                from src.domain.protagonist.exports import _active_save_worldbook, _binding_rows
+                from src.domain.protagonist.store import list_protagonists, open_protagonist
+
+                for pro_row in list_protagonists(protagonists_dir=pro_folder):
+                    pid = pro_row.get("protagonist_id")
+                    if not pid:
+                        continue
+                    try:
+                        record = open_protagonist(pid, protagonists_dir=pro_folder)
+                        bindings = _binding_rows(record)
+                        wb_bundle = _active_save_worldbook(record, bindings[0] if bindings else {})
+                        wb_entries = ((wb_bundle.get("worldbook") or {}).get("entries") or {})
+                    except (OSError, ValueError, FileNotFoundError, KeyError):
+                        continue
+                    pro_name = str(record.get("name") or "未命名主控").strip()
+                    for row in (wb_entries.values() if isinstance(wb_entries, dict) else wb_entries):
+                        if not isinstance(row, dict) or not isinstance(row.get("content"), str) or not row.get("content").strip():
+                            continue
+                        entry_title = _title(row) or "热挂载条目"
+                        item = {
+                            "protagonistId": pid,
+                            "uid": row.get("uid"),
+                            "title": f"{pro_name} · {entry_title}",
+                            "kind": "protagonist",
+                        }
+                        pairs.append((item, row))
+                        combat_contexts.append((None, None))
+            except ImportError:
+                pass
     else:
         raise ValueError("请选择巡检本地编辑稿或现装 DLC。")
 
     reports = audit_entries_batch(
-        [{**entry, "meta": _audit_meta(item, entry)} for item, entry in pairs], **_audit_paths(paths)
+        [{**entry, "meta": _audit_meta(item, entry)} for item, entry in pairs], **_audit_paths(paths, service=service)
     )
     baseline = (
         service.dossiers.protocol_baseline()
@@ -561,7 +668,7 @@ def _batch(service, paths, scope):
         )
         results.append({**merged, **item})
     summary = {color: sum(report["summary"]["level"] == color for report in results)
-               for color in ("red", "yellow", "green")}
+               for color in ("red", "yellow", "exempted", "green")}
     return {"scope": scope, "summary": {"total": len(results), **summary, "skipped": len(skipped)},
             "results": results, "skipped": skipped}
 
@@ -710,7 +817,7 @@ def _expansion(action, paths, body, *, service=None, folder=None):
     draft_id = body.get("id") or body.get("draftId") or body.get("draft_id")
     raw_entries = body.get("entries")
     resolved_draft = None
-    if action == "export" and (
+    if action in {"export", "scan", "apply", "verify"} and (
         draft_id
         or (
             isinstance(raw_entries, list)
@@ -727,8 +834,18 @@ def _expansion(action, paths, body, *, service=None, folder=None):
     name = body.get("name") or body.get("expansion_name") or (resolved_draft.get("name") if resolved_draft else None)
     if not isinstance(name, str) or not name.strip():
         raise ValueError("请填写扩展包名称。")
-    extra_disables = _parse_target_list(body.get("disable_targets"))
-    extra_replaces = _parse_target_list(body.get("replace_targets"))
+    has_body_disables = "disable_targets" in body or "disableTargets" in body
+    has_body_replaces = "replace_targets" in body or "replaceTargets" in body
+    extra_disables = _parse_target_list(
+        body.get("disable_targets") if "disable_targets" in body else body.get("disableTargets")
+    )
+    extra_replaces = _parse_target_list(
+        body.get("replace_targets") if "replace_targets" in body else body.get("replaceTargets")
+    )
+    draft_disables = _parse_target_list(resolved_draft.get("disable_targets")) if isinstance(resolved_draft, dict) else []
+    draft_replaces = _parse_target_list(resolved_draft.get("replace_targets")) if isinstance(resolved_draft, dict) else []
+    merged_disables = list(dict.fromkeys([*([] if has_body_disables and not extra_disables else draft_disables), *extra_disables]))
+    merged_replaces = list(dict.fromkeys([*([] if has_body_replaces and not extra_replaces else draft_replaces), *extra_replaces]))
     if action == "scaffold":
         kind = body.get("type") or "region_worldview"
         if kind == "region_realm":
@@ -746,15 +863,31 @@ def _expansion(action, paths, body, *, service=None, folder=None):
     if action == "verify":
         report = verify_expansion_entries_ejs(entries)
         return {key: value for key, value in report.items() if key != "results_by_uid"}
-    sources = {role: paths.get(role) or [] for role in _BOOK_ROLES}
+    enriched_paths = _paths_with_bound(service, paths)
+    sources = {role: enriched_paths.get(role) or [] for role in _BOOK_ROLES if role != "bound_worldbook"}
+    if enriched_paths.get("bound_worldbook"):
+        sources["bound_worldbook"] = enriched_paths["bound_worldbook"]
     has_enabled_entry = any(not entry.get("disable") for entry in entries)
     if action == "export":
         clean_name = strip_ws_prefix(name) or name.strip()
         sanitized_entries = _sanitize_expansion_entries_for_export(entries)
-        result = compile_expansion_worldbook(clean_name, sanitized_entries, **sources, strict_candlc_guard=True,
-                                            scan_disabled=False,
-                                            ensure_enable_replace=has_enabled_entry and body.get("preserve_directory") is not True,
-                                            allow_candlc_override=body.get("allow_candlc_override") is True)
+        allow_override = _parse_bool_flag(
+            body.get("allow_candlc_override") if "allow_candlc_override" in body else body.get("allowCandlcOverride"),
+            default=False,
+            field_name="allow_candlc_override",
+        )
+        result = compile_expansion_worldbook(
+            clean_name,
+            sanitized_entries,
+            **sources,
+            disable_targets=merged_disables,
+            replace_targets=merged_replaces,
+            strict_candlc_guard=True,
+            scan_disabled=False,
+            ensure_enable_replace=(has_enabled_entry and body.get("preserve_directory") is not True)
+            or bool(merged_disables or merged_replaces),
+            allow_candlc_override=allow_override,
+        )
         wb_entries = (result.get("worldbook") or {}).get("entries")
         if isinstance(wb_entries, dict):
             result["worldbook"]["entries"] = {
@@ -766,16 +899,16 @@ def _expansion(action, paths, body, *, service=None, folder=None):
 
     scan = scan_expansion_conflicts({"expansion_name": name, "entries": entries}, **sources, scan_disabled=False)
     if action == "scan":
-        if extra_disables or extra_replaces:
+        if merged_disables or merged_replaces:
             rec = dict(scan["recommended_directives"])
             declared_d = set(scan["directives"]["declared_disable_targets"])
             declared_r = set(scan["directives"]["declared_replace_targets"])
-            add_d = [t for t in extra_disables if t not in declared_d and t not in rec["disable_targets"]]
-            add_r = [t for t in extra_replaces if t not in declared_r and t not in rec["replace_targets"]]
+            add_d = [t for t in merged_disables if t not in declared_d and t not in rec["disable_targets"]]
+            add_r = [t for t in merged_replaces if t not in declared_r and t not in rec["replace_targets"]]
             rec["disable_targets"] = [*rec["disable_targets"], *add_d]
             rec["replace_targets"] = [*rec["replace_targets"], *add_r]
-            rec["merged_disable_targets"] = list(dict.fromkeys([*rec["merged_disable_targets"], *extra_disables]))
-            rec["merged_replace_targets"] = list(dict.fromkeys([*rec["merged_replace_targets"], *extra_replaces]))
+            rec["merged_disable_targets"] = list(dict.fromkeys([*rec["merged_disable_targets"], *merged_disables]))
+            rec["merged_replace_targets"] = list(dict.fromkeys([*rec["merged_replace_targets"], *merged_replaces]))
             rec["tags"] = [f"[>{t}]" for t in rec["replace_targets"]] + [f"[!{t}]" for t in rec["disable_targets"]]
             rec["suggested_enable_replace_comment"] = build_enable_replace_comment(
                 scan["expansion_name"] or name,
@@ -798,8 +931,8 @@ def _expansion(action, paths, body, *, service=None, folder=None):
         name,
         entries,
         scan,
-        extra_disable_targets=extra_disables,
-        extra_replace_targets=extra_replaces,
+        extra_disable_targets=merged_disables,
+        extra_replace_targets=merged_replaces,
         preserve_control_fields=True,
     )
     if updated == entries:
@@ -867,7 +1000,7 @@ def _resolve_cover_image(service, body, *, payload=None, result=None):
 
     def _add_url(val):
         text = str(val or "").strip()
-        if text.startswith("https://") and portrait_key(text) and text not in candidate_urls:
+        if text.startswith(("https://", "http://")) and portrait_key(text) and text not in candidate_urls:
             candidate_urls.append(text)
 
     for src in (body, source_payload):
@@ -944,13 +1077,46 @@ def _resolve_cover_image(service, body, *, payload=None, result=None):
     return None
 
 
-def _submission_cover(service, body):
-    cover = _resolve_cover_image(service, body)
+def _submission_cover(service, body, *, result=None, paths=None):
+    resolved_result = result
+    if resolved_result is None:
+        source_payload = dict(body.get("payload") or {}) if isinstance(body.get("payload"), dict) else {}
+        draft_id = body.get("id") or body.get("draft_id")
+        if draft_id and not source_payload:
+            try:
+                folder = service.dossiers.dossiers_dir.parent.resolve() / "submission_drafts"
+                draft = submission_draft_store.get_draft(folder, draft_id)
+                source_payload = dict(draft.get("payload") or {})
+            except (OSError, ValueError, FileNotFoundError):
+                source_payload = {}
+        for field in ("entries", "entry", "content", "title", "category", *_SUBMISSION_TOP_FIELDS):
+            if field in body and body[field] is not None and field not in source_payload:
+                source_payload[field] = body[field]
+        if any(source_payload.get(k) for k in ("entries", "entry", "content")):
+            kind = body.get("kind")
+            if kind not in ("character", "race", "event", "expansion"):
+                cat = str(source_payload.get("category") or "").strip()
+                kind = CATEGORY_TO_DEFAULT_KIND.get(cat, "character")
+            try:
+                resolved_result = build_workshop_submission(
+                    kind,
+                    source_payload,
+                    official_worldbook_path=(paths or {}).get("official_worldbook"),
+                    publication=False,
+                )
+            except (OSError, ValueError, TypeError, KeyError, RuntimeError):
+                resolved_result = None
+    cover = _resolve_cover_image(service, body, result=resolved_result)
     if cover is None:
         raise FileNotFoundError("当前投稿暂无可用的角色立绘封面，请先在角色页上传立绘，或前往创意工坊自行上传封面图。")
     raw, mime, base_name = cover
     ext = "." + base_name.rsplit(".", 1)[-1] if "." in base_name else ".png"
-    title = str(body.get("title") or (body.get("payload") or {}).get("title") or "作品").strip()
+    title = str(
+        body.get("title")
+        or (body.get("payload") or {}).get("title")
+        or ((resolved_result or {}).get("title") if isinstance(resolved_result, dict) else "")
+        or "作品"
+    ).strip()
     return _download(raw, mime, f"{_filename(title)}-封面{ext}")
 
 
@@ -1003,7 +1169,12 @@ def _submission(service, action, paths, body):
 
     format_name = body.get("format", "txt")
     if format_name == "cover":
-        return _submission_cover(service, {**body, "payload": payload, "title": result["title"]})
+        return _submission_cover(
+            service,
+            {**body, "payload": payload, "title": result["title"]},
+            result=result,
+            paths=paths,
+        )
     if format_name not in ("txt", "bundle", "worldbook_json"):
         raise ValueError("请选择正文文本、世界书、封面图或投稿整包。")
 
@@ -1066,7 +1237,7 @@ _POST_ACTIONS = {
 
 def _safe_source_paths(service):
     try:
-        return _source_paths(service)
+        return _paths_with_bound(service, _source_paths(service))
     except (OSError, ValueError, KeyError, RuntimeError):
         return {}
 
@@ -1127,12 +1298,23 @@ def _upsert_expansion_entry(folder, body, *, health_evaluator=None):
     entry = body.get("entry")
     if not isinstance(entry, dict) or "entries" in entry:
         raise ValueError("请提供一条扩展条目。")
-    uid = _uid(entry.get("uid"))
     draft = _read_draft(folder, body.get("id") or body.get("draft_id") or body.get("draftId"))
     expected_revision = _resolve_expected_revision(body)
     if expected_revision is not None and expected_revision != draft["revision"]:
         raise ValueError("这份草案已有更新，请重新打开后再修改。")
     entries = draft["entries"]
+    raw_uid = entry.get("uid")
+    if raw_uid is None or raw_uid == "":
+        used_uids = {
+            int(row["uid"]) for row in entries
+            if isinstance(row, dict) and _validate_uid(row.get("uid")) is not None
+        }
+        uid = _deterministic_uid(
+            f"entry:{draft['id']}:{len(entries)}:{entry.get('comment') or entry.get('name') or ''}",
+            used=used_uids,
+        )
+    else:
+        uid = _uid(raw_uid)
     previous = next((row for row in entries if row["uid"] == uid), None)
     updated = {**(previous or {}), **entry, "uid": uid}
     if previous is None:
@@ -1322,16 +1504,14 @@ def workshop_pack_action(service, body):
         if action == "draft_versions":
             return list_draft_versions(folder, draft_id)
         if action == "draft_version":
-            rev_val = _parse_optional_int(
-                body.get("revision")
-                if body.get("revision") is not None
-                else body.get("rev")
-                if body.get("rev") is not None
-                else body.get("targetRevision")
-                if body.get("targetRevision") is not None
-                else body.get("target_revision"),
-                field_name="修订号",
+            rev_raw = next(
+                (
+                    body[k] for k in ("revision", "rev", "targetRevision", "target_revision", "expectedRevision", "expected_revision")
+                    if body.get(k) is not None
+                ),
+                None,
             )
+            rev_val = _parse_optional_int(rev_raw, field_name="修订号")
             if rev_val is None or rev_val < 1:
                 raise ValueError("请指定要查看的修订号。")
             return get_draft_version_snapshot(folder, draft_id, rev_val)
@@ -1414,7 +1594,7 @@ def workshop_pack_action(service, body):
         health = run_expansion_preflight(
             _installed_preflight_entries(detail.get("entries") or []),
             expansion_name=detail["title"],
-            source_paths=paths,
+            source_paths=_paths_with_bound(service, paths),
         )
         override_map = health.get("overrideTargetsByUid") or {}
         token_map = health.get("entryTokens") or {}
@@ -1449,9 +1629,47 @@ def workshop_pack_action(service, body):
     if action == "submission_tag_spec":
         return submission_tag_spec()
     if action == "submission_cover":
-        return _submission_cover(service, body)
+        return _submission_cover(service, body, paths=paths)
     if action in {"submission_preflight", "submission_build", "submission_export"}:
         return _submission(service, action.removeprefix("submission_"), paths, body)
+    if action == "update_check":
+        return service.workshop_updates_instance().check_all(book_key=body.get("bookKey") or body.get("book_key"))
+    if action == "update_diff":
+        return service.workshop_updates_instance().diff_modifications(
+            book_key=body.get("bookKey") or body.get("book_key"),
+            item_id=body.get("id") or body.get("dossierId") or body.get("patchId"),
+        )
+    if action == "update_resolve":
+        workshop = service.workshop_updates_instance()
+        resolution = body.get("resolution")
+        if not resolution:
+            raise ValueError("请指定三方裁决方式 resolution（take_theirs / keep_mine / manual）。")
+        book_key = body.get("bookKey") or body.get("book_key")
+        if body.get("dossierId"):
+            return workshop.resolve_dossier_update(
+                body["dossierId"],
+                body.get("branchId") or "main",
+                resolution,
+                text=body.get("content"),
+                book_key=book_key,
+            )
+        if body.get("patchId"):
+            state = workshop.read("workshop")
+            review = state.get("review") or ""
+            return workshop.choose("workshop", review, body["patchId"], resolution, body.get("content"))
+        raise ValueError("提交三方裁决请指定 dossierId 或 patchId。")
+    if action == "update_export_overlay":
+        return service.workshop_updates_instance().export_overlay_a(
+            book_key=body.get("bookKey") or body.get("book_key"),
+            dossier_ids=body.get("dossierIds") or body.get("dossier_ids"),
+            patch_ids=body.get("patchIds") or body.get("patch_ids"),
+        )
+    if action == "update_export_compat":
+        return service.workshop_updates_instance().export_compat_b(
+            book_key=body.get("bookKey") or body.get("book_key"),
+        )
+    if action == "update_adopt_manual":
+        return service.adopt_manual_workshop_edit(body)
     raise FileNotFoundError("未找到工坊工具箱接口。")
 
 

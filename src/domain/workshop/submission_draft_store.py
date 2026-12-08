@@ -10,6 +10,7 @@ from uuid import uuid4
 from src.core.safety import assert_writable_path
 from src.domain.asset_index import read_json, regular_files
 from src.domain.dossier.dossier_store import _atomic_write, _dossier_write_lock
+from src.domain.expansion.installed_catalog import strip_ws_prefix
 from .submission_entries import (
     CATEGORY_TO_DEFAULT_KIND,
     KIND_TO_CATEGORY,
@@ -25,7 +26,7 @@ _TOP_LEVEL_PAYLOAD_FIELDS = (
     "category", "preset_tags", "custom_tags", "cover_tags",
     "cover_portrait_url", "cover_portrait_key", "cover_source_ref", "cover_dossier_id",
     "entries", "entry", "content", "primary_keys", "secondary_keys", "keys",
-    "lifespan", "traits", "habitat", "society", "weakness", "overview_line",
+    "lifespan", "traits", "habitat", "society", "weakness", "positioning", "habit", "examples", "classification", "overview_line",
 )
 
 
@@ -66,6 +67,10 @@ def _hydrate_draft(raw: dict) -> dict:
     if tax["cover_dossier_id"]:
         payload["cover_dossier_id"] = tax["cover_dossier_id"]
     draft["category"] = category
+    if isinstance(draft.get("title"), str) and draft["title"].strip():
+        draft["title"] = strip_ws_prefix(draft["title"]) or draft["title"].strip()
+    if isinstance(payload.get("title"), str) and payload["title"].strip():
+        payload["title"] = strip_ws_prefix(payload["title"]) or payload["title"].strip()
     draft["payload"] = payload
     return draft
 
@@ -174,8 +179,13 @@ def save_draft(folder: Path, body: dict, *, expected_revision: int | None = None
         title = body.get("title", payload.get("title") or previous.get("title") or "未命名投稿")
         if not isinstance(title, str) or not title.strip():
             raise ValueError("请填写投稿草稿标题。")
-        title_clean = title.strip()
-        payload.setdefault("title", title_clean)
+        title_clean = strip_ws_prefix(title.strip())
+        if not title_clean:
+            raise ValueError("请填写投稿草稿标题。")
+        if isinstance(payload.get("title"), str) and payload["title"].strip():
+            payload["title"] = strip_ws_prefix(payload["title"].strip()) or title_clean
+        else:
+            payload["title"] = title_clean
         draft = {
             "id": draft_id,
             "kind": kind,

@@ -139,11 +139,32 @@
     return node;
   };
 
+  function isPrivateOrLocalHost(hostname) {
+    const host = String(hostname || "").replace(/\.+$/, "").replace(/^\[|\]$/g, "").toLowerCase();
+    if (!host || host === "localhost" || /\.(?:local|localhost|internal|home\.arpa)$/.test(host)) return true;
+    if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) {
+      const [a, b] = host.split(".").map(Number);
+      if (a === 0 || a === 10 || a === 127 || (a === 169 && b === 254)
+          || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
+          || (a === 100 && b >= 64 && b <= 127) || a >= 224) return true;
+    }
+    if (host.includes(":")) {
+      if (host === "::1" || host === "::" || /^(?:fc|fd|fe8|fe9|fea|feb|ff)/i.test(host)
+          || /^::ffff:(?:127\.|10\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.)/i.test(host)) return true;
+    }
+    return false;
+  }
+
   function safeOriginalURL(value) {
     if (typeof value !== "string" || !value) return null;
     try {
       const parsed = new URL(value);
-      if (parsed.protocol === "https:" && !parsed.username && !parsed.password && !parsed.port) return parsed.href;
+      const allowedProto = parsed.protocol === "https:" || parsed.protocol === "http:";
+      const defaultPort = parsed.protocol === "https:" ? "443" : "80";
+      const portOk = !parsed.port || parsed.port === defaultPort;
+      if (allowedProto && !parsed.username && !parsed.password && portOk && !isPrivateOrLocalHost(parsed.hostname)) {
+        return parsed.href;
+      }
     } catch { /* ignore */ }
     return null;
   }
@@ -519,11 +540,11 @@
                 <button type="button" class="rehearsal-gemini-btn" data-rehearsal-gemini-preset data-role="geminiPresetBtn">
                   ${ICON_SPARK}<span>一键套用 Gemini 预设</span>
                 </button>
-                <p class="rehearsal-muted rehearsal-gemini-tip">自动填入推荐采样与严格交替；接口地址留空由你自填。</p>
+                <p class="rehearsal-muted rehearsal-gemini-tip">自动填入推荐采样与严格交替；接口地址留空由你自填（支持官方 /v1beta/openai 或自建中转）。</p>
               </div>
               <label class="rehearsal-label">连接配置<select data-role="connections"></select></label>
               <label class="rehearsal-label">连接名称<input data-role="connectionName" maxlength="80" placeholder="例如：本地代理 / 主力模型"></label>
-              <label class="rehearsal-label">接口地址<input type="url" data-role="baseURL" placeholder="https://你的接口地址/v1" autocomplete="off"></label>
+              <label class="rehearsal-label">接口地址<input type="url" data-role="baseURL" placeholder="https://你的接口地址/v1 或 /v1beta/openai" autocomplete="off"></label>
               <p class="rehearsal-muted rehearsal-endpoint" data-role="endpoint" aria-live="polite"></p>
               <label class="rehearsal-label">模型<input data-role="model" list="rehearsal-models" maxlength="240" autocomplete="off" placeholder="选择或手填模型名"><datalist id="rehearsal-models" data-role="modelList"></datalist></label>
               <label class="rehearsal-label">API 密钥（可选）
@@ -1333,7 +1354,7 @@
       field("advancedSampling").open = true;
       field("connectionTestResult").hidden = true;
       field("connectionStatus").classList.remove("rehearsal-error");
-      field("connectionStatus").textContent = "已套用 Gemini 推荐参数（严格交替 · 温度 1.0 · Top-P 0.95 · 上限 4096）。请填入你自己的 Gemini 或中转接口地址。";
+      field("connectionStatus").textContent = "已套用 Gemini 推荐参数（严格交替 · 温度 1.0 · Top-P 0.95 · 上限 4096）。请填入你自己的 Gemini 官方（https://generativelanguage.googleapis.com/v1beta/openai）或中转接口地址。";
       updateNoApiGuide();
       field("baseURL").focus();
     }

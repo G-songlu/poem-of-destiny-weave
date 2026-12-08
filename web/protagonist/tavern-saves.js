@@ -840,8 +840,8 @@
       const linkedPro = extractLinkedProtagonist(bundle);
       const saveId = cleanText(save.save_id);
 
-      const prompt = cleanText(save.opening_context) || cleanText(linkedPro?.opening?.prompt);
-      const reply = cleanText(save.opening_greeting) || cleanText(linkedPro?.opening?.first_reply);
+      const prompt = cleanText(save.opening_context) || cleanText(linkedPro?.opening?.greeting_text || linkedPro?.opening?.prompt);
+      const reply = cleanText(save.opening_greeting) || cleanText(linkedPro?.opening?.first_ai_reply || linkedPro?.opening?.first_reply);
       const blocks = [];
 
       if (focusMode) {
@@ -924,10 +924,10 @@
           </header>
           ${causalWeb.length ? `<div class="pro-linked-rows">
             ${causalWeb.map(entry => {
-              const kindKey = cleanText(entry?.kind || entry?.category || entry?.type).toLowerCase();
+              const kindKey = cleanText(entry?.item_kind || entry?.kind || entry?.category || entry?.type).toLowerCase();
               const kindLabel = CAUSAL_KIND_LABELS[kindKey] || cleanText(entry?.kind_label) || "来路";
-              const title = cleanText(entry?.target || entry?.name || entry?.title || entry?.item_name) || "关键设定";
-              const origin = formatRichText(entry?.origin || entry?.source || entry?.story || entry?.reason || entry?.summary || entry?.description);
+              const title = cleanText(entry?.item_name || entry?.target || entry?.name || entry?.title) || "关键设定";
+              const origin = formatRichText(entry?.origin_cause || entry?.origin || entry?.source || entry?.story || entry?.reason || entry?.summary || entry?.description);
               const vis = cleanText(entry?.visibility);
               return `<article class="pro-linked-row">
                 <div class="pro-linked-row-head">

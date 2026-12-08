@@ -488,7 +488,11 @@ def _skill(card, form, weapon_reach, *, official=False):
     attribute = next((ATTRIBUTES.index(tag) for tag in tags if tag in ATTRIBUTES), 3 if "能量" in damage else 0)
     reach = _reach(card)
     if reach is None:
-        reach = 0 if target == "self" else weapon_reach if (attack or slot_name in {"免费", "反应"}) and "物理" in damage else 5 if "能量" in damage else 2
+        if official:
+            # 官方世界书 uid=45 无 canDLC 距离层/贴脸 reach=0 强制阻断，非自身技能默认保留常规接战射程
+            reach = 0 if target == "self" else max(weapon_reach, 5)
+        else:
+            reach = 0 if target == "self" else weapon_reach if (attack or slot_name in {"免费", "反应"}) and "物理" in damage else 5 if "能量" in damage else 2
     move = int(_max_number(" ".join(tags), r"位移\s*:\s*(\d+)"))
     first = next(iter(_effects(card)), "")
     if not move and re.search(r"疾突|冲锋|突进|转位|移动至多|移动总|瞬移|闪现", first):
@@ -545,6 +549,7 @@ class Profile:
     notes: tuple
     provenance: dict = field(default_factory=dict)
     damage_scale: float | None = None
+    official: bool = False
 
 
 def _estimated_attributes(values, level, tier):
@@ -625,7 +630,13 @@ def build_profile(row, plan, *, tier, source_text="", form=None, source_label="�
     torso = next((card for card in armor if card.get("slot") in {"胸前", "躯干", "胸部", "全身", "躯体"}), None)
     defense = _num((torso or max(armor, default={}, key=lambda x: _num(x.get("defense")))).get("defense"))
     essential = [card for card in plan.get("skills", ()) if _matches(card, form)]
-    official = bool(baseline and baseline.get("official_combat_active") and not baseline.get("sources", {}).get("candlc_path"))
+    official = bool(
+        baseline
+        and (
+            (baseline.get("active_protocol") or {}).get("mode") == "official"
+            or (baseline.get("official_combat_active") and not baseline.get("sources", {}).get("candlc_path"))
+        )
+    )
     skills = {move.name: move for card in essential if (move := _skill(card, form, weapon_reach, official=official))}
     permanent = tuple(_modifiers(text) for card in [*essential, *equipment]
                       if card.get("name") not in skills and card is not weapon
@@ -636,7 +647,8 @@ def build_profile(row, plan, *, tier, source_text="", form=None, source_label="�
     weapon_mods = tuple(_modifiers(text) for text in _effects(weapon)
                         if not re.search(r"若|如果|每回合|每场|法则|符合|暴击|击碎", text))
     skills.update({
-        "普攻": Skill("普攻", "攻击", (baseline or {}).get("basic_attack_power") or 20, "1 [攻击]", damage=(("物理", 1),), reach=weapon_reach),
+        "普攻": Skill("普攻", "攻击", (baseline or {}).get("basic_attack_power") or 20, "1 [攻击]", damage=(("物理", 1),),
+                     reach=max(weapon_reach, 5) if official else weapon_reach),
         "拉近目标": Skill("拉近目标", "动作", cost_text="1 [动作]", move=1, target="self"),
         "拉开距离": Skill("拉开距离", "动作", cost_text="1 [动作]", move=1, target="self"),
         "待机回气": Skill("待机回气", "动作", cost_text="1 [动作]", target="self"),
@@ -648,7 +660,7 @@ def build_profile(row, plan, *, tier, source_text="", form=None, source_label="�
                    tuple(card["name"] for card in equipment), int(_num(weapon.get("attack"))),
                    weapon.get("name", "徒手"), int(defense), permanent, weapon_mods,
                    row.get("portraitKey"), row.get("portraitUrl"), tuple(notes), provenance,
-                   tier_multipliers(tier, baseline)[0])
+                   tier_multipliers(tier, baseline)[0], official=official)
 
 
 @dataclass(frozen=True)
@@ -776,10 +788,15 @@ def _die(seed, number, actor, target=0, family=0, detail=0):
     return 1 + (value ^ (value >> 31)) % 20
 
 
-def hit_rating(die, attacker_tier, defender_tier, distance, reach, mc, accuracy=0, evasion=0, disabled=False):
-    distance_mod = 4 if distance == 0 else 0 if distance <= 2 else -2 if distance <= 5 else -4 if distance <= 10 else -6
-    longest = max(distance, reach)
-    reach_mod = 6 if longest == 0 else 2 if longest <= 2 else 0
+def hit_rating(die, attacker_tier, defender_tier, distance, reach, mc, accuracy=0, evasion=0, disabled=False, *, official=False):
+    if official:
+        # 官方世界书 uid=45 口径无 canDLC 距离/射程命中加减值
+        distance_mod = 0
+        reach_mod = 0
+    else:
+        distance_mod = 4 if distance == 0 else 0 if distance <= 2 else -2 if distance <= 5 else -4 if distance <= 10 else -6
+        longest = max(distance, reach)
+        reach_mod = 6 if longest == 0 else 2 if longest <= 2 else 0
     usable_evasion = 0 if disabled or attacker_tier > defender_tier + 1 else evasion
     total = die + distance_mod + reach_mod + 2 * (mc - 1) + accuracy - usable_evasion
     grade, scale = _rating(max(-100, total))
@@ -945,7 +962,7 @@ def _fit_move(move, conditions, actor, states, number, bounds):
         effective = min(bounds[1], max(bounds[0], _move_destination(source, target, move)))
         if move.move and effective == source.position:
             continue
-        if not (move.self_center or move.target == "self") and abs(effective - target.position) > reach:
+        if not (move.self_center or move.target == "self") and not source.profile.official and abs(effective - target.position) > reach:
             continue
         affected = _targets(move, actor, anchor if move.target != "self" or move.area is not None else actor, effective, states)
         if not affected:
@@ -1067,7 +1084,7 @@ def _trigger_reaction(target_index, attacker_index, states, tables, number, rows
             continue
         if not _target_conditions(conditions, attacker_index, target, states, number):
             continue
-        if react.damage and not react.effects and abs(attacker.position - target.position) > max(react.reach, target.profile.mc // 2):
+        if react.damage and not react.effects and not target.profile.official and abs(attacker.position - target.position) > max(react.reach, target.profile.mc // 2):
             continue
         target.reaction_used = True
         before_mp = target.pools[1]
@@ -1130,7 +1147,7 @@ def _execute(chosen, actor, states, seed, number, bounds, rows, mp_actions=None,
             source.facing = _sign(destination - prior_position) or source.facing
             return
         affected = _targets(move, actor, anchor if move.target != "self" or move.area is not None else actor, destination, states)
-        if not (move.target == "self" or move.self_center) and abs(destination - target_anchor.position) > max(move.reach, source.profile.mc // 2):
+        if not (move.target == "self" or move.self_center) and not source.profile.official and abs(destination - target_anchor.position) > max(move.reach, source.profile.mc // 2):
             affected = ()
     if not move.self_center and source.position != target_anchor.position:
         source.facing = _sign(target_anchor.position - source.position)
@@ -1185,7 +1202,8 @@ def _execute(chosen, actor, states, seed, number, bounds, rows, mp_actions=None,
                     other = _die(seed, number, actor, target_index, family, segment * 2 + 1)
                     die = max(die, other) if source.profile.tier > target.profile.tier else min(die, other)
                 total, grade, scale = hit_rating(die, source.profile.tier, target.profile.tier, distance, move.reach,
-                    target.profile.mc, accuracy, _effect_bonus(defending_mods, "evasion"), "all" in target.bans)
+                    target.profile.mc, accuracy, _effect_bonus(defending_mods, "evasion"), "all" in target.bans,
+                    official=source.profile.official)
                 landed |= scale >= .8
                 damage = 0
                 if move.damage:
@@ -1222,7 +1240,7 @@ def _execute(chosen, actor, states, seed, number, bounds, rows, mp_actions=None,
                     break
             if rows is not None and move.damage:
                 settled.append(f"| [{target.profile.name}] 最终伤害: [{total_damage}] |")
-        if reaction and reaction.damage and target.hp and source.hp and abs(source.position - target.position) <= max(reaction.reach, target.profile.mc // 2):
+        if reaction and reaction.damage and target.hp and source.hp and (target.profile.official or abs(source.position - target.position) <= max(reaction.reach, target.profile.mc // 2)):
             r_mods = (*_mod_list(target, reaction.use_weapon), reaction.mods)
             s_mods = _mod_list(source)
             r_die = _die(seed, number, target_index, actor, 10, 0)
@@ -1234,6 +1252,7 @@ def _execute(chosen, actor, states, seed, number, bounds, rows, mp_actions=None,
                 r_die, target.profile.tier, source.profile.tier, r_dist, reaction.reach,
                 source.profile.mc, _effect_bonus(r_mods, "accuracy"),
                 _effect_bonus(s_mods, "evasion"), "all" in source.bans,
+                official=target.profile.official,
             )
             r_raw = (target.profile.attributes[reaction.attribute] * 10 * (target.profile.damage_scale or TIER_SCALE[target.profile.tier])
                      + reaction.power + (target.profile.attack if reaction.use_weapon else 0))
@@ -1643,7 +1662,8 @@ def simulate(args, get_profile, *, hooks=None):
              "仅自动结算可静态辨认的数值和行为约束。复杂联动、规则改写、叙事免疫、死亡豁免、战意、区域延迟、集群与召唤物须按原件另行裁定。技能自带的独有机制可能只模拟其基础伤害。待机只结束动作槽，自然回复须有明确条款。",
              "技能先手取轮首可选指令，移动或受控可能改变实际出手；范围以单轴几何、可达中心和指定阵营结算。攻击命中的附加效果从勉强起触发，敌方状态须有可辨认的豁免公式。"]
     notes.extend(dict.fromkeys(note for unit in units for note in unit.profile.notes))
-    simulation = {"protocolVersion": protocol_name or "1.7.8 · canDLC", "assumptions": notes[:16], "blocks": list(DEFAULT_BLOCKS),
+    default_proto_label = "官方战斗协议" if any(unit.profile.official for unit in units) else "1.7.8 · canDLC"
+    simulation = {"protocolVersion": protocol_name or default_proto_label, "assumptions": notes[:16], "blocks": list(DEFAULT_BLOCKS),
                   "focusId": focus_id, "roundLimit": ROUND_LIMIT, "mechanismCounts": mechanism_counts,
                   "seedRange": {"start": seed, "end": seed + games - 1}, "pairedRolls": not single, "totalBattles": total,
                   "participants": [{"id": unit.identity, "name": unit.profile.name, "sourceRef": unit.profile.source_ref,

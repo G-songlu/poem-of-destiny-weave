@@ -87,7 +87,7 @@
       String(item.content || "").trim(),
       "",
       "【执行要求】",
-      "1. 请先只读查阅官方世界书 uid=42（角色生成）、uid=62（生命层级与社会阶级）与 canDLC uid=160142（技能装备道具生成规则）、uid=583937（品质效果限定），核对现行术语、标签与数值上限；",
+      "1. 请先只读查阅当前生效战斗协议（官方世界书 uid=42/49/50/62 及已挂载的扩展战斗协议），核对现行术语、标签与数值上限；",
       "2. 先与我商定目标生命层级、定位及核心机制取舍，再给出完整正式构筑方案；",
       `3. 确认后请将正式构筑卡存回编号 ${item.id} 的灵感，并保留标签与便笺原文。`,
     ].join("\n");
@@ -796,8 +796,10 @@
       ? (reviseHref ? `<a class="studio-action ld-primary" href="${e(reviseHref)}">${icon("pencil")}基于当前现装继续修订</a>` : "")
       : "";
 
+    const isEventSubject = (dossier?.kind === "event") || Boolean(dossier?.event_graph);
+    const subjectLabel = isEventSubject ? "事件" : "角色";
     const parallelBranchHint = !isInstalledView && activeDossierId
-      ? '<p class="ld-branch-tip">如需在同一角色下另开平行分支或派生独立新角色，可在聊天中直接说明方向与命名。</p>'
+      ? `<p class="ld-branch-tip">如需在同一${subjectLabel}下另开平行分支${isEventSubject ? "" : "或派生独立新角色"}，可在聊天中直接说明方向与命名。</p>`
       : "";
 
     container.innerHTML = `<div class="ld-evo-workspace">
@@ -813,7 +815,7 @@
       </div>
       ${originBadge}
       ${branchBar}
-      <div data-evo-tree-slot><p class="ld-empty" role="status">正在读取角色演化树…</p></div>
+      <div data-evo-tree-slot><p class="ld-empty" role="status">正在读取${subjectLabel}演化树…</p></div>
       <div data-evo-compare-slot></div>
       <div data-evo-timeline-slot></div>
     </div>`;
@@ -897,6 +899,83 @@
       });
     }
 
+    function canForkVersion(n) {
+      if (isInstalledView || !activeDossierId || !n || isTavernNode(n)) return false;
+      if (n.kind !== "dossier" || !n.versionId) return false;
+      return n.dossierId === activeDossierId && (n.branchId || "main") === activeBranchId;
+    }
+
+    function openForkFromVersionModal(targetVersionId, meta = {}) {
+      if (!targetVersionId || !activeDossierId) return;
+      const versionRec = versionMetaById.get(targetVersionId) || {};
+      const verLabel = cleanEvolutionVersionLabel(meta.label || versionRec.edit_version) || "历史版本";
+      const defaultName = `${verLabel} 分支`;
+      const el = modal(`从此版新建分支 · ${verLabel}`, `
+        <p class="ld-origin">${icon("branch")}<span>${e(displayName)} · 基于 ${e(verLabel)} 建立平行分支</span></p>
+        <form class="ld-fields" data-fork-form>
+          <label>新分支名称<input name="branchName" maxlength="160" required value="${e(defaultName)}"></label>
+          <footer>
+            <button type="button" class="studio-action" data-fork-cancel>取消</button>
+            <button type="submit" class="studio-action ld-primary" data-fork-confirm>${icon("branch")}创建平行分支</button>
+          </footer>
+        </form>`, document.body, "ld-fork-dialog");
+      const cancelBtn = el.querySelector("[data-fork-cancel]");
+      const confirmBtn = el.querySelector("[data-fork-confirm]");
+      const form = el.querySelector("[data-fork-form]");
+      cancelBtn?.addEventListener("click", () => el.close());
+      form?.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (confirmBtn.disabled) return;
+        const branchName = String(form.elements.branchName?.value || "").trim();
+        if (!branchName) {
+          announce(el, "请填写新分支名称。");
+          return;
+        }
+        confirmBtn.disabled = true;
+        if (cancelBtn) cancelBtn.disabled = true;
+        announce(el, "正在从所选历史节点创建分支…");
+        try {
+          let expectedRevision = dossier?.revision;
+          if (expectedRevision == null) {
+            const latest = await req("dossier", { params: { dossierId: activeDossierId, branchId: activeBranchId } });
+            expectedRevision = latest?.revision;
+          }
+          const operationId = globalThis.crypto?.randomUUID
+            ? globalThis.crypto.randomUUID()
+            : `fork-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+          const body = {
+            dossierId: activeDossierId,
+            branchId: activeBranchId,
+            action: "fork",
+            data: { name: branchName, versionId: targetVersionId },
+            expectedRevision,
+            operationId,
+          };
+          const perform = () => req("record", { body });
+          const runLocked = () => (window.navigator?.locks
+            ? window.navigator.locks.request(`mingding.edition:${activeDossierId}`, perform)
+            : perform());
+          const result = window.StudioSync
+            ? await window.StudioSync.withWrite(["dossiers", "lineage"], runLocked)
+            : await runLocked();
+          el.close();
+          const newBranch = result?.branchId || "";
+          const destination = new URL(location.href);
+          destination.searchParams.delete("version");
+          if (newBranch) destination.searchParams.set("branch", newBranch);
+          if (destination.href === location.href) location.reload();
+          else location.assign(destination.href);
+        } catch (error) {
+          confirmBtn.disabled = false;
+          if (cancelBtn) cancelBtn.disabled = false;
+          const msg = error?.status === 409
+            ? "档案已在别处更新，请刷新页面后重新确认再建分支。"
+            : (error?.message || "创建分支失败，请稍后重试。");
+          announce(el, msg);
+        }
+      });
+    }
+
     const treeParams = activeDossierId
       ? { dossierId: activeDossierId, familyOnly: "1" }
       : sourceRef ? { sourceRef, familyOnly: "1" } : null;
@@ -920,7 +999,25 @@
       return;
     }
 
-    const activeVersionId = String(dossier?.active_version_id || localVersions.at(-1)?.version_id || "").trim();
+    function parseVersionOrderNumber(item, fallbackIdx) {
+      const text = String(item?.edit_version || "");
+      const m = text.match(/(\d+)/);
+      return m ? Number(m[1]) : fallbackIdx;
+    }
+    const localVersionsDesc = (() => {
+      if (localVersions.length <= 1) return [...localVersions];
+      const first = localVersions[0];
+      const last = localVersions[localVersions.length - 1];
+      const firstTime = Date.parse(first?.created_at || "") || 0;
+      const lastTime = Date.parse(last?.created_at || "") || 0;
+      const firstNum = parseVersionOrderNumber(first, 0);
+      const lastNum = parseVersionOrderNumber(last, localVersions.length - 1);
+      const isDescending = (firstTime && lastTime && firstTime !== lastTime)
+        ? firstTime > lastTime
+        : firstNum >= lastNum;
+      return isDescending ? [...localVersions] : [...localVersions].reverse();
+    })();
+    const activeVersionId = String(dossier?.active_version_id || localVersionsDesc[0]?.version_id || "").trim();
     const versionParents = dossier?.version_parents && typeof dossier.version_parents === "object"
       ? dossier.version_parents
       : null;
@@ -1005,6 +1102,7 @@
       const role = n.id === leftId && n.id === rightId ? "both" : n.id === leftId ? "left" : n.id === rightId ? "right" : "";
       const detailHref = nodeJumpHref(n);
       const restorable = canRestoreVersion(n);
+      const forkable = canForkVersion(n);
       const edgeHint = (() => {
         const inc = layoutInfo.incomingEdges.get(n.id) || [];
         if (!inc.length) return isTavernNode(n) ? "只读原件起点" : "起始版本";
@@ -1024,6 +1122,7 @@
         role,
         detailHref,
         restorable,
+        forkable,
         edgeHint,
       };
     }
@@ -1294,8 +1393,8 @@
         timelineSlot.innerHTML = "";
         return;
       }
-      const currentVid = activeVersionId || localVersions.at(-1)?.version_id;
-      const rows = [...localVersions].reverse().map(item => {
+      const currentVid = activeVersionId || localVersionsDesc[0]?.version_id;
+      const rows = localVersionsDesc.map(item => {
         const vid = item.version_id;
         const isCurrent = vid === currentVid;
         const pfInfo = preflightSummary(item.preflight);
@@ -1518,7 +1617,7 @@
       treeSlot.innerHTML = `<div class="ld-family-box">
         <div class="ld-family-box-head">
           <div class="ld-family-head-main">
-            <h3>角色演化树 <small>共 ${nodes.length} 个节点</small></h3>
+            <h3>${subjectLabel}演化树 <small>共 ${nodes.length} 个节点</small></h3>
             <div class="ld-legend" aria-label="连线图例"><span><i></i>版本演进</span><span><i></i>平行支线</span><span><i></i>派生角色</span></div>
           </div>
           <button type="button" class="studio-action ld-fullscreen-open" data-evo-fullscreen-open aria-haspopup="dialog">${icon("network")}<span>查看完整演化图</span></button>
@@ -1605,7 +1704,7 @@
         <header class="ld-evo-compare-head">
           <div>
             <h3>${icon("compare")}就地版本对比</h3>
-            <p class="ld-sub">同页对照任意两版正文与战斗构筑的演进差异，无需跳离当前角色页。</p>
+            <p class="ld-sub">同页对照任意两版正文${isEventSubject ? "与分支脉络" : "与战斗构筑"}的演进差异，无需跳离当前${subjectLabel}页。</p>
           </div>
           <div class="ld-evo-presets">
             ${canOriginalPreset ? `<button type="button" class="studio-action" data-evo-preset="original" aria-pressed="${leftId === tavernNode.id && rightId === currentNode.id}">原版 vs 当前</button>` : ""}
@@ -1992,8 +2091,8 @@
     });
   }
 
-  /* ---------- 5. 双栏跨阶折算台（uid=42/62 + canDLC） ---------- */
-  function renderRescaleGuide(guide, compliance) {
+  /* ---------- 5. 双栏跨阶折算台（官方 uid=42/62 + 当前生效协议） ---------- */
+  function renderRescaleGuide(guide, compliance, activeProtocol = null) {
     if (!guide) return "";
     const [tone, badgeText] = rescaleLabels[guide.status] || ["compatible", "折算完成"];
     const pwr = guide.powerComparison || {};
@@ -2001,10 +2100,11 @@
     const gate = guide.ascensionGate;
     const grade = compliance?.level || "green";
     const findings = compliance?.findings || [];
+    const protoName = guide.protocolName || activeProtocol?.display_name || "当前生效协议";
     return `<section class="ld-rescale-card" data-status="${e(tone)}">
       <header class="ld-rescale-head">
         <span class="ld-rescale-pill" data-status="${e(tone)}">${e(badgeText)}</span>
-        <span class="ld-rescale-ref">依据官方 ${e(guide.scaleSource || "uid=62")} 与 canDLC</span>
+        <span class="ld-rescale-ref">依据官方 ${e(guide.scaleSource || "uid=62")} 与 ${e(protoName)}</span>
       </header>
       <div class="ld-rescale-grid">
         <div class="ld-metric">
@@ -2013,7 +2113,7 @@
           <span>${e([guide.targetLevelRange, guide.targetRangeScale ? `尺度：${guide.targetRangeScale}` : ""].filter(Boolean).join(" · "))}</span>
         </div>
         <div class="ld-metric" data-over="${Boolean(guide.qualityOverCap)}">
-          <small>品质上限（canDLC）</small>
+          <small>品质上限（${e(protoName)}）</small>
           <strong>${e(guide.sourceQuality || "未标注")} / 上限 ${e(guide.targetQualityCap)}</strong>
           <span>${guide.qualityOverCap ? "超出目标层级常规品质上限，须降阶折算" : "符合目标层级常规品质上限"}</span>
         </div>
@@ -2076,7 +2176,7 @@
       currentResult = null;
       announce(el, "");
       footer.innerHTML = "";
-      output.innerHTML = '<p class="ld-empty">正在对照官方 uid=42/62 与 canDLC 折算上限…</p>';
+      output.innerHTML = '<p class="ld-empty">正在对照官方 uid=42/62 与当前生效战斗协议折算上限…</p>';
       currentPayload = chosen
         ? { itemId: item.id, target: chosen.sourceRef ? {sourceRef:chosen.sourceRef} : { dossierId: chosen.dossierId, branchId: chosen.branchId || "main" } }
         : { itemId: item.id, targetTier: Number(tierSel.value) };
@@ -2087,7 +2187,7 @@
         currentResult = response;
         if (chosen && response.target?.lifeTier) tierSel.value = String(response.target.lifeTier);
         const guide = response.rescaleGuide;
-        output.innerHTML = `${renderRescaleGuide(guide, response.compliance)}
+        output.innerHTML = `${renderRescaleGuide(guide, response.compliance, response.activeProtocol)}
           ${response.target?.saveBlockedReason ? `<p class="ld-block-note">${e(response.target.saveBlockedReason)}</p>` : ""}
           ${guide?.delegationPrompt ? StudioPrompt.card({title:"与助手推敲改编",description:"带上目标层级、原卡和审阅意见，一起调整机制。",prompt:guide.delegationPrompt}) : ""}`;
         if (guide && (guide.status === "needs_rescale" || guide.qualityOverCap || guide.powerComparison?.overCap || Object.keys(adjustments).length)
@@ -2123,6 +2223,7 @@
             const res = await call("drawer/to-dossier", {
               itemId: item.id,
               ...(Number.isInteger(tierVal) && tierVal >= 1 && tierVal <= 7 ? { targetTier: tierVal, lifeTier: tierVal } : {}),
+              ...(Object.keys(adjustments).length ? { adjustments: { ...adjustments } } : {}),
             });
             const dest = res?.url || res?.viewURL || (res?.dossierId ? href({ dossier: res.dossierId, tab: res.targetTab || "combat" }) : "");
             if (dest) location.assign(dest);

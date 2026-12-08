@@ -93,7 +93,7 @@ def navigation(service, args):
         "preferences": {"rules": "写作与审阅准则", "memory": "OC 灵感库与防撞车"},
         "expansions": {"entries": "包内条目", "overview": "包概览与关联", "versions": "版本与演化"},
         "characters": {"persona": "人物设定", "combat": "战斗构筑", "raw": "原始条目", "evolution": "版本与演化"},
-        "events": {"overview": "事件详情", "flow": "分支演出", "graph": "分支演出", "raw": "原始条目", "evolution": "版本与演化"},
+        "events": {"overview": "事件详情", "flow": "分支演出", "story": "故事与人物卡", "graph": "分支演出", "raw": "原始条目", "evolution": "版本与演化"},
         "protagonist": {
             "persona": "人物设定", "combat": "战斗构筑", "opening": "开场白与因果", "growth": "成长与归档",
             "build": "战斗构筑", "causal": "开场白与因果", "rumors": "成长与归档",
@@ -193,11 +193,15 @@ _WORKSHOP = {
         "draft_versions", "draft_version", "draft_diff", "draft_rollback", "draft_fork_installed",
         "submission_draft_list", "submission_draft_get", "submission_draft_save",
         "submission_draft_delete", "installed_list", "installed_get",
+        "update_check", "update_diff", "update_resolve", "update_export_overlay",
+        "update_export_compat", "update_adopt_manual",
     ),
     **_strings("id name expansion_name summary region_name era_name sourceRef dossierId branchId content race_name raw_line "
                "lifespan traits habitat society weakness positioning habit examples classification overview_line "
                "install_notes discord_url version author origin_type origin_source origin_statement "
-               "cover_portrait_url cover_portrait_key cover_source_ref cover_dossier_id packId"),
+               "cover_portrait_url cover_portrait_key cover_source_ref cover_dossier_id packId bookKey patchId"),
+    "resolution": _text("", "take_theirs", "keep_mine", "manual"),
+    "dossierIds": _WORDS, "patchIds": _WORDS,
     "type": _text("模板类型", *EXPANSION_TEMPLATES),
     "kind": _text("", "character", "race", "event", "expansion"),
     "category": _text("工坊分类", "扩展", "角色", "事件"),
@@ -217,17 +221,17 @@ _LINEAGE = {
     "action": _text("", "tree", "milestone", "fork", "compare", "evolution_compare",
                     "drawer_list", "drawer_add", "drawer_update", "drawer_delete", "drawer_to_dossier",
                     "borrow_preview", "borrow_confirm"),
-    **_strings("dossierId sourceRef characterName title summary name note itemId previewToken kind content sourceName sourceLabel leftNodeId rightNodeId"),
+    **_strings("dossierId branchId versionId sourceRef characterName title summary name note itemId previewToken kind content sourceName sourceLabel leftNodeId rightNodeId"),
     "bucket": _text("", "combat", "persona"),
     "card": _OBJ, "adjustments": _OBJ, "sourceTier": _INT, "lifeTier": _INT, "familyOnly": _BOOL,
     "node": _NODE, "source": _NODE, "left": _NODE, "right": _NODE, "buildSnapshot": _OBJ, "tags": _WORDS,
     "targetTier": _INT, "target": _OBJ, "mode": _text("", "save", "fragment"),
 }
 DOMAIN_TOOLS = {
-    "md_tier_benchmark": ("1–6 阶战力试金石：查参照、钉选或执行多场定位对标。", _BENCHMARK),
-    "md_era_legacy": ("后世编年：多世代接力提取、修订、冲突仿真与编译。", _ERA),
-    "md_workshop_pack": ("扩展工坊、全库合规体检、种族概览与创意工坊投稿。", _WORKSHOP),
-    "md_lineage": ("角色演化树与就地版本对比、双角对比及无归属灵感抽屉（含跨阶折算与一键建档）。", _LINEAGE),
+    "md_tier_benchmark": ("1–6阶战力试金石：查参照、钉选或对标。", _BENCHMARK),
+    "md_era_legacy": ("后世编年：提取、修订、仿真与编译。", _ERA),
+    "md_workshop_pack": ("扩展工坊、全库体检、工坊更新、种族概览与投稿。", _WORKSHOP),
+    "md_lineage": ("演化树对比、双角对比与灵感抽屉。", _LINEAGE),
 }
 
 
@@ -365,8 +369,15 @@ def mcp_receipt(service, name, args, result):
         elif action in {"import_partner", "remove_partner"}:
             route["tab"] = "opening"
     elif name == "md_preferences":
-        route, title = {"view": "preferences", "tab": "memory" if action in
-                        {"oc_library", "oc_compare", "upsert_motif", "delete_motif", "tag_character_motifs"} else "rules"}, "创作准则"
+        if action == "source_exception":
+            ref = args.get("sourceRef") or ((result.get("board") or {}).get("sourceRef") if isinstance(result, dict) else None)
+            if ref:
+                route, title = {"sourceRef": ref, "tab": "combat"}, "战斗构筑"
+            else:
+                route, title = {"view": "preferences", "tab": "rules"}, "创作准则"
+        else:
+            route, title = {"view": "preferences", "tab": "memory" if action in
+                            {"oc_library", "oc_compare", "upsert_motif", "delete_motif", "tag_character_motifs"} else "rules"}, "创作准则"
     elif name == "md_lineage":
         title = (
             "双角对比" if action == "compare"
@@ -377,7 +388,11 @@ def mcp_receipt(service, name, args, result):
     elif name == "md_era_legacy":
         title = "后世编年"
     elif name == "md_workshop_pack":
-        title = "扩展工坊" if action.startswith(("draft_", "installed_")) else "工坊工具"
+        title = (
+            "工坊更新对比" if action.startswith("update_")
+            else "扩展工坊" if action.startswith(("draft_", "installed_"))
+            else "工坊工具"
+        )
     elif name == "md_tier_benchmark":
         title = "试金石图鉴"
     elif name == "md_battle_report":
@@ -414,6 +429,19 @@ def mcp_receipt(service, name, args, result):
     elif name in {"md_ejs_draft", "md_audit_and_export"}:
         route = route or {"view": "workshop"}
         title = "角色档案" if did else "工坊工具"
+    elif name == "md_lorebook_sim":
+        route = {"view": "lorebook-sim"}
+        title = "触发与 Token 透视"
+    elif name == "md_consistency_playtest":
+        if action.startswith("playtest/"):
+            route = {"view": "consistency-lab", "tab": "playtest", **({"ref": args["ref"]} if args.get("ref") else {})}
+            title = "事件条件核查与分支试跑"
+        elif action.startswith("expansion/"):
+            route = {"view": "consistency-lab", "tab": "expansion-matrix"}
+            title = "覆写冲突与变量核查"
+        else:
+            route = {"view": "consistency-lab", "tab": "consistency"}
+            title = "全库一致性巡检"
     elif name not in {"md_event_graph"}:
         return result
     destination = result.get("viewURL") or view_url(port=service.port, **route)
@@ -478,6 +506,8 @@ def call_domain(service, name, args):
             location = {"view": "expansions", **({"packId": pack_id} if pack_id else {})}
         elif action == "installed_list":
             location = {"view": "expansions"}
+        elif action.startswith("update_"):
+            location = {"view": "workshop", "tab": "updates"}
         elif action.startswith("guardrail_"):
             location = {"view": "workshop", "tab": "guardrail"}
         elif action in {"catalog", "entry"}:
@@ -487,6 +517,27 @@ def call_domain(service, name, args):
         else:
             location = {"view": "workshop", "tab": "submission"}
     else:
+        if action == "fork":
+            if "source" not in args and "node" not in args and (args.get("dossierId") or args.get("sourceRef")):
+                args = {
+                    **args,
+                    "source": {k: args[k] for k in ("dossierId", "branchId", "versionId", "sourceRef") if args.get(k)},
+                }
+            elif args.get("versionId") or args.get("branchId"):
+                target_key = "source" if isinstance(args.get("source"), dict) else (
+                    "node" if isinstance(args.get("node"), dict) else None
+                )
+                if target_key:
+                    merged = dict(args[target_key])
+                    for k in ("branchId", "versionId"):
+                        if args.get(k) and k not in merged:
+                            merged[k] = args[k]
+                    args = {**args, target_key: merged}
+        elif action == "milestone" and "node" not in args and args.get("dossierId") and (args.get("branchId") or args.get("versionId")):
+            args = {
+                **args,
+                "node": {k: args[k] for k in ("dossierId", "branchId", "versionId") if args.get(k)},
+            }
         result = lineage_action(service, args)
         if action == "compare":
             location = {"view": "build", "compare": 1,

@@ -709,3 +709,123 @@ def rebase_merge_patch(
     pat["audit_meta"]["reviewed_at"] = now
     pat["audit_meta"]["merge_resolution"] = resolution
     return pat
+
+
+def _strip_workshop_header_soft(text: str) -> str:
+    """在本地稿不含工坊头注释时，安全剥离底本/作者新版中的工坊头注释以避免误报首行冲突。"""
+    if "poem-workshop-meta:v1-start" not in text:
+        return text
+    try:
+        from src.domain.character.independent_oc import _without_body_metadata
+
+        return _without_body_metadata(text, all_workshop_fields=True)
+    except ValueError:
+        return re.sub(
+            r"<%#\s*poem-workshop-meta:v1-start[\s\S]*?poem-workshop-meta:v1-end\s*%>(?:\r?\n){0,2}",
+            "",
+            text,
+        )
+
+
+def compare_dossier_three_way(
+    *,
+    base_content: str | None,
+    local_content: str,
+    remote_content: str | None,
+    uid: int = 0,
+    has_base_snapshot: bool = True,
+) -> dict[str, Any]:
+    """对档案本地版、原件底本与作者新版执行三方比对与安全行级自动合并（含 EJS 静态语法校验）。"""
+    if remote_content is None:
+        return {
+            "status": "RETIRE_DELETED",
+            "hasBaseSnapshot": bool(has_base_snapshot and base_content is not None),
+            "baseContent": base_content,
+            "localContent": local_content,
+            "remoteContent": None,
+            "mergedContent": None,
+            "reason": "作者在新版世界书中已移除该条目，请决定保留独立覆写或归档。",
+        }
+
+    local_has_meta = "poem-workshop-meta:v1-start" in local_content
+    cmp_local = local_content
+    cmp_remote = remote_content if local_has_meta else _strip_workshop_header_soft(remote_content)
+    cmp_base = (
+        None
+        if base_content is None
+        else (base_content if local_has_meta else _strip_workshop_header_soft(base_content))
+    )
+
+    if cmp_local == cmp_remote:
+        return {
+            "status": "UNCHANGED",
+            "hasBaseSnapshot": bool(has_base_snapshot and base_content is not None),
+            "baseContent": base_content,
+            "localContent": local_content,
+            "remoteContent": remote_content,
+            "mergedContent": remote_content,
+            "reason": "本地版本与作者当前版本一致。",
+        }
+
+    if not has_base_snapshot or cmp_base is None:
+        return {
+            "status": "NO_BASELINE",
+            "hasBaseSnapshot": False,
+            "baseContent": base_content,
+            "localContent": local_content,
+            "remoteContent": remote_content,
+            "mergedContent": None,
+            "reason": "缺少更新前原件底本，请对照左右正文或补传旧原版对齐基线。",
+        }
+
+    if cmp_base == cmp_remote:
+        return {
+            "status": "CLEAN",
+            "hasBaseSnapshot": True,
+            "baseContent": base_content,
+            "localContent": local_content,
+            "remoteContent": remote_content,
+            "mergedContent": local_content,
+            "reason": "作者新版未改动此条，可安全沿用你的本地改动。",
+        }
+
+    if cmp_base == cmp_local:
+        return {
+            "status": "CLEAN",
+            "hasBaseSnapshot": True,
+            "baseContent": base_content,
+            "localContent": local_content,
+            "remoteContent": remote_content,
+            "mergedContent": remote_content,
+            "reason": "本地未改动原件正文，可直接采用作者新版。",
+        }
+
+    merged = _merge_source_text(cmp_base, cmp_local, cmp_remote)
+    if merged is not None:
+        syntax_ok = True
+        if "<%" in merged:
+            try:
+                parsed = invoke_node_ejs_parser([{"uid": int(uid or 0), "content": merged}]).get(int(uid or 0), {})
+                syntax_ok = bool(parsed.get("syntax_ok", True))
+            except Exception:
+                syntax_ok = False
+        if syntax_ok:
+            return {
+                "status": "AUTO_MERGED",
+                "hasBaseSnapshot": True,
+                "baseContent": base_content,
+                "localContent": local_content,
+                "remoteContent": remote_content,
+                "mergedContent": merged,
+                "reason": "作者与本地修改位于不同行且 EJS 语法通过，已自动三方合并。",
+            }
+
+    return {
+        "status": "CONFLICT_PAUSE",
+        "hasBaseSnapshot": True,
+        "baseContent": base_content,
+        "localContent": local_content,
+        "remoteContent": remote_content,
+        "mergedContent": None,
+        "reason": "作者新版与本地修改存在重叠或脚本冲突，请三方对比后裁决。",
+    }

@@ -45,16 +45,22 @@ def dispatch_protagonist_archive_action(service, action: str, args: dict, origin
             pid, {"rumor_upsert": {"id": rumor_id, "state": state}},
             reason="调整风闻状态", expected_revision=expected, operation_id=operation, protagonists_dir=root,
         )
-        return _archive_action_result(record)
+        return _archive_action_result(record, **_archive_export_extras(service, record))
     if action in edits:
         key = edits[action]
         raw = data.get(key)
         if key.endswith("_id"):
             raw = raw or data.get("rumorId" if key == "rumor_id" else "decisionId")
-        if action.endswith("upsert") and raw is None:
-            keys = ("id", "title", "summary", "tone_or_region", "state", "visibility", "hooks", "trigger_hint") if key == "rumor" else (
-                "id", "topic", "decision", "rationale", "status", "source")
-            raw = {field: data[field] for field in keys if field in data and (field != "id" or data.get("protagonistId"))}
+        if action.endswith("upsert"):
+            id_keys = ("rumorId", "rumor_id") if key == "rumor" else ("decisionId", "decision_id")
+            item_id = _clean_str(next((data.get(k) for k in id_keys if data.get(k)), ""))
+            if raw is None or (key == "decision" and isinstance(raw, str)):
+                keys = ("id", "title", "summary", "tone_or_region", "state", "visibility", "hooks", "trigger_hint") if key == "rumor" else (
+                    "id", "topic", "decision", "rationale", "status", "source")
+                has_pid = bool(data.get("protagonistId") or data.get("protagonist_id"))
+                raw = {field: data[field] for field in keys if field in data and (field != "id" or has_pid)}
+            if isinstance(raw, dict) and item_id and not _clean_str(raw.get("id")):
+                raw = {**raw, "id": item_id}
         reason = {"rumor_upsert": "更新慢燃风闻", "rumor_delete": "移除慢燃风闻",
                   "decision_upsert": "更新讨论决策", "decision_delete": "移除讨论决策"}[action]
         receipt = {} if action.endswith("_upsert") else None

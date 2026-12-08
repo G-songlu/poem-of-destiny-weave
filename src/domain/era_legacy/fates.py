@@ -32,6 +32,50 @@ def _read_baseline(service):
     return baseline
 
 
+def _soften_servant_ascension(review: dict, baseline: dict, dossier_stub: dict, tier: int) -> dict:
+    """复用功成归档同款降阶英灵 CORE-ASCENSION-COUNT 降黄软化（依官方 uid=124）。"""
+    from src.protocol.combat_guardrail import _compliance, _summary
+
+    if not review.get("cards"):
+        return review
+    safe_tier = max(1, min(7, int(tier or 4)))
+    tier_cn = "一二三四五六七"[safe_tier - 1]
+    bands = (baseline.get("character_generation") or {}).get("ascension_bands") or []
+    band = next(
+        (item for item in bands if item.get("levels", [0, 0])[0] <= safe_tier * 4 <= item.get("levels", [0, 0])[1]),
+        None,
+    )
+    band_kind = band["kind"] if band else "登神能力"
+    mutated = False
+    for row in review["cards"]:
+        new_findings = []
+        row_changed = False
+        for f in row.get("findings") or []:
+            if f.get("rule_id") == "CORE-ASCENSION-COUNT" and f.get("level") == "red":
+                soft = {
+                    **f,
+                    "level": "yellow",
+                    "reason": (
+                        f"当前第{tier_cn}层级从者灵基尚未填写对应{band_kind}"
+                        "（依官方世界书 uid=124，生前登神仅在真名解放或灵基达对应层级时恢复）。"
+                    ),
+                    "hint": f"不影响先派生角色档案；派生后可在角色档案中补写第{tier_cn}层级从者{band_kind}与宝具。",
+                }
+                new_findings.append(soft)
+                row_changed = True
+                mutated = True
+            else:
+                new_findings.append(f)
+        if row_changed:
+            comp = _compliance(new_findings)
+            row["compliance"] = comp
+            row["findings"] = comp["findings"]
+    if mutated:
+        refreshed = _summary(review["cards"], baseline, dossier_stub)
+        review.update(refreshed)
+    return review
+
+
 def _panel(service, record, gen):
     mode, sid = gen["fate_mode"], gen["source_save_id"]
     baseline = _read_baseline(service)
@@ -46,12 +90,26 @@ def _panel(service, record, gen):
         content = dossier.get("formal_markdown") or ""
         if "<char_info>" not in content or "</char_info>" not in content:
             continue
-        review = check_revision(content, baseline, {"name": dossier.get("name"), "combat_enabled": True},
+        dossier_stub = {"name": dossier.get("name"), "combat_enabled": True}
+        review = check_revision(content, baseline, dossier_stub,
                                 structured_draft=dossier.get("structured_draft"))
+        if mode == "servant":
+            tier = (
+                archive.get("life_tier")
+                or (dossier.get("protagonist_legacy") or {}).get("life_tier")
+                or (dossier.get("structured_draft") or {}).get("lifeTier")
+                or gen.get("life_tier")
+                or 4
+            )
+            review = _soften_servant_ascension(review, baseline, dossier_stub, tier)
         _require_compliance(review)
         gen["legacy_dossier_id"] = archive["dossier_id"]
         return content, archive.get("soul_tier"), archive.get("name") or record["name"]
-    options = _legacy_options({"kind": mode, "historical_deeds": gen["deeds_summary"]})
+    options = _legacy_options({
+        "kind": mode,
+        "historical_deeds": gen["deeds_summary"],
+        **({"save_id": sid} if sid else {}),
+    })
     preview, _, _ = _build_legacy_preview(record, options, baseline)
     _require_compliance(preview["compliance"])
     return preview["markdown"], preview["soul_tier"], preview["name"]

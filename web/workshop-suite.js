@@ -71,6 +71,25 @@
   const e = value => window.StudioExtensions.getContext().esc(value);
   const icon = (name, size = 17) => window.StudioIcons.icon(name, size);
   const api = (path, body, params) => window.StudioExtensions.getContext().request("wo27/" + path, { body, params });
+  function stripWsPrefix(text) {
+    let cleaned = String(text || "").trim();
+    if (!cleaned) return "";
+    cleaned = cleaned.replace(/^(?:\s*[\[［]\s*WS\s*[\]］]\s*)+/iu, "").trim();
+    while (true) {
+      const next = cleaned
+        .replace(/^(\s*[\[［]\s*DLC\s*[\]］]\s*(?:[\[［][^\]］\r\n]+[\]］]\s*){1,2})(?:[\[［]\s*WS\s*[\]］]\s*)+/iu, "$1")
+        .trim();
+      if (next === cleaned) break;
+      cleaned = next;
+    }
+    return cleaned.replace(/^(?:\s*[\[［]\s*WS\s*[\]］]\s*)+/iu, "").trim();
+  }
+  function sanitizeRuleTitle(rawTitle) {
+    let t = pretty(String(rawTitle || ""));
+    t = t.replace(/\[[A-Z]{1,8}(?:-[A-Z0-9_]+)+\]\s*/g, "");
+    t = t.replace(/\b[A-Z]{1,8}(?:-[A-Z0-9_]+){2,}\b/g, "协议核对");
+    return t.trim() || "协议核对";
+  }
   function workshopHeader(tab) {
     return StudioControls.pageBanner({title:"工坊工具",subtitle:"按需核对工坊更新、体检全库条目、透视触发预算或整理投稿材料。"}) +
       `<nav class="studio-subnav ws-workshop-subnav" aria-label="工坊工具分区">${StudioControls.workshopTools.map(({key, name, glyph, href}) =>
@@ -118,6 +137,20 @@
     return `<div class="ws-stats">${["red","yellow","green"].map((level,i) =>
       `<div class="ws-stat" data-level="${level}"><strong>${e(counts[level] ?? 0)}</strong><span>${labels[i]}</span></div>`).join("")}</div>`;
   }
+  function auditBatchStats(summary) {
+    const items = [
+      ["red", "越界", summary?.red ?? 0],
+      ["yellow", "提醒", summary?.yellow ?? 0],
+      ["exempted", "豁免", summary?.exempted ?? 0],
+      ["green", "通过", summary?.green ?? 0],
+    ];
+    return `<div class="ws-stats" style="grid-template-columns:repeat(auto-fit,minmax(6.5rem,1fr))">${items.map(([level, label, count]) =>
+      `<div class="ws-stat" data-level="${e(level)}"><strong>${e(count)}</strong><span>${e(label)}</span></div>`).join("")}</div>`;
+  }
+  function countExemptedFindings(report) {
+    const fromFindings = (report?.findings || []).filter(f => f?.level === "exempted" || f?.exception).length;
+    return Math.max(Number(report?.summary?.exempted ?? 0), Number(report?.combat_summary?.exempted ?? 0), fromFindings);
+  }
   function findingGroup(f) {
     if (f.category === "combat") return "combat";
     if (f.category === "narrative_scale") return "scale";
@@ -125,9 +158,14 @@
     return "mvu";
   }
   function finding(f) {
-    return `<article class="ws-finding" data-level="${e(f.level)}"><h3>${e(pretty(f.title))}</h3>
+    const isExempted = f.level === "exempted" || Boolean(f.exception);
+    const level = isExempted ? "exempted" : (f.level || "yellow");
+    const badge = isExempted ? `<span class="ws-chip" data-level="exempted">豁免</span> ` : "";
+    const excNote = isExempted ? String(f.displayExceptionNote || f.exceptionNote || "").trim() : "";
+    return `<article class="ws-finding" data-level="${e(level)}"><h3>${badge}${e(sanitizeRuleTitle(f.title))}</h3>
       <span class="ws-source">${e(pretty(f.source_ref))}${f.line ? " · 第 " + e(f.line) + " 行" : ""}</span>
       ${f.evidence ? `<blockquote>${e(pretty(f.evidence))}</blockquote>` : ""}<p>${e(pretty(f.reason))}</p>
+      ${excNote && !String(f.reason || "").includes(excNote) ? `<p class="ws-muted">豁免说明：${e(pretty(excNote))}</p>` : ""}
       ${f.hint ? `<p><b>修改建议</b>　${e(pretty(f.hint))}</p>` : ""}
       ${f.suggestion && f.suggestion !== f.hint ? `<code>${e(pretty(f.suggestion))}</code>` : ""}</article>`;
   }
@@ -596,7 +634,7 @@
     let catalog = { installed: [], dossiers: [] };
     let baseline;
     let catalogError = "";
-    const audit = { mode:"single", pick:"", scope:"dossiers", draft:"", filter:"all", result:null };
+    const audit = { mode:"single", pick:"", scope:"dossiers", draft:"", filter:"all", levelFilter:"all", result:null };
     const emptyPack = () => ({type:"blank",name:"",region_name:"",summary:"",disable_targets:"",replace_targets:"",
       entries:[],groups:[],entryGroups:{},scan:null,verification:null});
     const hydratePack = raw => {
@@ -611,6 +649,7 @@
     const makeEmptyPost = (kind = "character") => ({
       kind, category: kindToCategory[kind] || "角色", pick: "", title: "", content: "", author: "", summary: "",
       keys: "", secondary_keys: "", origin_type: "", origin_source: "", install_notes: "", discord_url: "", version: "",
+      lifespan: "", traits: "", habitat: "", society: "", weakness: "", positioning: "", habit: "", examples: "", classification: "",
       overview_line: "", raceMode: "generate", entries: [], entryRefs: [], race: null, check: null, built: null,
       preset_tags: {}, custom_tags: [], custom_tags_input: "", cover_tags: [],
       cover_portrait_url: "", cover_portrait_key: "", cover_source_ref: "", cover_dossier_id: "",
@@ -624,19 +663,38 @@
     let raceVersion = 0, raceTimer, draftTimer, draftVersion = 0;
     let busy = false;
     const $ = sel => main.querySelector(sel);
+    function catalogRowValue(row) {
+      if (row.sourceRef) return row.sourceRef;
+      if (row.branchId && row.branchId !== "main") return `dossier:${row.dossierId}:${row.branchId}`;
+      return row.dossierId;
+    }
     function pickList(name, current, blank, filtered = false) {
       const group = (key, title) => {
-        const rows = catalog[key].filter(r => !filtered || ["character","event","角色","事件"].includes(r.kind));
+        const rows = (catalog[key] || []).filter(r => !filtered || ["character","event","race","expansion","general","角色","事件","种族","扩展"].includes(r.kind));
         return rows.length ? `<optgroup label="${title}">${rows.map(row => {
-          const value = row.sourceRef || row.dossierId;
-          return `<option value="${e(value)}"${current === value ? " selected" : ""}>${e(row.title)}</option>`;
+          const value = catalogRowValue(row);
+          const branchTag = row.branchId && row.branchId !== "main" ? (row.branchName || row.branchId) : "";
+          const label = branchTag && !String(row.title || "").includes(branchTag)
+            ? `${row.title}（${branchTag}）`
+            : row.title;
+          return `<option value="${e(value)}"${current === value ? " selected" : ""}>${e(label)}</option>`;
         }).join("")}</optgroup>` : "";
       };
-      return `<select name="${name}"><option value="">${blank}</option>${group("dossiers","编辑中角色")}${group("installed","酒馆现装条目")}</select>`;
+      return `<select name="${name}"><option value="">${blank}</option>${group("dossiers","编辑中档案")}${group("installed","酒馆现装条目")}</select>`;
     }
     function reference(key) {
-      const row = catalog.dossiers.find(item => item.dossierId === key);
-      return row ? {dossierId:key, branchId:row.branchId || "main"} : {sourceRef:key};
+      const exact = (catalog.dossiers || []).find(item => catalogRowValue(item) === key);
+      if (exact) return { dossierId: exact.dossierId, branchId: exact.branchId || "main" };
+      if (typeof key === "string" && key.startsWith("dossier:")) {
+        const rest = key.slice(8);
+        const colonIdx = rest.indexOf(":");
+        if (colonIdx > 0) {
+          return { dossierId: rest.slice(0, colonIdx), branchId: rest.slice(colonIdx + 1) || "main" };
+        }
+        return { dossierId: rest, branchId: "main" };
+      }
+      const row = (catalog.dossiers || []).find(item => item.dossierId === key);
+      return row ? { dossierId: key, branchId: row.branchId || "main" } : { sourceRef: key };
     }
     function selector(items, active, key) {
       return `<div class="ws-modes">${Object.entries(items).map(([value,label]) => `<button type="button" data-ws-action="${key}" data-value="${value}" aria-pressed="${active === value}">${e(label)}</button>`).join("")}</div>`;
@@ -645,16 +703,51 @@
       if (!audit.result) return "";
       const {batch, report, title} = audit.result;
       const category = field("筛选提醒", select("filter", groups, audit.filter));
-      if (!batch) return `<section class="ws-card">${heading(title || "体检结果","sheet")}${category}${reportBody(report, audit.filter)}</section>`;
-      const rows = report.results.map((row,index)=>({row,index})).filter(({row}) => audit.filter === "all" || row.findings.some(f => findingGroup(f) === audit.filter));
+      if (!batch) {
+        const errCount = Number(report?.summary?.errors ?? 0);
+        const warnCount = Number(report?.summary?.warnings ?? 0);
+        const exCount = countExemptedFindings(report);
+        const summaryChips = (errCount || warnCount || exCount)
+          ? `<div class="ws-actions">
+              <span class="ws-chip" data-level="red">越界 ${e(errCount)}</span>
+              <span class="ws-chip" data-level="yellow">提醒 ${e(warnCount)}</span>
+              ${exCount > 0 ? `<span class="ws-chip" data-level="exempted">豁免 ${e(exCount)}</span>` : ""}
+            </div>`
+          : "";
+        return `<section class="ws-card">${heading(title || "体检结果","sheet")}${summaryChips}${category}${reportBody(report, audit.filter)}</section>`;
+      }
+      const levelLabels = { red: "越界", yellow: "提醒", exempted: "豁免", green: "通过" };
+      const computedExempted = report.summary?.exempted != null
+        ? Number(report.summary.exempted)
+        : (report.results || []).filter(r => r?.summary?.level === "exempted" || countExemptedFindings(r) > 0).length;
+      const batchSummary = { ...(report.summary || {}), exempted: computedExempted };
+      const levelBar = `<div class="ws-modes" role="group" aria-label="按灯号筛选">${[
+        ["all", "全部"],
+        ["red", "越界"],
+        ["yellow", "提醒"],
+        ["exempted", "豁免"],
+      ].map(([val, label]) => `<button type="button" data-ws-action="auditLevel" data-value="${val}" aria-pressed="${audit.levelFilter === val}">${label}</button>`).join("")}</div>`;
+      const rows = (report.results || []).map((row,index)=>({row,index})).filter(({row}) => {
+        if (audit.filter !== "all" && !(row.findings || []).some(f => findingGroup(f) === audit.filter)) return false;
+        if (audit.levelFilter === "all") return true;
+        const rowLevel = row?.summary?.level || "green";
+        if (audit.levelFilter === "exempted") {
+          return rowLevel === "exempted" || countExemptedFindings(row) > 0;
+        }
+        return rowLevel === audit.levelFilter;
+      });
       return `<section class="ws-card">${heading(title,"sheet",`共检查 ${report.summary.total} 条，按每条最重的提醒计数。`)}
-        ${stats(report.summary)}${report.skipped?.length ? `<details class="ws-detail"><summary>${report.skipped.length} 条未能巡检</summary>${report.skipped.map(r=>`<p>${e(r.title)} · ${e(pretty(r.reason))}</p>`).join("")}</details>` : ""}
-        ${category}${rows.map(({row:r,index}) => `<details class="ws-detail" data-report="${index}"><summary><span class="ws-chip" data-level="${e(r.summary.level)}">${e(({red:"需修改",yellow:"需留意",green:"通过"})[r.summary.level])}</span> ${e(r.title)}</summary><div></div></details>`).join("") || note("没有符合条件的条目。")}</section>`;
+        ${auditBatchStats(batchSummary)}${report.skipped?.length ? `<details class="ws-detail"><summary>${report.skipped.length} 条未能巡检</summary>${report.skipped.map(r=>`<p>${e(r.title)} · ${e(pretty(r.reason))}</p>`).join("")}</details>` : ""}
+        ${levelBar}${category}${rows.map(({row:r,index}) => {
+          const lvl = String(r?.summary?.level || "green");
+          const rowExempted = countExemptedFindings(r);
+          return `<details class="ws-detail" data-report="${index}"><summary><span class="ws-chip" data-level="${e(lvl)}">${e(levelLabels[lvl] || "通过")}</span>${lvl !== "exempted" && rowExempted > 0 ? ` <span class="ws-chip" data-level="exempted">豁免 ${e(rowExempted)}</span>` : ""} ${e(r.title)}</summary><div></div></details>`;
+        }).join("") || note("没有符合条件的条目。")}</section>`;
     }
     function guardrail() {
       const modes = {single:"单条体检",batch:"批量巡检",draft:"粘贴草稿"};
-      const controls = audit.mode === "single" ? field("选择角色或事件",pickList("pick",audit.pick,"选择一份本地编辑稿或酒馆现装条目",true))
-        : audit.mode === "batch" ? field("巡检范围",select("scope",{dossiers:"编辑中角色",installed:"现装 DLC"},audit.scope))
+      const controls = audit.mode === "single" ? field("选择本地档案或现装条目",pickList("pick",audit.pick,"选择一份本地编辑稿或酒馆现装条目"))
+        : audit.mode === "batch" ? field("巡检范围",select("scope",{dossiers:"编辑中档案",installed:"现装 DLC"},audit.scope))
         : field("草稿正文",area("draft",audit.draft,7,"粘贴设定或变量更新内容，稍后会自动检查。"));
       return `<div class="ws-grid"><div class="ws-main ws-stack"><section class="ws-card">
         ${heading("检查条目","crest","对照官方世界书与 canDLC 战斗协议，找出战斗面板、寿元位格与变量写法中值得再看的地方。")}
@@ -928,14 +1021,31 @@
     }
     function raceResult() {
       const r = post.race;
-      if (!r) return note("填写种族名、寿命和特质后，这里会显示一行概览。");
-      return `${r.line ? `<pre class="ws-code">${e(r.line)}</pre>` : ""}${note(r.format_valid ? "符合官方世界书《种族概览》格式。" : r.format_issues.map(pretty).join("；"),r.format_valid?"green":"red")}`;
+      if (!r) return note("填写种族名、寿命/分类和特质后，这里会显示一行概览。");
+      const verdict = r.format_valid
+        ? "符合官方世界书《种族概览》格式。"
+        : (r.format_issues || []).map(pretty).join("；");
+      return `${r.line ? `<div class="ws-copy-row-head"><span class="ws-copy-label">概览单行</span>${action("copyRaceLine", "复制概览单行", "copy")}</div><pre class="ws-code">${e(r.line)}</pre>` : ""}
+        ${r.setvar_snippet ? `<div class="ws-copy-row-head"><span class="ws-copy-label">动态挂载片段 (setvar)</span>${action("copyRaceSetvar", "复制 setvar 片段", "copy")}</div><pre class="ws-code">${e(r.setvar_snippet)}</pre>` : ""}
+        ${r.destiny_var_placeholder ? `<p class="ws-muted">对应 uid=89 挂接槽位：<code>${e(r.destiny_var_placeholder)}</code></p>` : ""}
+        ${note(verdict, r.format_valid ? "green" : "red")}`;
     }
     function raceSection() {
+      const raceFieldSpecs = [
+        ["lifespan", "寿命", "例如 ~200年"],
+        ["classification", "分类（选填）", "无固定寿命时可填物种分类"],
+        ["traits", "特质", "核心体质、外形或魔力特征"],
+        ["habitat", "居所（选填）", "主要栖息地或聚居区域"],
+        ["society", "社会（选填）", "社会结构与生活形态"],
+        ["weakness", "弱点（选填）", "生理、环境或法则弱点"],
+        ["positioning", "定位（选填）", "世界生态或剧情定位"],
+        ["habit", "习性（选填）", "作息、食性或文化习性"],
+        ["examples", "示例（选填）", "代表个体或分支示例"],
+      ];
       return `<section class="ws-card ws-race"><div class="ws-kicker">官方世界书《种族概览》</div>${heading("种族概览","book","按官方格式生成一行概览，随投稿一起带出。")}
         ${selector({generate:"按设定生成",validate:"核对已有概览行"},post.raceMode,"raceMode")}
         ${post.raceMode==="validate" ? field("已有概览行",area("overview_line",post.overview_line,2,"保留行首空格与原有标点")) :
-          `<div class="ws-fields">${[["lifespan","寿命"],["traits","特质"],["habitat","居所（选填）"],["society","社会（选填）"]].map(([k,label]) => field(label,input(k,post[k]))).join("")}</div>`}
+          `<div class="ws-fields">${raceFieldSpecs.map(([k,label,hint]) => field(label,input(k,post[k] || "",hint))).join("")}</div>`}
         <div data-race aria-live="polite">${raceResult()}</div></section>`;
     }
     function checklist() {
@@ -1007,22 +1117,32 @@
     }
     function coverPreviewSrc() {
       if (post.cover_portrait_key) return `/api/studio/portrait?key=${encodeURIComponent(post.cover_portrait_key)}&variant=card`;
-      if (post.cover_portrait_url && /^https:\/\//i.test(post.cover_portrait_url)) {
-        const params = new URLSearchParams({ cover_portrait_url: post.cover_portrait_url });
-        if (post.title) params.set("title", post.title);
-        return `/api/studio/wo27/submission/cover?${params.toString()}`;
+      const params = new URLSearchParams();
+      if (post.cover_portrait_url && /^https?:\/\//i.test(post.cover_portrait_url)) {
+        params.set("cover_portrait_url", post.cover_portrait_url);
+      } else if (post.id) {
+        params.set("id", post.id);
+      } else if (post.cover_dossier_id || post.cover_source_ref) {
+        if (post.cover_dossier_id) params.set("dossierId", post.cover_dossier_id);
+        if (post.cover_source_ref) params.set("sourceRef", post.cover_source_ref);
+      } else {
+        return "";
       }
-      if (post.id) return `/api/studio/wo27/submission/cover?id=${encodeURIComponent(post.id)}`;
-      return "";
+      if (post.title) params.set("title", stripWsPrefix(post.title));
+      return `/api/studio/wo27/submission/cover?${params.toString()}`;
     }
     function workPickerOptions(current) {
       const groupHtml = (label, rows) => rows.length
         ? `<optgroup label="${e(label)}">${rows.map(r => `<option value="${e(r.value)}"${current === r.value ? " selected" : ""}>${e(r.label)}</option>`).join("")}</optgroup>`
         : "";
-      const dossierRows = (catalog.dossiers || []).map(row => ({
-        value: `dossier:${row.dossierId}`,
-        label: `${row.title}（${kindToCategory[row.kind] || "角色"}）`,
-      }));
+      const dossierRows = (catalog.dossiers || []).map(row => {
+        const branchTag = row.branchId && row.branchId !== "main" ? (row.branchName || row.branchId) : "";
+        const branchSuffix = branchTag && !String(row.title || "").includes(branchTag) ? `（${branchTag}）` : "";
+        return {
+          value: row.branchId && row.branchId !== "main" ? `dossier:${row.dossierId}:${row.branchId}` : `dossier:${row.dossierId}`,
+          label: `${row.title}${branchSuffix}（${kindToCategory[row.kind] || "角色"}）`,
+        };
+      });
       const packRows = (drafts || []).map(row => ({
         value: `pack:${row.id}`,
         label: `${row.name}（扩展 · ${row.entryCount} 条）`,
@@ -1036,9 +1156,13 @@
     function describeGuideSelection(value) {
       if (!value) return null;
       if (value.startsWith("dossier:")) {
-        const id = value.slice(8);
-        const row = (catalog.dossiers || []).find(r => r.dossierId === id);
-        if (row) return { type: "dossier", id, title: row.title, kind: row.kind || "character", category: kindToCategory[row.kind] || "角色", portraitUrl: row.portraitUrl || "", portraitKey: row.portraitKey || "" };
+        const rest = value.slice(8);
+        const colonIdx = rest.indexOf(":");
+        const id = colonIdx > 0 ? rest.slice(0, colonIdx) : rest;
+        const branchId = colonIdx > 0 ? rest.slice(colonIdx + 1) : "main";
+        const row = (catalog.dossiers || []).find(r => r.dossierId === id && (r.branchId || "main") === branchId)
+          || (catalog.dossiers || []).find(r => r.dossierId === id);
+        if (row) return { type: "dossier", id, branchId: row.branchId || branchId, title: row.title, kind: row.kind || "character", category: kindToCategory[row.kind] || "角色", portraitUrl: row.portraitUrl || "", portraitKey: row.portraitKey || "" };
       } else if (value.startsWith("pack:")) {
         const id = value.slice(5);
         const row = (drafts || []).find(r => r.id === id);
@@ -1141,6 +1265,7 @@
           <div class="ws-tax-block">
             <span class="ws-copy-label">作品分类 <b>*</b> <small class="ws-muted">（单选，不含系统核心）</small></span>
             <div class="ws-tag-chips">${catBtns}</div>
+            ${currentCategory === "扩展" ? `<div class="ws-actions"><button type="button" class="ws-tag-chip" data-ws-action="toggleRaceKind" aria-pressed="${post.kind === "race"}">种族扩展（附《种族概览》校验）</button></div>` : ""}
           </div>
           <div class="ws-tax-block">
             <span class="ws-copy-label">官方 7 组预设标签 <small class="ws-muted">（点击即可勾选或取消）</small></span>
@@ -1174,6 +1299,7 @@
             <small class="ws-muted">到创意工坊直接点选高亮项${post.kind === "race" ? "（含《种族概览》校验）" : ""}</small>
           </div>
           <div class="ws-cat-strip">${categoryStrip}</div>
+          ${currentCategory === "扩展" ? `<div class="ws-actions"><button type="button" class="ws-tag-chip" data-ws-action="toggleRaceKind" aria-pressed="${post.kind === "race"}">种族扩展（附《种族概览》校验）</button></div>` : ""}
         </div>
         <div class="ws-tax-block">
           <div class="ws-copy-row-head">
@@ -1427,8 +1553,20 @@
       const version = ++raceVersion;
       raceTimer=setTimeout(async()=>{
         try {
-          const fields=post.raceMode==="validate" ? {raw_line:post.overview_line} : {lifespan:post.lifespan,traits:post.traits,habitat:post.habitat,society:post.society};
-          const r = await api("submission/race-overview",{race_name:post.title,...fields});
+          const fields = post.raceMode === "validate"
+            ? { raw_line: post.overview_line }
+            : {
+                lifespan: post.lifespan,
+                classification: post.classification,
+                traits: post.traits,
+                habitat: post.habitat,
+                society: post.society,
+                weakness: post.weakness,
+                positioning: post.positioning,
+                habit: post.habit,
+                examples: post.examples,
+              };
+          const r = await api("submission/race-overview",{race_name:stripWsPrefix(post.title),...fields});
           if (version!==raceVersion) return;
           post.race=r;
           if ($("[data-race]")) $("[data-race]").innerHTML=raceResult();
@@ -1461,16 +1599,22 @@
       const payload = d.payload || {};
       const kind = d.kind || categoryToKind[d.category] || "character";
       const customTags = splitKeys(payload.custom_tags || []);
-      const rawEntries = Array.isArray(payload.entries) ? payload.entries : [];
+      const rawEntries = Array.isArray(payload.entries) && payload.entries.length
+        ? payload.entries
+        : (payload.entry && typeof payload.entry === "object" && !Array.isArray(payload.entry)
+            ? [payload.entry]
+            : []);
       const entries = rawEntries.map(normalizeSubmissionEntry);
       if (!entries.length && typeof payload.content === "string" && payload.content.trim()) {
         entries.push(normalizeSubmissionEntry({
-          comment: `[DLC][${kinds[kind]}]${payload.title || d.title || ""}`,
+          comment: `[DLC][${kinds[kind]}]${stripWsPrefix(payload.title || d.title || "")}`,
           content: payload.content,
           key: payload.keys || [],
           keysecondary: payload.secondary_keys || [],
         }));
       }
+      const cleanOriginal = { ...payload };
+      if (rawEntries.length) delete cleanOriginal.entry;
       const loaded = {
         ...makeEmptyPost(kind),
         ...payload,
@@ -1484,10 +1628,10 @@
         cover_portrait_key: String(payload.cover_portrait_key || ""),
         cover_source_ref: String(payload.cover_source_ref || ""),
         cover_dossier_id: String(payload.cover_dossier_id || ""),
-        originalPayload: payload,
+        originalPayload: cleanOriginal,
         id: d.id,
         revision: d.revision,
-        title: payload.title || d.title || "",
+        title: stripWsPrefix(payload.title || d.title || ""),
         raceMode: payload.overview_line ? "validate" : "generate",
         entries,
         entryRefs: entries.map(() => ""),
@@ -1500,6 +1644,62 @@
       editingBasic = false;
       editingTaxonomy = false;
     }
+    function dedupeIncomingUids(existingEntries, incomingEntries) {
+      const used = new Set();
+      for (const row of existingEntries || []) {
+        const val = Number(row?.uid);
+        if (Number.isInteger(val) && val >= 0) used.add(val);
+      }
+      let nextUid = used.size ? Math.max(...used) + 1 : 0;
+      const allocate = () => {
+        while (used.has(nextUid)) nextUid += 1;
+        const chosen = nextUid;
+        used.add(chosen);
+        nextUid += 1;
+        return chosen;
+      };
+      return (incomingEntries || []).map(row => {
+        const copy = normalizeSubmissionEntry(row);
+        const rawUid = row?.uid;
+        const parsedUid = rawUid !== null && rawUid !== undefined && rawUid !== "" ? Number(rawUid) : NaN;
+        if (Number.isInteger(parsedUid) && parsedUid >= 0 && !used.has(parsedUid)) {
+          copy.uid = parsedUid;
+          used.add(parsedUid);
+        } else {
+          copy.uid = allocate();
+        }
+        return copy;
+      });
+    }
+    async function resolveExpansionEntriesForSubmission(expDraft) {
+      const sourceEntries = Array.isArray(expDraft?.resolvedEntries) && expDraft.resolvedEntries.length
+        ? expDraft.resolvedEntries
+        : (expDraft?.entries || []);
+      const linkMetaKeys = [
+        "linkMode", "linkedDossierId", "linkedBranchId", "linkedRevision",
+        "sourceSha", "linkedKind", "linkedTitle", "linkedAt",
+      ];
+      return Promise.all(sourceEntries.map(async raw => {
+        const item = raw && typeof raw === "object" ? structuredClone(raw) : {};
+        if (!Array.isArray(expDraft?.resolvedEntries) && item.linkMode === "reference" && item.linkedDossierId) {
+          try {
+            const res = await api("entry", null, {
+              dossierId: item.linkedDossierId,
+              branchId: item.linkedBranchId || "main",
+            });
+            if (res?.entry && typeof res.entry === "object") {
+              const preservedUid = item.uid;
+              Object.assign(item, res.entry);
+              if (preservedUid !== undefined && preservedUid !== null) item.uid = preservedUid;
+            }
+          } catch {
+            // 源档案若已不可读则保留扩展内现有快照
+          }
+        }
+        for (const metaKey of linkMetaKeys) delete item[metaKey];
+        return item;
+      }));
+    }
     function importEntries(entries, title, ref = "", portraitMeta = null) {
       if (ref && post.entryRefs.includes(ref)) {
         const existingIdx = post.entryRefs.indexOf(ref);
@@ -1509,13 +1709,13 @@
         message("这条材料已在条目清单中，已为你展开查看。", "yellow");
         return;
       }
-      const incoming = (entries || []).map(normalizeSubmissionEntry);
+      const incoming = dedupeIncomingUids(post.entries, entries || []);
       if (!incoming.length) throw new Error("所选作品暂无可带入的世界书条目。");
       const startIndex = post.entries.length;
       post.entries.push(...incoming);
       post.entryRefs.push(...incoming.map(() => ref));
       openEntryIndices.add(startIndex);
-      if (!post.title) post.title = title;
+      if (!post.title) post.title = stripWsPrefix(title);
       if (portraitMeta) {
         if (portraitMeta.portraitUrl) post.cover_portrait_url = portraitMeta.portraitUrl;
         if (portraitMeta.portraitKey) post.cover_portrait_key = portraitMeta.portraitKey;
@@ -1533,14 +1733,29 @@
     function submissionBody() {
       const {title,author,summary,origin_type,origin_source,version,install_notes,discord_url,category,
         preset_tags,custom_tags,cover_tags,cover_portrait_url,cover_portrait_key,cover_source_ref,cover_dossier_id}=post;
-      const race=post.kind!=="race" ? {} : post.raceMode==="validate" ? {overview_line:post.overview_line} :
-        {lifespan:post.lifespan,traits:post.traits,habitat:post.habitat,society:post.society};
+      const race = post.kind !== "race"
+        ? {}
+        : post.raceMode === "validate"
+          ? { overview_line: post.overview_line }
+          : {
+              lifespan: post.lifespan,
+              classification: post.classification,
+              traits: post.traits,
+              habitat: post.habitat,
+              society: post.society,
+              weakness: post.weakness,
+              positioning: post.positioning,
+              habit: post.habit,
+              examples: post.examples,
+            };
       const entries = post.entries.map(normalizeSubmissionEntry);
+      const basePayload = { ...(post.originalPayload || {}) };
+      delete basePayload.entry;
       return {
         kind:post.kind,
         payload:{
-          ...post.originalPayload,
-          title,author,summary,origin_type,origin_source,...race,version,install_notes,discord_url,
+          ...basePayload,
+          title:stripWsPrefix(title),author,summary,origin_type,origin_source,...race,version,install_notes,discord_url,
           category:category || kindToCategory[post.kind] || "角色",
           preset_tags:normalizePresetTags(preset_tags),
           custom_tags:splitKeys(custom_tags),
@@ -1617,7 +1832,7 @@
           if (checksHost) checksHost.innerHTML = note("内容已微调，点击「保存微调并体检」或「重新体检」刷新结论。", "");
         }
         if (name === "origin_type") draw();
-        if (post.kind === "race" && ["title","lifespan","traits","habitat","society","overview_line"].includes(name)) scheduleRace();
+        if (post.kind === "race" && ["title","lifespan","classification","traits","habitat","society","weakness","positioning","habit","examples","overview_line"].includes(name)) scheduleRace();
       }
     }
     main.addEventListener("input",ev=>{if(ev.target.matches("textarea,input:not([type=checkbox])"))inputChanged(ev.target);});
@@ -1711,10 +1926,17 @@
       }
       if(key==="mode"){
         clearTimeout(draftTimer);++draftVersion;
-        audit.mode=el.dataset.value;audit.result=null;audit.filter="all";draw();return;
+        audit.mode=el.dataset.value;audit.result=null;audit.filter="all";audit.levelFilter="all";draw();return;
+      }
+      if(key==="auditLevel"){
+        audit.levelFilter=el.dataset.value || "all";
+        const host=$("[data-results]");
+        if(host){host.innerHTML=auditResults();StudioControls.enhanceSelects(host);}
+        return;
       }
       if(key==="audit"){
         clearTimeout(draftTimer);++draftVersion;
+        audit.levelFilter="all";
         audit.result=await getAudit();draw();return;
       }
       if(key==="tiers"){
@@ -1766,16 +1988,18 @@
         if(!target)throw new Error("请先在下拉框中选定一部作品。");
         if(target.type==="pack"){
           const draft=await api("expansion/draft",null,{id:target.id});
-          if(!draft.entries.length)throw new Error("这份扩展草案还没有条目。");
+          const resolvedEntries=await resolveExpansionEntriesForSubmission(draft);
+          if(!resolvedEntries.length)throw new Error("这份扩展草案还没有条目。");
           post=posts.expansion=makeEmptyPost("expansion");
-          importEntries(draft.entries,draft.name,"pack:"+draft.id);return;
+          post.summary=draft.summary||"";
+          importEntries(resolvedEntries,stripWsPrefix(draft.name),"pack:"+draft.id);return;
         }
-        const selectorObj=target.type==="dossier"?{dossierId:target.id,branchId:"main"}:{sourceRef:target.ref};
+        const selectorObj=target.type==="dossier"?{dossierId:target.id,branchId:target.branchId||"main"}:{sourceRef:target.ref};
         const r=await api("entry",null,selectorObj);
         const kind=r.kind && kinds[r.kind] ? r.kind : target.kind;
         post=posts[kind]=makeEmptyPost(kind);
-        post.pick=target.type==="dossier"?target.id:target.ref;
-        importEntries(r.entries?.length?r.entries:[r.entry],r.title.replace(/^(\[[^\]]+\])+/u,"")||r.title,post.pick,{
+        post.pick=target.type==="dossier"?(target.branchId && target.branchId!=="main" ? `dossier:${target.id}:${target.branchId}` : target.id):target.ref;
+        importEntries(r.entries?.length?r.entries:[r.entry],stripWsPrefix(r.title.replace(/^(\[[^\]]+\])+/u,"")||r.title),post.pick,{
           portraitUrl:r.portraitUrl||target.portraitUrl,portraitKey:r.portraitKey||target.portraitKey,
           sourceRef:r.sourceRef||"",dossierId:r.dossierId||"",
         });return;
@@ -1837,6 +2061,17 @@
         else post.cover_tags.push(tag);
         post.check=post.built=null;draw();return;
       }
+      if(key==="toggleRaceKind"){
+        clearTimeout(raceTimer);++raceVersion;
+        const nextKind=post.kind==="race"?"expansion":"race";
+        post.kind=nextKind;
+        post.category="扩展";
+        posts[nextKind]=post;
+        post.check=post.built=null;
+        draw();
+        if(nextKind==="race")scheduleRace();
+        return;
+      }
       if(key==="kind"){
         clearTimeout(raceTimer);++raceVersion;post=posts[el.dataset.value];draw();
         if(post.kind==="race")scheduleRace();return;
@@ -1844,7 +2079,8 @@
       if(key==="raceMode"){post.raceMode=el.dataset.value;post.check=post.built=post.race=null;draw();scheduleRace();return;}
       if (key === "addBlankEntry") {
         const nextIdx = post.entries.length;
-        post.entries.push(normalizeSubmissionEntry({ comment: "", content: "", key: [], keysecondary: [] }));
+        const [blankEntry] = dedupeIncomingUids(post.entries, [{ comment: "", content: "", key: [], keysecondary: [] }]);
+        post.entries.push(blankEntry);
         post.entryRefs.push("");
         openEntryIndices.add(nextIdx);
         post.check = post.built = null;
@@ -1884,14 +2120,20 @@
       if(key==="import"){
         if(!post.pick)throw new Error("请先选择一条档案或酒馆条目。");
         const r=await api("entry",null,reference(post.pick));
-        importEntries(r.entries?.length ? r.entries : [r.entry],r.title.replace(/^(\[[^\]]+\])+/u,"") || r.title,post.pick,{
+        if(!post.entries.length && r.kind && kinds[r.kind]){
+          post.kind=r.kind;
+          post.category=kindToCategory[r.kind] || post.category;
+          posts[r.kind]=post;
+        }
+        importEntries(r.entries?.length ? r.entries : [r.entry],stripWsPrefix(r.title.replace(/^(\[[^\]]+\])+/u,"") || r.title),post.pick,{
           portraitUrl:r.portraitUrl||"",portraitKey:r.portraitKey||"",sourceRef:r.sourceRef||"",dossierId:r.dossierId||"",
         });return;
       }
       if(key==="importPack"){
         const draft=await api("expansion/draft",null,{id:draftPick});
-        if(!draft.entries.length)throw new Error("这份草案还没有条目。");
-        importEntries(draft.entries,draft.name,"pack:"+draft.id);return;
+        const resolvedEntries=await resolveExpansionEntriesForSubmission(draft);
+        if(!resolvedEntries.length)throw new Error("这份草案还没有条目。");
+        importEntries(resolvedEntries,stripWsPrefix(draft.name),"pack:"+draft.id);return;
       }
       if(key==="loadPost"){
         const d=await api("submission/draft",null,{id:submissionPick});
@@ -1916,12 +2158,30 @@
         post.check=await api("submission/preflight",body);draw();return;
       }
       if(key==="copyField" || key==="copyInfo") {
+        const cleanFieldValue = name => {
+          const raw = String(post[name] ?? "");
+          return name === "title" ? stripWsPrefix(raw) : raw;
+        };
         const fields = key === "copyField" ? releaseFields.filter(([name]) => name === el.dataset.releaseField) : releaseFields;
-        const value = key === "copyField" ? post[fields[0][0]] : fields.filter(([name]) => post[name]?.trim())
-          .map(([name,label]) => label + "：" + post[name]).join("\n\n");
+        const value = key === "copyField"
+          ? cleanFieldValue(fields[0][0])
+          : fields.filter(([name]) => cleanFieldValue(name).trim())
+              .map(([name,label]) => label + "：" + cleanFieldValue(name).trim()).join("\n\n");
         if (!value?.trim()) {message("这项资料目前为空。"); return;}
         await StudioControls.copyText(value);
         message(key === "copyField" ? fields[0][1] + "已复制。" : "基本资料已复制。","green");return;
+      }
+      if(key==="copyRaceLine"){
+        const line = String(post.race?.line || "").replace(/\r?\n+$/g, "");
+        if(!line.trim()){message("当前还没有可用的种族概览单行，请先填写寿命/分类与特质。","yellow");return;}
+        await StudioControls.copyText(line);
+        message("已复制种族概览单行。","green");return;
+      }
+      if(key==="copyRaceSetvar"){
+        const snippet = String(post.race?.setvar_snippet || "").trim();
+        if(!snippet){message("当前还没有可复制的 setvar 挂载片段。","yellow");return;}
+        await StudioControls.copyText(snippet);
+        message("已复制 setvar 动态挂载片段。","green");return;
       }
       if(key==="copyCustomTags"){
         if(!post.custom_tags.length){message("当前没有自定义补充标签。");return;}
@@ -1957,10 +2217,13 @@
         message("正文文本 (.txt) 已生成。","green");return;
       }
       if(key==="downloadCover"){
+        const cleanTitle = stripWsPrefix(post.title) || "作品";
         await download("submission/cover",{
-          id:post.id||undefined,title:post.title||"作品",
+          id:post.id||undefined,title:cleanTitle,
+          dossierId:post.cover_dossier_id||undefined,
+          sourceRef:post.cover_source_ref||undefined,
           payload:body.payload,
-        },(post.title||"作品")+"-封面.png");
+        },cleanTitle+"-封面.png");
         message("角色立绘封面图已下载。","green");return;
       }
       if(["worldbook_json","bundle"].includes(key)){
@@ -2031,8 +2294,30 @@
         const draftId=ctx.route.get("draft");
         const pick=ctx.route.get("pick");
         if(draftId){
-          const d=await api("submission/draft",null,{id:draftId});
-          hydratePostFromDraft(d);
+          const isSubmissionDraft = submissionDrafts.some(row => row.id === draftId);
+          if(isSubmissionDraft){
+            const d=await api("submission/draft",null,{id:draftId});
+            hydratePostFromDraft(d);
+          }else{
+            let expDraft = null;
+            try{
+              expDraft = await api("expansion/draft",null,{id:draftId});
+            }catch{}
+            if(expDraft && Array.isArray(expDraft.entries)){
+              const resolvedEntries = await resolveExpansionEntriesForSubmission(expDraft);
+              post=posts.expansion=makeEmptyPost("expansion");
+              post.summary=expDraft.summary||"";
+              if(resolvedEntries.length){
+                importEntries(resolvedEntries,stripWsPrefix(expDraft.name),"pack:"+expDraft.id);
+              }else{
+                post.title=stripWsPrefix(expDraft.name||"");
+                submissionMode="workbench";
+              }
+            }else{
+              const d=await api("submission/draft",null,{id:draftId});
+              hydratePostFromDraft(d);
+            }
+          }
         }else if(pick){
           const r=await api("entry",null,reference(pick));
           const kind=r.kind && kinds[r.kind] ? r.kind : "character";

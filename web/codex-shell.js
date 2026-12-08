@@ -3338,13 +3338,18 @@
       if (signal?.aborted) return null;
     }
 
-    // 优先路径 1：同档案存在 ≥ 2 个版本时，直接比对「上一修订 → 当前修订」的正式正文与构筑草稿
+    // 优先路径 1：同档案存在 ≥ 2 个版本时，按 active_version_id -> parent_version_id（或次新版本）比对上一修订与当前修订
     const versions = Array.isArray(dossier?.versions) ? dossier.versions : [];
-    if (versions.length >= 2 && versions[1]?.version_id) {
+    const activeVer = dossier?.active_version_id
+      ? versions.find(v => v?.version_id === dossier.active_version_id)
+      : versions[0];
+    const prevVersionId = activeVer?.parent_version_id
+      || (versions.length >= 2 ? versions[1]?.version_id : null);
+    if (prevVersionId) {
       const qVer = new URLSearchParams({
         dossierId,
         branchId,
-        versionId: String(versions[1].version_id),
+        versionId: String(prevVersionId),
       }).toString();
       const prevVersion = await fetchJsonSafe(studioApiUrl(`/api/studio/version?${qVer}`), signal);
       if (signal?.aborted) return null;
@@ -3804,6 +3809,25 @@
           state.parts.version.textContent = state.spec.version;
           state.parts.version.hidden = !state.spec.version;
         }
+      },
+      setVersion(nextVersion) {
+        state.spec.version = String(nextVersion || "");
+        state.parts.version.textContent = state.spec.version;
+        state.parts.version.hidden = !state.spec.version;
+      },
+      setLastChangeSummary(nextSummary) {
+        state.lastChangeSummary = nextSummary && typeof nextSummary === "object" ? nextSummary : null;
+        state.spec.lastChangeSummary = state.lastChangeSummary;
+        state.spec.justUpdated = Boolean(state.lastChangeSummary?.summary);
+        state.cachedRedlineData = null;
+        state.redlineProbed = false;
+        state.redlineUnavailable = false;
+        renderFocusChangeBar(state, state.controller.signal);
+      },
+      invalidateRedline() {
+        state.cachedRedlineData = null;
+        state.redlineProbed = false;
+        state.redlineUnavailable = false;
       },
       setHealthPill(pill) {
         state.spec.healthPill = pill;

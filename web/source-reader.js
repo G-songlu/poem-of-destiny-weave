@@ -2283,5 +2283,5 @@
     applyChangedSections, focusHeading, openRequestedSection,
     verifiedCharacterPanel, hasCharacterFacts, shownCharacterEdition, characterReadingLinks, characterReadingRequest, renderCharacterOverview,
     renderCharacterHeadingPortrait, loadPortraitImage, bindSourceNavigation, skillFor, renderCharacterSkills, characterProfileField,
-    renderCharacterProfile, renderCharacterAttributes, renderRadarSvg, openPortraitManager });
+    renderCharacterProfile, renderCharacterAttributes, renderCharacterResources, renderRadarSvg, openPortraitManager, openPortraitViewer });
 })();

@@ -72,15 +72,19 @@ def _portrait_url(value: object) -> SplitResult | None:
         return None
     try:
         url = urlsplit(value)
-        if url.scheme != "https" or not url.hostname or url.username is not None or url.password is not None:
+        if url.scheme not in ("http", "https") or not url.hostname or url.username is not None or url.password is not None:
             return None
-        if url.port not in (None, 443):
+        default_port = 443 if url.scheme == "https" else 80
+        if url.port not in (None, default_port):
             return None
         host = url.hostname.rstrip(".")
+        lower_host = host.lower()
+        if not lower_host or lower_host == "localhost" or lower_host.endswith(_LOCAL_SUFFIXES):
+            return None
         try:
             public = _public_ip(host)
         except ValueError:
-            public = bool(_HOST.fullmatch(host)) and not host.endswith(_LOCAL_SUFFIXES)
+            public = bool(_HOST.fullmatch(host)) and not lower_host.endswith(_LOCAL_SUFFIXES)
         return url if public else None
     except ValueError:
         return None
@@ -351,21 +355,21 @@ def _resolve_addresses(host: str, port: int, deadline: float) -> list[tuple]:
     return list(dict.fromkeys((family, kind, protocol, address) for family, kind, protocol, _, address in result))
 
 
-def _public_address(entry: tuple) -> bool:
+def _public_address(entry: tuple, *, port: int = 443) -> bool:
     family, _, _, address = entry
-    return address[1] == 443 and (
+    return address[1] == port and (
         family == socket.AF_INET or (family == socket.AF_INET6 and address[3] == 0)
     ) and _public_ip(address[0])
 
 
-def _fake_address(entry: tuple) -> bool:
+def _fake_address(entry: tuple, *, port: int = 443) -> bool:
     family, _, _, address = entry
-    return family == socket.AF_INET and address[1] == 443 and ipaddress.ip_address(address[0]) in _FAKE_IP_NETWORK
+    return family == socket.AF_INET and address[1] == port and ipaddress.ip_address(address[0]) in _FAKE_IP_NETWORK
 
 
-def _resolve_public_addresses(host: str, deadline: float) -> list[tuple]:
-    addresses = _resolve_addresses(host, 443, deadline)
-    if not addresses or not all(map(_public_address, addresses)):
+def _resolve_public_addresses(host: str, deadline: float, *, port: int = 443) -> list[tuple]:
+    addresses = _resolve_addresses(host, port, deadline)
+    if not addresses or not all(_public_address(entry, port=port) for entry in addresses):
         raise PortraitUnavailable("立绘域名未解析到可访问的公网地址。")
     return addresses
 
@@ -380,6 +384,18 @@ def _open_transport(address: tuple, deadline: float) -> socket.socket:
         transport.close()
         raise
     return transport
+
+
+class _PinnedHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, host: str, address: tuple, deadline: float):
+        super().__init__(host, port=80, timeout=_remaining(deadline))
+        self.address = address
+        self.deadline = deadline
+
+    def connect(self):
+        transport = _open_transport(self.address, self.deadline)
+        transport.settimeout(min(_CONNECT_TIMEOUT, _remaining(self.deadline)))
+        self.sock = transport
 
 
 class _PinnedHTTPSConnection(http.client.HTTPSConnection):
@@ -553,24 +569,76 @@ class _ProxyHTTPSConnection(http.client.HTTPSConnection):
                 timer.cancel()
 
 
-def _connect(host: str, deadline: float) -> http.client.HTTPSConnection:
+class _ProxyHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, host: str, proxy: _Proxy, target: str, deadline: float):
+        super().__init__(host, port=80, timeout=_remaining(deadline))
+        self.proxy = proxy
+        self.target = target
+        self.deadline = deadline
+
+    def connect(self):
+        for entry in _resolve_addresses(self.proxy.host, self.proxy.port, self.deadline):
+            if self.proxy.loopback and not ipaddress.ip_address(entry[3][0]).is_loopback:
+                continue
+            try:
+                self._connect_to_proxy(entry)
+                return
+            except (OSError, http.client.HTTPException):
+                continue
+        raise OSError("系统代理无法连接立绘图床。")
+
+    def _connect_to_proxy(self, address: tuple):
+        transport = _open_transport(address, self.deadline)
+        timer = None
+        try:
+            transport.settimeout(_remaining(self.deadline))
+            if self.proxy.secure:
+                context = ssl.create_default_context()
+                transport = context.wrap_socket(transport, server_hostname=self.proxy.host)
+            authority = f"[{self.target}]:80" if ":" in self.target else f"{self.target}:80"
+            headers = {"Host": authority}
+            if self.proxy.authorization:
+                headers["Proxy-Authorization"] = self.proxy.authorization
+            self.set_tunnel(self.target, port=80, headers=headers)
+            self.sock = transport
+            timer = Timer(_remaining(self.deadline), _abort, (transport,))
+            timer.daemon = True
+            timer.start()
+            self._tunnel()
+            self._tunnel_host = None
+            transport.settimeout(_remaining(self.deadline))
+            self.sock = transport
+        except BaseException:
+            self.sock = None
+            transport.close()
+            raise
+        finally:
+            if timer is not None:
+                timer.cancel()
+
+
+def _connect(host: str, deadline: float, *, scheme: str = "https") -> http.client.HTTPConnection:
+    is_http = scheme == "http"
+    port = 80 if is_http else 443
+    proxy_conn_cls = _ProxyHTTPConnection if is_http else _ProxyHTTPSConnection
+    direct_conn_cls = _PinnedHTTPConnection if is_http else _PinnedHTTPSConnection
     proxy = _system_proxy(host)
     if proxy is None:
-        addresses = _resolve_public_addresses(host, deadline)
+        addresses = _resolve_public_addresses(host, deadline, port=port) if is_http else _resolve_public_addresses(host, deadline)
     else:
         trusted_proxy_dns = proxy.loopback and host in _PROXY_DNS_HOSTS
         try:
-            resolved = _resolve_addresses(host, 443, deadline)
+            resolved = _resolve_addresses(host, port, deadline)
         except (socket.gaierror, TimeoutError):
             if not trusted_proxy_dns:
                 raise
             resolved = []
-        addresses = [entry for entry in resolved if _public_address(entry)]
+        addresses = [entry for entry in resolved if _public_address(entry, port=port)]
         # Only the local proxy may resolve a known image host with Fake-IP answers.
         # All other origins (including redirects) must CONNECT to a validated numeric address.
         requires_proxy_dns = not resolved or len(addresses) < len(resolved)
         proxy_resolves = trusted_proxy_dns and requires_proxy_dns and all(
-            _public_address(entry) or _fake_address(entry) for entry in resolved
+            _public_address(entry, port=port) or _fake_address(entry, port=port) for entry in resolved
         )
         if requires_proxy_dns and not proxy_resolves:
             raise PortraitUnavailable("立绘域名未解析到可访问的公网地址。")
@@ -578,7 +646,7 @@ def _connect(host: str, deadline: float) -> http.client.HTTPSConnection:
         targets = [host] if proxy_resolves else [entry[3][0] for entry in addresses]
         for target in targets:
             try:
-                connection = _ProxyHTTPSConnection(host, proxy, target, proxy_deadline)
+                connection = proxy_conn_cls(host, proxy, target, proxy_deadline)
                 connection.connect()
                 return connection
             except (OSError, http.client.HTTPException):
@@ -587,7 +655,7 @@ def _connect(host: str, deadline: float) -> http.client.HTTPSConnection:
 
     last_error = None
     for address in addresses:
-        connection = _PinnedHTTPSConnection(host, address, deadline)
+        connection = direct_conn_cls(host, address, deadline)
         try:
             connection.connect()
         except OSError as exc:
@@ -659,14 +727,17 @@ def _response_image(response: http.client.HTTPResponse) -> tuple[bytes, str]:
 
 def _download_once(original: str, deadline: float) -> tuple[bytes, str]:
     location = original
+    prev_scheme: str | None = None
     for _ in range(4):
         url = _portrait_url(location)
-        if url is None:
+        if url is None or (prev_scheme == "https" and url.scheme == "http"):
             raise PortraitUnavailable("立绘图床重定向到了不允许的地址。")
+        prev_scheme = url.scheme
         path = quote(url.path or "/", safe="/%:@!$&'()*+,;=")
         if url.query:
             path += "?" + quote(url.query, safe="/%?:@!$&'()*+,;=")
-        with closing(_connect(url.hostname.rstrip("."), deadline)) as connection:
+        connect_kwargs = {"scheme": url.scheme} if url.scheme != "https" else {}
+        with closing(_connect(url.hostname.rstrip("."), deadline, **connect_kwargs)) as connection:
             connection.sock.settimeout(min(_READ_IDLE_TIMEOUT, _remaining(deadline)))
             timer = Timer(_remaining(deadline), _abort, (connection.sock,))
             timer.daemon = True

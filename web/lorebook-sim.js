@@ -161,7 +161,7 @@
     revealCurrentNav(main);
     const root = main.querySelector("[data-ls-root]");
     const api = (path, opts) => ctx.request("wo34/"+path,opts);
-    const {sources, defaultSelectedIds, saves, defaults = {}} = await api("sources");
+    const {sources, defaultSelectedIds, saves, defaults = {}, warnings = []} = await api("sources");
     const initialIds = Array.isArray(defaultSelectedIds) && defaultSelectedIds.length
       ? defaultSelectedIds
       : sources.filter(s => s.tavernEnabled || s.kind === "installed").map(s => s.id);
@@ -358,8 +358,9 @@
       target.textContent = "正在核对上次仿真条件…";
       target.scrollIntoView({block:"nearest"});
       try {
-        const data = await api("diagnose",{body:{...lastBody,runId:result.runId,entryId:row.id}});
+        const data = await api("diagnose",{body:{runId:result.runId,entryId:row.id,lastBody:lastBody || null}});
         if (version !== diagnosisVersion || !target.isConnected) return;
+        if (data.runId && result) result.runId = data.runId;
         instruction = data.instruction || "";
         target.innerHTML = `<article class="ls-verdict"><h4>${e(data.entry.title)}</h4><p>${e(data.reason)}</p>${hits(data.entry)}${notes(data.entry)}
           ${instruction ? `<details><summary>优化关键词委托</summary><p>${e(instruction)}</p></details>${button("copy","复制优化关键词委托")}` : ""}</article>`;
@@ -469,6 +470,9 @@
       const draft=sources.find(source=>source.id==="expansion:"+draftId);
       if(draft){selected.add(draft.id);status("已带入扩展草案，可输入对话试测。");}
       else status("本地找不到这份扩展草案。",true);
+    } else if (Array.isArray(warnings) && warnings.length) {
+      const sample = warnings.slice(0, 2).map(w => (typeof w === "string" ? w : (w.reason || w.name || ""))).filter(Boolean).join("；");
+      status(`已跳过 ${num(warnings.length)} 本存在条目编号或格式异常的世界书${sample ? "：" + sample : ""}。`, true);
     }
     renderSources(); renderCustom(); renderMessages();
   }

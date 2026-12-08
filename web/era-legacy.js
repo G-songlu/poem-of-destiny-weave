@@ -34,6 +34,11 @@
   };
   const isAssistantProbe = item => item && item.source === "agent";
   const arr = value => Array.isArray(value) ? value : [];
+  const isNoStatSave = src => Boolean(src && src.save_id && src.has_stat_data === false);
+  const firstAvailableSourceIndex = sources => {
+    const idx = arr(sources).findIndex(src => !isNoStatSave(src));
+    return idx >= 0 ? idx : 0;
+  };
   const sourceNames = { official_worldbook: "官方世界书", primary_dlc: "现装 DLC", candlc_framework: "canDLC" };
   const levelName = { green: "通过", yellow: "留意", red: "需修正" };
 
@@ -200,25 +205,27 @@
       return `<section class="era-sheet">${sectionHead(headingText, hasProject ? button("cancel-source", "返回编年", "back") : "")}
         ${note(introText)}
         <div class="era-sources">${sources.map((src, i) => {
-          const isPicked = state.selectedSourceIndex === i;
+          const noStat = isNoStatSave(src);
+          const isPicked = !noStat && state.selectedSourceIndex === i;
           const metaParts = [
             src.world_time,
-            src.life_tier_label || (src.life_tier && "第 " + src.life_tier + " 层级"),
-            src.level && "Lv." + src.level,
+            noStat ? "" : (src.life_tier_label || (src.life_tier && "第 " + src.life_tier + " 层级")),
+            noStat ? "" : (src.level && "Lv." + src.level),
           ]
             .map(v => String(v ?? "").trim())
             .filter(v => v && v !== "—" && v !== "-");
           const locationText = String(src.current_location ?? "").trim();
-          return `<article class="era-source${isPicked ? " is-selected" : ""}">
-            <div class="era-source-name">${icon(src.save_id ? "tavern" : "dossier", 23)}<h4>${esc(src.name || "未命名主控")}</h4></div>
-            <div class="era-save-meta">${metaParts.map(text => `<span class="era-save-meta-item">${esc(text)}</span>`).join('<span class="era-meta-dot" aria-hidden="true">·</span>')}</div>
+          return `<article class="era-source${isPicked ? " is-selected" : ""}${noStat ? " is-disabled" : ""}"${noStat ? ' aria-disabled="true" style="opacity:.62"' : ""}>
+            <div class="era-source-name">${icon(src.save_id ? "tavern" : "dossier", 23)}<h4>${esc(src.name || "未命名主控")}</h4>${noStat ? badge("尚无主角面板") : ""}</div>
+            ${metaParts.length ? `<div class="era-save-meta">${metaParts.map(text => `<span class="era-save-meta-item">${esc(text)}</span>`).join('<span class="era-meta-dot" aria-hidden="true">·</span>')}</div>` : ""}
             ${locationText && locationText !== "—" ? `<div class="era-save-location">${esc(locationText)}</div>` : ""}
             ${src.save_id ? `<small class="era-save-filename" title="${esc(src.chat_file || src.save_title || src.save_id)}">${esc(src.chat_file || src.save_title || src.save_id)}</small>` : ""}
+            ${noStat ? note("纯原版存档尚无主角状态面板，请先在酒馆完成首轮推进或改选其他存档。") : ""}
             ${arr(src.legacy_snapshots).length ? note("功成归档 · " + src.legacy_snapshots.map(r => r.name || r.title || r.dossier_id).filter(Boolean).join("、")) : ""}
-            ${sourceOptions(state, i)}
+            ${noStat ? "" : sourceOptions(state, i)}
             <div class="era-actions">
-              ${button("preview", "只读预览存档遗产", "book", i, "era-primary")}
-              ${sources.length > 1 ? button("pick-source", isPicked ? "已选为起草源" : "选为起草源", "compass", i, isPicked ? "is-picked" : "") : ""}
+              ${button("preview", "只读预览存档遗产", "book", i, "era-primary", noStat ? "disabled" : "")}
+              ${sources.length > 1 ? button("pick-source", isPicked ? "已选为起草源" : "选为起草源", "compass", i, isPicked ? "is-picked" : "", noStat ? "disabled" : "") : ""}
             </div>
           </article>`;
         }).join("") || note("尚未发现可接力的主控或酒馆存档。")}</div></section>`;
@@ -367,7 +374,12 @@
 
     function timeline(project) {
       const generations = arr(project.generations);
+      const latestGen = generations[generations.length - 1];
+      const discussHint = latestGen?.fate_mode === "discuss"
+        ? `<p class="era-note" data-era-fate-hint>可在聊天中告知助手编排前代归宿与经过年数，或通过底栏「委托口令与实时预览」生成口令。</p>`
+        : "";
       return `<div class="era-head era-guide"><p>从官方纪年起，沿时间轴翻阅每一代留下的人与事、多源经历与未竟因果。</p></div>
+        ${discussHint}
         <ol class="era-timeline"><li class="era-baseline"><div class="era-date">官方基线</div><div><h3>复兴纪元 488 年</h3></div></li>
         ${generations.map((g, i) => {
           const ordinal = g.gen_index ?? i + 1;
@@ -490,8 +502,8 @@
       return `<section class="era-sheet era-targets">${sectionHead("受影响原条与常驻大事件")}
         <div class="era-control"><b>控制条预览</b><span>${esc(s.audit.control_preview || "当前处置无需生成控制条。")}</span></div>
         ${all.map((t, i) => t.isEvent && t.currently_disabled ? "" : row(t, i)).join("")}
-        <details class="era-facts" data-add-target ${s.addOpen ? "open" : ""}><summary>从官方势力与地域添加原条</summary>
-        <label class="era-search">查找原条<input type="search" data-target-query aria-label="按名称或 UID 查找官方原条" placeholder="输入原条名称或 UID" value="${esc(s.query)}"></label><div data-target-matches></div></details>
+        <details class="era-facts" data-add-target ${s.addOpen ? "open" : ""}><summary>从原书势力与地域添加原条</summary>
+        <label class="era-search">查找原条<input type="search" data-target-query aria-label="按名称或 UID 查找原书原条" placeholder="输入原条名称或 UID" value="${esc(s.query)}"></label><div data-target-matches></div></details>
         ${off.length ? `<details class="era-facts" data-off-events ${s.offOpen ? "open" : ""}><summary>查看原书已停用的 ${off.length} 条事件</summary>${all.map((t, i) => t.isEvent && t.currently_disabled ? row(t, i) : "").join("")}</details>` : ""}</section>`;
     }
 
@@ -536,8 +548,11 @@
     }
 
     function delegateDockView(s) {
-      const hasSources = s.sources.length > 0;
-      const selectedIdx = Math.min(Math.max(0, s.selectedSourceIndex || 0), Math.max(0, s.sources.length - 1));
+      const usableSources = s.sources.filter(src => !isNoStatSave(src));
+      const hasSources = usableSources.length > 0;
+      const fallbackIdx = firstAvailableSourceIndex(s.sources);
+      const rawIdx = Number.isInteger(s.selectedSourceIndex) ? s.selectedSourceIndex : fallbackIdx;
+      const selectedIdx = (s.sources[rawIdx] && !isNoStatSave(s.sources[rawIdx])) ? rawIdx : fallbackIdx;
       const pickedSource = s.sources[selectedIdx];
       let title = "底栏委托助手 · 后世编年";
       let summary = "";
@@ -557,18 +572,20 @@
         title = isAdd ? "委托助手叠加下一代编年" : "委托助手从前代存档起草后世编年";
         if (hasSources) {
           summary = "选定前代存档后打开浮窗，配置时间跨度与主角归宿并实时预览委托口令。";
-          if (s.sources.length > 1) {
+          if (usableSources.length > 1) {
             sourcePickerHtml = `<div class="era-dock-source">${select(
               "delegate_source",
               "选择前代起草存档",
-              s.sources.map((src, i) => [String(i), `${src.name || "未命名主控"}${src.world_time ? " · " + src.world_time : ""}`]),
+              s.sources.flatMap((src, i) => isNoStatSave(src) ? [] : [[String(i), `${src.name || "未命名主控"}${src.world_time ? " · " + src.world_time : ""}`]]),
               String(selectedIdx),
             )}</div>`;
           } else if (pickedSource) {
             summary = `当前目标前代主控「${pickedSource.name || "未命名主控"}」，打开浮窗即可配置跨度与归宿并实时预览委托口令。`;
           }
         } else {
-          summary = "尚未发现可接力的前代主控或酒馆存档，载入存档后即可在此生成委托口令。";
+          summary = s.sources.length
+            ? "当前存档尚无主角状态面板，请先在酒馆推进一轮后再起草。"
+            : "尚未发现可接力的前代主控或酒馆存档，载入存档后即可在此生成委托口令。";
           disabled = true;
         }
       }
@@ -625,9 +642,12 @@
       const query = s.query.toLocaleLowerCase().trim();
       if (!query) { holder.replaceChildren(); return; }
       const known = new Set(targets(s).map(t => t.source_book + ":" + t.uid));
-      const matches = arr(s.catalog.factions).filter(t => t.source_book === "official_worldbook" && t.directive_tag &&
-        !known.has(t.source_book + ":" + t.uid) && [t.title, t.comment, t.uid].join(" ").toLocaleLowerCase().includes(query));
-      holder.innerHTML = matches.map(t => button("add-target", t.title + " · UID " + t.uid, "book", t.uid)).join("") || note("没有匹配的可添加原条。");
+      const matches = arr(s.catalog.factions).filter(t => (t.source_book === "official_worldbook" || t.source_book === "primary_dlc") && t.directive_tag &&
+        !known.has(t.source_book + ":" + t.uid) && [t.title, t.comment, t.group, sourceNames[t.source_book] || "", t.uid].join(" ").toLocaleLowerCase().includes(query));
+      holder.innerHTML = matches.map(t => {
+        const srcLabel = sourceNames[t.source_book] || t.source_book;
+        return button("add-target", `${t.title} · ${srcLabel} · UID ${t.uid}`, "book", `${t.source_book}:${t.uid}`);
+      }).join("") || note("没有匹配的可添加原条。");
     }
 
     let statusTimer = null;
@@ -654,7 +674,9 @@
       const p = s.project;
       const hasProjects = arr(s.catalog.chronicles).length > 0;
       const guideOpen = s.onboardingOpen == null ? (!p || !hasProjects) : s.onboardingOpen;
-      if (s.sources.length && s.selectedSourceIndex >= s.sources.length) s.selectedSourceIndex = 0;
+      if (s.sources.length && (s.selectedSourceIndex >= s.sources.length || isNoStatSave(s.sources[s.selectedSourceIndex]))) {
+        s.selectedSourceIndex = firstAvailableSourceIndex(s.sources);
+      }
 
       if (s.preview) {
         page.innerHTML = previewView(s);
@@ -707,7 +729,7 @@
       s.catalog = await request("catalog");
       if (disposed) return;
       s.sources = sourceList(s.catalog);
-      s.selectedSourceIndex = 0;
+      s.selectedSourceIndex = firstAvailableSourceIndex(s.sources);
       const pid = opts?.protagonistId || route.get("protagonist");
       if (pid && s.sources.some(source => source.protagonist_id === pid)) {
         s.sources = s.sources.filter(source => source.protagonist_id === pid);
@@ -809,21 +831,23 @@
     }
 
     function delegate(index, fromPreview = null, { projectMode = false } = {}) {
-      const safeIndex = Math.min(Math.max(0, Number.isFinite(index) ? index : (s.selectedSourceIndex || 0)), Math.max(0, s.sources.length - 1));
+      const usableSources = s.sources.filter(src => !isNoStatSave(src));
+      const fallbackIdx = firstAvailableSourceIndex(s.sources);
+      const safeIndex = (Number.isFinite(index) && s.sources[index] && !isNoStatSave(s.sources[index])) ? index : fallbackIdx;
       const source = fromPreview?.source || s.sources[safeIndex];
       const useProjectMode = Boolean(projectMode && s.project && !fromPreview);
-      if (!useProjectMode && !source) return;
+      if (!useProjectMode && (!source || isNoStatSave(source))) return;
 
       const radios = (name, choices, initial) => choices.map(([key, label]) =>
         `<label><input type="radio" name="${name}" value="${esc(key)}" ${key === initial ? "checked" : ""}><span>${esc(label)}</span></label>`).join("");
 
       const taskChoices = Object.entries(projectTasks)
-        .filter(([key]) => key !== "next_gen" || s.sources.length > 0)
+        .filter(([key]) => key !== "next_gen" || usableSources.length > 0)
         .map(([key, [label]]) => [key, label]);
 
-      const sourceSelectorBlock = !fromPreview && s.sources.length > 1
-        ? `<label class="era-delegate-source-pick"><span>前代存档</span><select name="sourceIndex" aria-label="选择前代存档">${s.sources.map((src, i) =>
-          `<option value="${i}"${i === safeIndex ? " selected" : ""}>${esc(src.name || "未命名主控")}${src.world_time ? " · " + esc(src.world_time) : ""}</option>`).join("")}</select></label>`
+      const sourceSelectorBlock = !fromPreview && usableSources.length > 1
+        ? `<label class="era-delegate-source-pick"><span>前代存档</span><select name="sourceIndex" aria-label="选择前代存档">${s.sources.flatMap((src, i) =>
+          isNoStatSave(src) ? [] : [`<option value="${i}"${i === safeIndex ? " selected" : ""}>${esc(src.name || "未命名主控")}${src.world_time ? " · " + esc(src.world_time) : ""}</option>`]).join("")}</select></label>`
         : "";
 
       const subtitle = useProjectMode
@@ -983,9 +1007,11 @@
       }
       if (action === "preview") {
         const idx = Number(val);
-        s.selectedSourceIndex = idx;
         const settings = options || s.sourceOptions.get(idx) || { enabled: Object.keys(sourceKinds), files: [] };
         const source = s.sources[idx];
+        if (!source) throw Error("未找到所选存档。");
+        if (isNoStatSave(source)) throw Error("这份存档尚无主角状态面板，请先在酒馆完成首轮推进后再提取。");
+        s.selectedSourceIndex = idx;
         const isAdd = s.creating === "add-source" && Boolean(s.project);
         const base = isAdd ? revision() : {};
         const result = await request("extract", {
@@ -1030,7 +1056,9 @@
         s.advTab = "audit";
         accept(saved);
         draw();
-        return isAdd ? "已正式叠加新世代到当前编年。" : "已正式创建编年工程，现在可与聊天助手多轮共创精修。";
+        return isAdd
+          ? "已正式叠加新世代到当前编年，可在聊天中告知助手编排前代归宿与经过年数。"
+          : "已正式创建编年工程，可在聊天中告知助手编排前代归宿与经过年数。";
       }
       if (action === "preview-read") {
         reader(getPreviewEntry(val), false, true);
@@ -1059,7 +1087,9 @@
           <button type="submit" class="studio-action era-primary">${icon("save")}保存史稿</button></form>`); return;
       }
       if (action === "add-target") {
-        return save({ patch_target: { source_book: "official_worldbook", uid: Number(val), override_mode: "coexist" } });
+        const rawVal = String(val || "");
+        const [rawBook, rawUid] = rawVal.includes(":") ? rawVal.split(":", 2) : ["official_worldbook", rawVal];
+        return save({ patch_target: { source_book: rawBook || "official_worldbook", uid: Number(rawUid), override_mode: "coexist" } });
       }
       if (action === "cancel-bind") { s.bindingKey = ""; draw(); return; }
       if (action === "rename" || action === "cancel-rename") {

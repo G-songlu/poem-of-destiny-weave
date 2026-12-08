@@ -25,6 +25,7 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 ROOT_FILES: frozenset[str] = frozenset({
+    "VERSION",
     "LICENSE",
     "README.md",
     ".gitignore",
@@ -45,10 +46,14 @@ EXPLICIT_FILES: frozenset[str] = frozenset({
 })
 
 REQUIRED_FILES: frozenset[str] = frozenset({
+    "VERSION",
     "LICENSE",
     "README.md",
     "config/sources.example.toml",
     "src/launcher.py",
+    "src/core/self_update.py",
+    "src/interface/routes/self_update_routes.py",
+    "tools/update_worker.py",
     "web/studio.html",
     "node_helper/parse_ejs.mjs",
     "node_helper/vendor/acorn.mjs",

@@ -583,12 +583,16 @@ class AgplReleaseAndPublishTests(unittest.TestCase):
         # 1. 构造含私有目录/私有配置的合成源仓库，验证白名单干净导出 + 孤儿提交（1 commit）+ 绝不 push
         fake_src = self.temp / "fake_src"
         for rel, content in {
+            "VERSION": "1.0.0\n",
             "LICENSE": (ROOT / "LICENSE").read_text(encoding="utf-8"),
             "README.md": "# 命定织谱\nAGPL-3.0\n",
             ".gitignore": "/data/\n",
             "config/sources.example.toml": "[tavern]\nlive_data_root = 'D:\\SillyTavern\\data\\default-user'\n",
             "config/" + "sources.toml": "[tavern]\nlive_data_root = 'C:\\" + "Users\\SampleUser\\secret'\n",
             "src/launcher.py": "print('ok')\n",
+            "src/core/self_update.py": "# stub\n",
+            "src/interface/routes/self_update_routes.py": "# stub\n",
+            "tools/update_worker.py": "# stub\n",
             "web/studio.html": "<!doctype html><title>ok</title>\n",
             "node_helper/parse_ejs.mjs": "export {};\n",
             "node_helper/vendor/acorn.mjs": "export {};\n",

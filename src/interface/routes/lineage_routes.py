@@ -36,8 +36,17 @@ _BUCKETS = frozenset({"combat", "persona"})
 _ASCENSION_LABELS = {"element": "要素", "power": "权能", "law": "法则", "divinity": "神位", "domain": "神国"}
 _ASCENSION_DEFAULT_TIERS = {"element": 4, "power": 5, "law": 6, "divinity": 7, "domain": 7}
 _RESCALE_RULE_IDS = frozenset({
-    "A-TIER-QUALITY-CAP", "A-02-SKILL-POWER", "A-02-SKILL-COST", "A-03-GEAR-STAT",
-    "A-03-GEAR-CAP", "A-05-DISTANCE-QUALITY", "B-02-COST-CAP", "SKILL-POWER",
+    "A-TIER-QUALITY-CAP",
+    "A-02-SKILL-POWER",
+    "A-SKILL-POWER-FORMAT",
+    "A-02-SKILL-COST",
+    "A-03-AFFIX-CAP",
+    "A-GEAR-STAT-RANGE",
+    "A-HOLDING-TIER",
+    "A-HOLDING-QUALITY",
+    "A-DISTANCE-QUALITY-CAP",
+    "A-DISTANCE-LAYER",
+    "A-MOVE-CAP",
 })
 _SOURCE_ONLY_FIELDS = frozenset("""
     compliance compliancesummary review reviewlevel reviewgrade findings redcards activeprotocol powerintags
@@ -752,15 +761,6 @@ def _draft_to_save(service, target, dossier, group, card, existing):
         return None, "按层级预演可生成片段。选定本地角色后才可存入草稿。"
     if target["branchId"] != "main":
         return None, "这条支线可生成借用片段，供继续编辑。"
-    config = service.dossiers.protocol_config
-    binding = dossier.get("tavern_binding") or {}
-    if (dossier.get("protected") or binding.get("protected") or
-            is_protected_oc({"character_name": dossier["name"]}, config)[0]):
-        return None, "这个角色受保护，可生成片段供参考。"
-    if binding or dossier.get("reference_entry_uid") is not None:
-        source, _ = current_entry(dossier, dossier, service.dossiers.source_dlc)
-        if source is None or source.protected:
-            return None, "这个角色的来源受保护或暂不可核对，可生成片段。"
     if dossier.get("worldbook_body_literal") or "<%" in (dossier.get("formal_markdown") or ""):
         return None, "这个角色的完整酒馆条目需一起修订，可先生成片段。"
     if existing is not None:
@@ -951,10 +951,24 @@ def _build_rescale_guide(item: dict, card: dict, kind: str, target: dict, compli
     action_goal = "保魂降阶改编" if (source_tier or 0) > target_tier or quality_over_cap or power_over_cap else (
         "保魂升阶改编" if source_tier is not None and source_tier < target_tier else "保魂同阶改编"
     )
+    active_protocol = baseline.get("active_protocol") or {}
+    is_official_only = (
+        active_protocol.get("mode") == "official"
+        or (not (baseline.get("sources") or {}).get("candlc_path") and not active_protocol.get("candlc"))
+    )
+    protocol_name = str(
+        active_protocol.get("display_name")
+        or ("官方战斗协议" if is_official_only else "扩展战斗协议")
+    ).strip()
+    protocol_clause = (
+        f"官方世界书 uid=42/49/50/62（{protocol_name}）"
+        if is_official_only
+        else f"官方世界书 uid=42/62 与当前生效的「{protocol_name}」"
+    )
     delegation_prompt = (
         f"请帮我将灵感抽屉里的「{item['name']}」（{origin_desc}"
         + (f"，原参数：{' / '.join(param_bits)}" if param_bits else "")
-        + f"）按官方世界书 uid=42/62 与 canDLC 协议，为{target_desc}做一次「{action_goal}」："
+        + f"）按{protocol_clause}，为{target_desc}做一次「{action_goal}」："
         + ("；".join(issues_parts) + "；" if issues_parts else "")
         + f"{target_cost_ref}。"
         + "请保留原卡核心战术构思与辨识度，产出符合目标层级的完整技能/机制草稿。"
@@ -976,6 +990,7 @@ def _build_rescale_guide(item: dict, card: dict, kind: str, target: dict, compli
         "status": status,
         "delegationPrompt": delegation_prompt,
         "scaleSource": scale_baseline.get("source") or "uid=62",
+        "protocolName": protocol_name,
     }
 
 
@@ -1006,15 +1021,34 @@ def _adjust_borrowed_card(kind, card, edits):
     if kind == "skill":
         card["power"] = value
         pattern = POWER_TAG_RE
+        def adjusted_tag(match):
+            return match[0][:match.start(1) - match.start()] + f"{value:g}"
     else:
-        # Preserve lower defensive/offensive values when capping a mixed piece of equipment.
+        pattern = re.compile(r"(?:攻击|防御)\s*[:：]\s*(\d+(?:\.\d+)?)")
+        existing_nums = [
+            old for key in ("attack", "defense", "攻击", "防御")
+            if (old := _number(card.get(key))) is not None
+        ]
+        if isinstance(card.get("tags"), list):
+            for tag in card["tags"]:
+                if isinstance(tag, str):
+                    existing_nums.extend(float(m[1]) for m in pattern.finditer(tag))
+        max_old = max(existing_nums) if existing_nums else 0.0
+
+        def _scale_gear_stat(old: float) -> int | float:
+            if max_old <= 0 or old == max_old:
+                scaled = value
+            else:
+                scaled = round(old * value / max_old, 2)
+            return int(scaled) if float(scaled).is_integer() else scaled
+
         for key in ("attack", "defense", "攻击", "防御"):
             if (old := _number(card.get(key))) is not None:
-                card[key] = min(old, value)
-        pattern = re.compile(r"(?:攻击|防御)\s*[:：]\s*(\d+(?:\.\d+)?)")
-    def adjusted_tag(match):
-        new = min(float(match[1]), value) if kind == "equipment" else value
-        return match[0][:match.start(1) - match.start()] + f"{new:g}"
+                card[key] = _scale_gear_stat(old)
+
+        def adjusted_tag(match):
+            new = _scale_gear_stat(float(match[1]))
+            return match[0][:match.start(1) - match.start()] + f"{new:g}"
     if isinstance(card.get("tags"), list):
         card["tags"] = [pattern.sub(adjusted_tag, tag) if isinstance(tag, str) else tag for tag in card["tags"]]
 
@@ -1120,14 +1154,60 @@ def _borrow_confirm(service, body):
             raise ProtectedEntryLockedError(reason)
         raise ValueError(reason)
     if target.get("sourceRef"):
+        from src.domain.knowledge_base import worldbook_entry
+
         # The reviewed token identifies one independent draft, including across retries.
         did = "dos_" + hashlib.sha256(token.encode("ascii")).hexdigest()[:24]
         saved = draft_dossier(target["name"] + " · 派生稿", dossier_id=did, combat_enabled=True)
         saved["structured_draft"] = candidate
+        saved["origin_source_ref"] = target["sourceRef"]
+        source_markdown = ""
+        entry_keys: list[str] = []
+        secondary_keys: list[str] = []
+        binding_meta: dict | None = None
+        try:
+            paths = ({"primary_dlc": service.source_dlc_path}
+                     if getattr(service, "source_dlc_path", None) and target["sourceRef"].startswith("primary_dlc:uid:")
+                     else None)
+            role_name, book_path, resolved_uid, raw_entry = worldbook_entry(target["sourceRef"], source_paths=paths)
+            source_markdown = str(raw_entry.get("content") or "")
+            raw_keys = raw_entry.get("key")
+            if isinstance(raw_keys, list):
+                entry_keys = [str(k).strip() for k in raw_keys if isinstance(k, str) and k.strip()]
+            raw_sec = raw_entry.get("keysecondary")
+            if isinstance(raw_sec, list):
+                secondary_keys = [str(k).strip() for k in raw_sec if isinstance(k, str) and k.strip()]
+            binding_meta = {
+                "ref": target["sourceRef"],
+                "source_role": role_name,
+                "file": Path(book_path).name,
+                "uid": resolved_uid,
+                "comment": str(raw_entry.get("comment") or target["name"]).strip(),
+            }
+        except (FileNotFoundError, ValueError, OSError):
+            source_markdown = ""
+        if source_markdown:
+            saved["formal_markdown"] = source_markdown
+            saved["worldbook_body_literal"] = "<%" in source_markdown
+        if entry_keys:
+            saved["entry_keys"] = list(entry_keys)
+            saved["keywords"] = list(entry_keys)
+        if secondary_keys:
+            saved["secondary_keys"] = list(secondary_keys)
+        if binding_meta:
+            saved["tavern_binding"] = binding_meta
         saved["lineage_origin"] = {"source_kind": "tavern", "source_ref": target["sourceRef"],
                                    "source_version_id": target["versionId"], "source_name": target["name"],
                                    "source_label": "酒馆现装构筑", "forked_at": datetime.now(timezone.utc).isoformat()}
-        saved["versions"][0].update(structured_draft=deepcopy(candidate), reason=f"从现装构筑派生，借用「{item['name']}」")
+        first_ver_update = {
+            "structured_draft": deepcopy(candidate),
+            "reason": f"从现装构筑派生，借用「{item['name']}」",
+        }
+        if source_markdown:
+            first_ver_update["formal_markdown"] = source_markdown
+        if entry_keys:
+            first_ver_update["entry_keys"] = list(entry_keys)
+        saved["versions"][0].update(first_ver_update)
         try:
             save_dossier(saved, dossiers_dir=service.dossiers.dossiers_dir, new=True)
         except DossierConflict:

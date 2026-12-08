@@ -149,9 +149,21 @@ def _load(root):
         return {"activeId": None, "connections": []}
 
 
+def _normalized_saved_endpoint(row: dict) -> str:
+    raw_ep = row.get("endpoint") or ""
+    raw_base = row.get("baseURL") or ""
+    if raw_base:
+        try:
+            return endpoint(raw_base)
+        except ValueError:
+            pass
+    return raw_ep
+
+
 def _public(state):
     rows = [{k: v for k, v in row.items() if k != "encryptedKey"} |
-            {"keySaved": bool(row.get("encryptedKey")),
+            {"endpoint": _normalized_saved_endpoint(row),
+             "keySaved": bool(row.get("encryptedKey")),
              "extraParams": row.get("extraParams") if isinstance(row.get("extraParams"), dict) else {}}
             for row in state["connections"]]
     return {"activeId": state["activeId"], "connections": rows}
@@ -176,7 +188,8 @@ def resolve_provider(service, args, *, require_model=True, with_secret=True):
         values = args.get("provider")
         values = {**saved, **values} if isinstance(values, dict) else saved
         result = provider_input(values, require_model=require_model)
-        if (with_secret and not result["apiKey"] and result["endpoint"] == saved["endpoint"]
+        saved_endpoints = {saved.get("endpoint"), _normalized_saved_endpoint(saved)}
+        if (with_secret and not result["apiKey"] and result["endpoint"] in saved_endpoints
                 and saved.get("encryptedKey") and not values.get("clearKey")):
             try:
                 result["apiKey"] = unprotect_secret(saved["encryptedKey"])
@@ -333,7 +346,8 @@ def connection_action(service, args):
                 if not old and len(state["connections"]) >= 30:
                     raise ValueError("试戏连接最多保存 30 项。")
                 key = configured.pop("apiKey")
-                retained = old.get("encryptedKey") if old.get("endpoint") == configured["endpoint"] else None
+                old_endpoints = {old.get("endpoint"), _normalized_saved_endpoint(old)} if old else set()
+                retained = old.get("encryptedKey") if configured["endpoint"] in old_endpoints else None
                 entry = {"id": identity or uuid4().hex, "name": name, **configured,
                          "encryptedKey": protect_secret(key) if key else (None if values.get("clearKey") else retained)}
                 if old:

@@ -560,11 +560,9 @@ button.exp-dir-card > * {
   color: var(--destiny-gold);
   font-weight: 650;
   text-decoration: none;
-  border-bottom: 1px solid color-mix(in srgb, var(--destiny-gold) 38%, transparent);
 }
 .exp-inline-dossier-link:hover {
   color: var(--destiny-bright);
-  border-bottom-color: currentColor;
 }
 .exp-link-state {
   font-size: 0.78rem;

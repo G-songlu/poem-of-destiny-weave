@@ -383,14 +383,43 @@ class SseLineBuffer:
         return out
 
 
+def _normalize_gemini_openai_base(base: str) -> str:
+    """识别 Google Gemini 官方主机，自动补全 OpenAI 兼容前缀 `/v1beta/openai`（防拼出 `/v1/` 导致 404）。"""
+    try:
+        parsed = urllib.parse.urlsplit(base)
+    except ValueError:
+        return base
+    host = (parsed.hostname or "").lower()
+    if host != "generativelanguage.googleapis.com":
+        return base
+    path = parsed.path.rstrip("/")
+    if path.endswith("/openai") or "/openai/" in path:
+        return base
+    tail = ""
+    for suffix in ("/chat/completions", "/completions", "/models"):
+        if path.endswith(suffix):
+            tail = suffix
+            path = path[: -len(suffix)].rstrip("/")
+            break
+    if path in ("", "/v1", "/v1beta"):
+        new_path = "/v1beta/openai" + tail
+        return urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, new_path, parsed.query, parsed.fragment))
+    return base
+
+
 def _normalize_chat_url(endpoint: str) -> str:
     """将用户输入的基础地址或完整接口规范化为 OpenAI 兼容的 `/chat/completions` URL。"""
     base = str(endpoint or "").strip().rstrip("/")
     if not base:
         raise ValueError("请先填写 API 接口地址")
+    base = _normalize_gemini_openai_base(base)
     if base.endswith("/chat/completions"):
         return base
-    if base.endswith("/v1") or base.endswith("/v1beta") or "/v1/" in base:
+    if (
+        base.endswith(("/v1", "/v1beta", "/openai"))
+        or "/v1/" in base
+        or "/v1beta/openai" in base
+    ):
         return base + "/chat/completions"
     return base + "/v1/chat/completions"
 
@@ -400,13 +429,18 @@ def _normalize_models_url(endpoint: str) -> str:
     base = str(endpoint or "").strip().rstrip("/")
     if not base:
         raise ValueError("请先填写 API 接口地址")
+    base = _normalize_gemini_openai_base(base)
     for suffix in ("/chat/completions", "/completions"):
         if base.endswith(suffix):
             base = base[: -len(suffix)].rstrip("/")
             break
     if base.endswith("/models"):
         return base
-    if base.endswith("/v1") or base.endswith("/v1beta") or "/v1/" in base:
+    if (
+        base.endswith(("/v1", "/v1beta", "/openai"))
+        or "/v1/" in base
+        or "/v1beta/openai" in base
+    ):
         return base + "/models"
     return base + "/v1/models"
 
@@ -478,8 +512,9 @@ def build_dynamic_char_autofill_prompt() -> str:
     proto = baseline.get("protocol_version") or "canDLC"
     qualities = " / ".join(QUALITY_ORDER)
     tiers = ", ".join((baseline.get("ascension_tiers") or {}).keys()) or "要素, 权能, 法则"
-    elem_cap = (baseline.get("ascension_tiers") or {}).get("要素", {}).get("max_slots", 3)
-    dmg_cats = " / ".join(baseline.get("damage_major_categories") or ["物理", "元素", "神秘", "真实"])
+    elem_tier_info = (baseline.get("ascension_tiers") or {}).get("要素") or {}
+    elem_cap = elem_tier_info.get("max_count_at_tier4", elem_tier_info.get("max_slots", 3))
+    dmg_cats = " / ".join(baseline.get("damage_major_categories") or ["物理", "能量", "精神", "真实"])
 
     return (
         "你是命定织谱的角色结构化解析助手。\n"

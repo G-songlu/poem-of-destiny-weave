@@ -933,7 +933,7 @@
     const axisHtml = snapshotAxis(snapshot, participants, findPortrait, '战前初始站位');
     const axis = axisHtml ? `<article class="md-battle" data-battle-report>${axisHtml}</article>` : '';
     return `<div class="md-sim-round-content" data-sim-precombat-view>
-      ${statusCards(snapshot, participants, findPortrait, { title: '战前资源总结', subtitle: '对齐 canDLC 战前推演口径：开战前全员 HP / MP / SP 基准上限、当前值与初始状态', precombat: true, interactiveActors })}
+      ${statusCards(snapshot, participants, findPortrait, { title: '战前资源总结', subtitle: '对齐当前生效战斗协议的战前推演口径：开战前全员 HP / MP / SP 基准上限、当前值与初始状态', precombat: true, interactiveActors })}
       ${precombatMechanics(snapshot, participants, findPortrait, glossary, interactiveActors)}
       ${axis}</div>`;
   }

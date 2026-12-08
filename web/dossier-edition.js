@@ -19,17 +19,74 @@
     return "";
   }
 
+  function workshopSourcePreview(dossier) {
+    const status = dossier?.tavernStatus || {};
+    const rawBook = status.workshopSourceBook;
+    const bookObj = rawBook && typeof rawBook === "object" ? rawBook : null;
+    const bookName = String(
+      bookObj?.name || bookObj?.bookName || bookObj?.filename || (typeof rawBook === "string" ? rawBook : "") || status.sourceFile || "",
+    ).trim();
+    const rawRef = String(status.sourceRef || "");
+    const refUidMatch = /[:#](\d+)\s*$/.exec(rawRef);
+    const uid = status.workshopSourceUid ?? bookObj?.uid ?? (refUidMatch ? refUidMatch[1] : null);
+    const title = String(status.workshopSourceTitle || bookObj?.title || bookObj?.comment || dossier?.name || "").trim();
+    const disabled = typeof bookObj?.disabled === "boolean" ? bookObj.disabled : Boolean(status.sourceDisabled);
+    return { bookName, title, uid, disabled };
+  }
+
+  function renderDisableChecklistHtml(items, { heading = "酒馆原书停用清单", hint = "" } = {}) {
+    const rows = Array.isArray(items) ? items.filter(item => item && typeof item === "object") : [];
+    if (!rows.length) return "";
+    return `<div class="edition-disable-checklist" data-disable-checklist>
+      <div class="edition-disable-checklist-head">
+        <strong>${escape(heading)}</strong>
+        ${hint ? `<span class="edition-disable-checklist-hint">${escape(hint)}</span>` : ""}
+      </div>
+      <ul class="edition-disable-checklist-rows">${rows.map(row => {
+        const book = String(row.bookName || row.sourceBook || row.book || row.sourceFile || "第三方世界书").trim();
+        const title = String(row.title || row.comment || row.name || "原条目").trim();
+        const uid = row.uid != null && row.uid !== "" ? `UID ${row.uid}` : "";
+        const isDisabled = Boolean(row.disabled ?? row.sourceDisabled);
+        return `<li class="edition-disable-checklist-item" data-disabled="${isDisabled ? "true" : "false"}">
+          <div class="edition-disable-checklist-main">
+            <span class="edition-disable-checklist-book">${escape(book)}</span>
+            <strong class="edition-disable-checklist-title">${escape(title)}</strong>
+            ${uid ? `<code class="edition-disable-checklist-uid">${escape(uid)}</code>` : ""}
+          </div>
+          <span class="edition-disable-state" data-state="${isDisabled ? "disabled" : "active"}">${isDisabled ? "原书已停用" : "仍启用 · 请到原书手动关闭"}</span>
+        </li>`;
+      }).join("")}</ul>
+    </div>`;
+  }
+
   function renderExports(dossier) {
     const draft = dossier.structured_draft || {};
     const hasScript = Boolean(dossier.event_graph || (dossier.combat_enabled && Object.keys(draft).length));
     const hasEntry = Boolean(hasScript || hasText(dossier.formal_markdown) || dossier.confirmed_facts?.length);
-    const workshop = dossier.tavernStatus?.workshopManaged;
+    const workshop = Boolean(dossier.tavernStatus?.workshopManaged);
     const included = Boolean(dossier.includeInCollection);
     const needsReview = dossier.manuscript_needs_review;
-    const canExport = Object.hasOwn(dossier, "exportContent") ? hasText(dossier.exportContent) : hasEntry && !workshop && !needsReview;
+    const canExport = workshop
+      ? Boolean((hasEntry || hasText(dossier.exportContent)) && !needsReview)
+      : (Object.hasOwn(dossier, "exportContent") ? hasText(dossier.exportContent) : hasEntry && !needsReview);
     const canJoin = dossier.tavernStatus?.collectionEligible;
     const isRefBaseline = Boolean(dossier.tavernStatus?.isReferenceBaseline);
-    const wholeExportLabel = isRefBaseline ? "整条导出（独立世界书条目）" : "整条导出（替换酒馆旧条）";
+    const wholeExportLabel = workshop
+      ? "导出方式 A · 独立去标覆盖包"
+      : isRefBaseline
+        ? "整条导出（独立世界书条目）"
+        : "整条导出（替换酒馆旧条）";
+    const wsPreview = workshop ? workshopSourcePreview(dossier) : null;
+    const wsGuideHtml = workshop ? `<div class="edition-workshop-guide" data-workshop-export-guide>
+      <p class="edition-workshop-guide-lead">此条目关联第三方世界书，直接导出将自动剥离工坊标记生成独立覆盖包（方式 A），不会改动原作者原书。</p>
+      ${wsPreview?.bookName ? renderDisableChecklistHtml(
+        [{ bookName: wsPreview.bookName, title: wsPreview.title, uid: wsPreview.uid, disabled: wsPreview.disabled }],
+        { heading: "酒馆原书停用清单预览", hint: "导入覆盖包后，请确认酒馆原书中的对应旧条已关闭，防止双触发" },
+      ) : ""}
+      <div class="edition-workshop-guide-foot">
+        <a class="studio-action edition-workshop-link" href="/?view=workshop&amp;tab=updates">${StudioIcons.icon("refresh", 14)}前往工坊更新对比（合打多条覆盖包 / 切换方式 B 整本兼容版）</a>
+      </div>
+    </div>` : "";
     return `<section class="detail-section edition-export">
       <h2>导出</h2>
       ${isRefBaseline ? '<p class="edition-baseline-note" data-reference-baseline-note>官方世界书永只读，导出文件将采用独立条目 UID，可直接作为补充世界书挂载酒馆，不会改动官方原书。</p>' : ""}
@@ -38,7 +95,7 @@
         <button class="primary" type="button" data-edition-export="whole_entry"${canExport ? "" : " disabled"}>${wholeExportLabel}</button>
         <button class="primary" type="button" data-edition-export="collection">导出我的自建合集 JSON</button>
       </div>
-      ${workshop ? `<p class="info-line">这条由第三方工坊管理，请前往 <a class="studio-action" href="/?view=workshop">${StudioIcons.icon("refresh", 14)}工坊更新对比</a> 导出独立兼容版。</p>` : ""}
+      ${wsGuideHtml}
       ${needsReview ? '<p class="review-note">这份文稿有设定待更新。采用修订后的完整稿后即可导出本方向。</p>'
         : !hasEntry ? '<p class="info-line">当前方向还没有可导出的完整条目。</p>'
         : !workshop && dossier.exportContentError ? `<p class="info-line">${escape(dossier.exportContentError)}</p>` : ""}
@@ -1275,7 +1332,8 @@
       const result = await request("export", { body: { ...context, format, expectedRevision: revision } });
       const url = new URL(result.downloadURL, location.origin);
       const worldbook = format === "whole_entry" || format === "collection";
-      if (worldbook ? url.pathname !== "/api/studio/worldbook-export" : url.pathname !== "/" || !url.searchParams.has("artifact")) {
+      const validWorldbookPath = url.pathname === "/api/studio/worldbook-export" || url.pathname === "/api/workshop-update/download";
+      if (worldbook ? !validWorldbookPath : url.pathname !== "/" || !url.searchParams.has("artifact")) {
         throw new Error("命定织谱未返回有效的下载地址。");
       }
       const link = doc.createElement("a");
@@ -1283,14 +1341,32 @@
       link.href = url.pathname + url.search;
       link.download = result.filename;
       link.innerHTML = StudioIcons.icon("download", 14) + "再次下载";
-      let message = format === "collection" ? `已生成自建合集，共 ${result.count} 条。` : "文件已生成。";
-      if (format === "whole_entry" && result.replacementTarget) {
+      const isOverlay = format === "whole_entry" && result.deliveryMode === "overlay_a";
+      let message = format === "collection"
+        ? `已生成自建合集，共 ${result.count} 条。`
+        : isOverlay
+          ? `已生成方式 A · 独立去标覆盖包（${result.filename || "overlay.json"}）。`
+          : "文件已生成。";
+      if (format === "whole_entry" && !isOverlay && result.replacementTarget) {
         const { sourceFile, title } = result.replacementTarget;
         message = `完整条目已生成。替换位置 ${sourceFile}《${title || dossier.name}》。`;
       }
       if (result.portraitExportNote) message += `（${result.portraitExportNote}）`;
-      report(message);
+      report(message, isOverlay ? "success" : "");
       feedback.append(" ", link);
+      if (isOverlay || (Array.isArray(result.disableChecklist) && result.disableChecklist.length)) {
+        const checklistHtml = renderDisableChecklistHtml(result.disableChecklist || [], {
+          heading: "酒馆原书停用清单",
+          hint: "导入独立覆盖包后，请将原书中仍启用的对应条目关闭，防止双触发",
+        });
+        const recHint = String(result.recommendation?.hint || result.recommendation?.reason || "").trim();
+        if (checklistHtml || recHint) {
+          const panel = doc.createElement("div");
+          panel.className = "edition-overlay-receipt";
+          panel.innerHTML = `${checklistHtml}${recHint ? `<p class="edition-overlay-rec-hint">${escape(recHint)}</p>` : ""}`;
+          feedback.append(panel);
+        }
+      }
       link.click();
     }
 
@@ -1311,6 +1387,10 @@
         );
       });
       if (doc.activeElement === doc.body) copy.focus({ preventScroll: true });
+    }, listenerOpts);
+    const otherFormats = root.querySelector(".edition-other-formats");
+    otherFormats?.addEventListener("toggle", () => {
+      if (otherFormats.open) window.StudioControls?.enhanceSelects(otherFormats);
     }, listenerOpts);
     form?.addEventListener("submit", event => {
       event.preventDefault();
@@ -1339,7 +1419,7 @@
       const result = await change("rollback", versionId, { versionId },
         `恢复${version ? ` ${version}` : "这个历史版本"}？当前稿会保留在版本历史里。`);
       if (!result) return;
-      const message = `已恢复历史版本${result.version ? `并保存为 ${result.version}` : ""}。`;
+      const message = `已恢复历史版本${result.version ? `（当前生效版本：${result.version}）` : ""}。`;
       report(message, "success");
       setStored("sessionStorage", noticeKey, message, volatileNotices);
       const destination = new URL(location.href);

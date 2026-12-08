@@ -287,10 +287,13 @@ function bindStudioGuide() {
     if (target) openChapter(Number(target.dataset.guideSection));
   });
   openChapter(0);
+  const selfUpdateHost = dialog.querySelector("[data-guide-self-update]");
+  window.StudioSelfUpdate?.initBadge?.();
   for (const button of document.querySelectorAll("[data-guide-open]")) {
     button.addEventListener("click", () => {
       document.querySelector("[data-mobile-nav-toggle][aria-expanded=true]")?.click();
       dialog.showModal();
+      if (selfUpdateHost) window.StudioSelfUpdate?.mountGuideUpdate?.(selfUpdateHost);
     });
   }
   closeButton.addEventListener("click", () => dialog.close());
@@ -1341,6 +1344,30 @@ function createCharacterShellSpec(target, { focusMode = false, initialTab = null
   }
 
   function buildHealthDescriptor(ctx) {
+    if (!state.isDossier && state.sourcePanel) {
+      const edition = resolveEffectiveEdition();
+      const comp = edition?.facts?.buildCompliance;
+      const counts = comp?.counts;
+      const red = Number(counts?.red || 0);
+      const yellow = Number(counts?.yellow || 0);
+      const total = red + yellow;
+      if (!total) return null;
+      return {
+        level: red > 0 ? "red" : "yellow",
+        label: red > 0 ? `体检 · ${red} 越界${yellow ? ` · ${yellow} 提醒` : ""}` : `体检 · ${yellow} 项提醒`,
+        title: `点击查看构筑体检明细（共 ${total} 项）`,
+        onClick: () => {
+          const compliance = red > 0 ? "red" : "yellow";
+          if (state.activeTab !== "combat") {
+            state.pendingLocate = { compliance };
+            state.activeTab = "combat";
+            ctx.setTab?.("combat");
+          } else {
+            state.buildHandle?.locate?.({ compliance });
+          }
+        },
+      };
+    }
     if (!state.isDossier || !state.dossier || !window.DossierEdition?.summarizeHealth) return null;
     const summary = window.DossierEdition.summarizeHealth(state.dossier);
     if (!summary || !summary.hasIssues) return null;
@@ -1429,7 +1456,7 @@ function createCharacterShellSpec(target, { focusMode = false, initialTab = null
     const subtitle = state.isRawSource
       ? (state.sourceFirst?.source_label || state.sourceRef)
       : state.isDossier
-        ? (state.dossier?.tavernStatus?.sourceRef ? `修订中 ${formatDraftRevision(state.dossier.tavernStatus.version)}` : `本地草稿 ${formatDraftRevision(state.dossier?.tavernStatus?.version)}`)
+        ? `编辑中 · ${formatDraftRevision(state.dossier?.tavernStatus?.version)}`
         : (state.sourceFirst?.source_label || "");
 
     ctx.setTitle?.(title, subtitle);
@@ -1447,6 +1474,37 @@ function createCharacterShellSpec(target, { focusMode = false, initialTab = null
 
     if (state.isDossier) {
       const dossier = state.dossier;
+      const attachDossierBranchBar = hostEl => {
+        const branches = Array.isArray(dossier?.branches) ? dossier.branches : [];
+        if (branches.length <= 1 || !hostEl) return;
+        const bar = document.createElement("nav");
+        bar.className = "edition-branch-bar";
+        bar.setAttribute("aria-label", "切换分支");
+        bar.innerHTML = `<span class="edition-branch-bar-label">分支</span>${branches.map(b => {
+          const active = String(b.id) === String(state.branchId);
+          return `<button type="button" class="studio-action edition-branch-pill${active ? " is-active" : ""}" data-switch-branch="${esc(b.id)}" aria-pressed="${active ? "true" : "false"}">${esc(b.name || (b.id === "main" ? "主线" : b.id))}</button>`;
+        }).join("")}`;
+        bar.addEventListener("click", ev => {
+          const btn = ev.target.closest("[data-switch-branch]");
+          if (!btn) return;
+          const nextBranch = btn.dataset.switchBranch || "main";
+          if (nextBranch === state.branchId) return;
+          state.branchId = nextBranch;
+          state.loadedKey = "";
+          if (!focusMode) {
+            const nextUrl = buildCharacterUrl({ ...target, branchId: nextBranch }, state.activeTab, state.saveId);
+            window.StudioRouter?.syncUrl?.(nextUrl, { replace: true });
+          } else {
+            try {
+              const u = new URL(location.href);
+              u.searchParams.set("branch", nextBranch);
+              history.replaceState(null, "", u.pathname + u.search + u.hash);
+            } catch { /* ignore */ }
+          }
+          renderActiveTab(bodyHost, ctx);
+        }, { signal });
+        hostEl.prepend(bar);
+      };
       if (activeTab === "persona") {
         const markdown = [];
         const manuscript = renderManuscript(dossier, markdown);
@@ -1462,6 +1520,7 @@ function createCharacterShellSpec(target, { focusMode = false, initialTab = null
             <div class="edition-manuscript-flow"><div data-dossier-relations></div>${manuscript}</div>`;
         }
         bodyHost.replaceChildren(wrap);
+        attachDossierBranchBar(bodyHost);
 
         // 聚焦态编辑中角色同样保留五维雷达图与 HP/MP/SP 同行三色条（零缩水）
         if (focusMode) {
@@ -1506,7 +1565,8 @@ function createCharacterShellSpec(target, { focusMode = false, initialTab = null
           },
         });
 
-        // 立绘加载与管理
+        // 立绘加载、多图画廊与点击放大灯箱
+        const dossierGallery = buildDossierPortraitGallery(dossier);
         const heroImg = wrap.querySelector("[data-edition-portrait-img]");
         if (heroImg) {
           const key = heroImg.dataset.portraitKey;
@@ -1517,7 +1577,28 @@ function createCharacterShellSpec(target, { focusMode = false, initialTab = null
             heroImg.remove();
             if (fallback?.querySelector("span")) fallback.querySelector("span").textContent = "立绘暂未载入";
           });
+          if (dossierGallery.length && typeof StudioReader.openPortraitViewer === "function") {
+            heroImg.style.cursor = "zoom-in";
+            heroImg.addEventListener("click", () => {
+              StudioReader.openPortraitViewer(document.body, dossierGallery, 0, heroImg);
+            }, { signal });
+          }
         }
+        wrap.querySelectorAll("[data-edition-gallery-thumb]").forEach(thumbBtn => {
+          const idx = Number(thumbBtn.dataset.editionGalleryThumb) || 0;
+          const img = thumbBtn.querySelector("img");
+          const item = dossierGallery[idx];
+          const src = item?.sources?.[0];
+          if (img && src) {
+            const primary = /^[a-f0-9]{64}$/.test(src.key || "") ? `/api/studio/portrait?key=${src.key}&variant=card` : src.url;
+            StudioReader.loadPortraitImage(img, primary, src.url || null, () => { thumbBtn.hidden = true; });
+          }
+          thumbBtn.addEventListener("click", () => {
+            if (dossierGallery.length && typeof StudioReader.openPortraitViewer === "function") {
+              StudioReader.openPortraitViewer(document.body, dossierGallery, idx, thumbBtn);
+            }
+          }, { signal });
+        });
         const managePortraitBtn = wrap.querySelector("[data-edition-manage-portrait]");
         if (managePortraitBtn) {
           if (studioSession?.isRemote) managePortraitBtn.hidden = true;
@@ -1594,6 +1675,7 @@ function createCharacterShellSpec(target, { focusMode = false, initialTab = null
 
       if (activeTab === "combat") {
         bodyHost.innerHTML = MingdingEdition.renderCombat(dossier, state.combatBuildPage);
+        attachDossierBranchBar(bodyHost);
         MingdingEdition.bindCombat?.(bodyHost, dossier, request, {
           signal,
           onOpenBattleReport: (reportItem, allReports) => openBattleReportInSheet(reportItem, { dossier, allReports, push: true }),
@@ -1630,6 +1712,25 @@ function createCharacterShellSpec(target, { focusMode = false, initialTab = null
             scrollHost,
             signal,
             sidebar,
+            async onExceptionsChanged(result) {
+              if (result?.board) state.combatBuildPage = result.board;
+              try {
+                const fresh = await request("dossier", { params: { dossierId: state.dossierId, branchId: state.branchId }, signal });
+                if (fresh && !signal?.aborted) {
+                  state.dossier = fresh;
+                }
+              } catch {
+                if (state.dossier && result) {
+                  if (Array.isArray(result.accepted_exceptions)) state.dossier.accepted_exceptions = result.accepted_exceptions;
+                  if (typeof result.revision === "number") state.dossier.revision = result.revision;
+                  if (result.review) state.dossier.compliance = result.review;
+                }
+              }
+              if (!signal?.aborted) {
+                ctx.setHealthPill?.(buildHealthDescriptor(ctx));
+                ctx.setOverflowItems?.(buildOverflowItems(ctx));
+              }
+            },
             collectContext: {
               dossierId: state.dossierId,
               branchId: state.branchId,
@@ -1646,6 +1747,7 @@ function createCharacterShellSpec(target, { focusMode = false, initialTab = null
 
       if (activeTab === "raw") {
         bodyHost.innerHTML = MingdingEdition.renderRawTab(dossier);
+        attachDossierBranchBar(bodyHost);
         MingdingEdition.bindRawTab(bodyHost, dossier, request, { signal });
         return;
       }
@@ -1655,6 +1757,7 @@ function createCharacterShellSpec(target, { focusMode = false, initialTab = null
         lineageSlot.className = "detail-section";
         lineageSlot.dataset.versionLineageSlot = "";
         bodyHost.replaceChildren(lineageSlot);
+        attachDossierBranchBar(bodyHost);
         window.MingdingLineage?.mountEvolutionWorkspace?.(lineageSlot, {
           dossier,
           dossierId: state.dossierId,
@@ -1809,10 +1912,12 @@ function createCharacterShellSpec(target, { focusMode = false, initialTab = null
           ? panel.buildFallback.sourceLabel
           : (edition.id === "save" ? "当前存档面板构筑" : "条目设定构筑"),
       };
+      const activeSaveParam = (edition?.id === "save" && state.saveId && state.saveId !== "__entry_only__") ? state.saveId : undefined;
       state.buildHandle = MingdingBuild.mount(contents, board, {
         compliance: edition.facts.buildCompliance,
         preferSkills: true,
         sourceRef: state.sourceRef,
+        saveId: activeSaveParam,
         hideReviseAction: true,
         layout: focusMode ? "focus" : "split",
         inSheet: true,
@@ -1820,6 +1925,20 @@ function createCharacterShellSpec(target, { focusMode = false, initialTab = null
         scrollHost,
         signal,
         sidebar,
+        onExceptionsChanged(result) {
+          const nextReview = result?.review || result?.board?.compliance || null;
+          if (nextReview && edition?.facts) {
+            edition.facts.buildCompliance = nextReview;
+          }
+          if (nextReview && state.sourcePanel) {
+            const slot = edition?.id === "save" ? state.sourcePanel.saved : state.sourcePanel.static;
+            if (slot) slot.buildCompliance = nextReview;
+          }
+          if (!signal?.aborted) {
+            ctx.setHealthPill?.(buildHealthDescriptor(ctx));
+            ctx.setOverflowItems?.(buildOverflowItems(ctx));
+          }
+        },
         collectContext: { sourceRef: state.sourceRef, sourceName: title, sourceTier: plan?.lifeTier },
       });
       ctx.setOverflowItems?.(buildOverflowItems(ctx));
@@ -1908,6 +2027,16 @@ function createCharacterShellSpec(target, { focusMode = false, initialTab = null
       if (syncOpts && !syncOpts.canCommit()) return false;
       state.loadedKey = "";
       await renderActiveTab(ctx.bodyHost, ctx);
+      if (focusMode && !ctx.signal?.aborted) {
+        const nextTitle = state.isDossier
+          ? (state.dossier?.name || target.title || "角色档案")
+          : (state.sourcePanel?.characterName || state.sourceFirst?.title || "世界书条目");
+        const nextVersion = state.isDossier
+          ? formatFocusDraftRevision(state.dossier?.tavernStatus?.version, state.dossier?.versions?.length)
+          : (state.sourceFirst?.version || "");
+        ctx.setTitle?.(nextTitle, nextVersion);
+        ctx.setLastChangeSummary?.(state.dossier?.lastChangeSummary || null);
+      }
       return true;
     },
     async renderDiff(diffHost, ctx) {
@@ -1984,6 +2113,10 @@ async function mountCharacterInFocusFrame(target) {
   spec.onSelectBookmark = bookmark => handleFocusBookmarkSelect(bookmark);
   spec.fetchRedlineData = async ctx => {
     if (!st.isDossier || !st.dossierId) return null;
+    // 存在 ≥ 2 个修订版本时优先交由 CodexFocusFrame 回退路径比对「上一修订 → 当前修订」（与无绑定草稿一致）
+    if (Array.isArray(st.dossier?.versions) && st.dossier.versions.length >= 2) {
+      return null;
+    }
     const sections = [];
     const skills = [];
     try {
@@ -2315,12 +2448,37 @@ function formatFocusDraftRevision(raw, versionCount = 0) {
   return text || "修订 #1";
 }
 
+let activeFocusSyncStop = null;
+function replaceFocusSyncWatcher({ scopes, id, refresh }) {
+  activeFocusSyncStop?.stop?.();
+  activeFocusSyncStop = null;
+  if (!refresh || !globalThis.StudioSync?.watch) return null;
+  activeFocusSyncStop = globalThis.StudioSync.watch({
+    scopes,
+    id: id || undefined,
+    trackInputs: true,
+    isDirty: () => Boolean(globalThis.CodexFocusFrame?.isDirty?.()),
+    async onRefresh(sync) {
+      const handled = await globalThis.CodexFocusFrame?.refreshCurrent?.(sync);
+      if (handled === true || handled === false) return handled;
+      return refresh(sync);
+    },
+  });
+  return activeFocusSyncStop;
+}
+
 function handleFocusBookmarkSelect(bookmark) {
   if (!bookmark?.url) return;
   try {
     const u = new URL(bookmark.url, location.origin);
+    u.searchParams.set("mode", "focus");
     const sp = u.searchParams;
+    try {
+      history.replaceState(null, "", `${u.pathname}${u.search}${u.hash}`);
+    } catch { /* ignore history restrictions */ }
     if (sp.get("view") === "expansions" && (sp.get("draft") || sp.get("packId")) && window.ExpansionSheet?.mountExpansionInFocusFrame) {
+      activeFocusSyncStop?.stop?.();
+      activeFocusSyncStop = null;
       window.ExpansionSheet.mountExpansionInFocusFrame({
         kind: sp.get("draft") ? "draft" : "installed",
         id: sp.get("draft") || "",
@@ -2330,23 +2488,48 @@ function handleFocusBookmarkSelect(bookmark) {
       return;
     }
     if (sp.get("view") === "protagonist" && window.MingdingProtagonist?.mountProtagonistInFocusFrame) {
+      activeFocusSyncStop?.stop?.();
+      activeFocusSyncStop = null;
       window.MingdingProtagonist.mountProtagonistInFocusFrame({
         protagonistId: sp.get("protagonist") || "",
-        saveId: sp.get("save") || "",
+        saveId: sp.get("save") || sp.get("tavernSave") || "",
         tab: sp.get("tab") || "",
       }, { request, esc, query });
       return;
     }
-    if (sp.get("dossier") || sp.get("sourceRef")) {
-      mountCharacterInFocusFrame({
-        dossierId: sp.get("dossier") || "",
-        branchId: sp.get("branch") || "main",
-        sourceRef: sp.get("sourceRef") || "",
-        tab: sp.get("tab") || "",
+    if (sp.get("view") === "events" && (sp.get("event") || sp.get("sourceRef") || sp.get("dossier"))) {
+      const evRef = sp.get("event") || sp.get("dossier") || sp.get("sourceRef") || "";
+      const evBranch = sp.get("branch") || "main";
+      const evItem = evRef.startsWith("dos_")
+        ? { kind: "dossier", id: evRef, branchId: evBranch }
+        : { kind: "tavern", id: evRef, sourceRef: evRef };
+      mountEventInFocusFrame(evItem);
+      replaceFocusSyncWatcher({
+        scopes: ["dossiers", "reading", "preferences"],
+        id: evRef.startsWith("dos_") ? evRef : undefined,
+        refresh: () => true,
       });
       return;
     }
-    location.assign(bookmark.url);
+    if (sp.get("dossier") || sp.get("sourceRef")) {
+      const nextDid = sp.get("dossier") || "";
+      const nextBranch = sp.get("branch") || "main";
+      const nextRef = sp.get("sourceRef") || "";
+      mountCharacterInFocusFrame({
+        dossierId: nextDid,
+        branchId: nextBranch,
+        sourceRef: nextRef,
+        tab: sp.get("tab") || "",
+        saveId: sp.get("saveId") || "",
+      });
+      replaceFocusSyncWatcher({
+        scopes: nextDid ? ["dossiers", "preferences", "condensed", "reading"] : ["dossiers", "reading", "condensed"],
+        id: nextDid || undefined,
+        refresh: () => true,
+      });
+      return;
+    }
+    location.assign(u.href);
   } catch {
     location.assign(bookmark.url);
   }
@@ -2357,13 +2540,14 @@ function mountEventInFocusFrame(item, dossier = null) {
   const focusUrl = rawUrl.includes("mode=focus")
     ? rawUrl
     : `${rawUrl}${rawUrl.includes("?") ? "&" : "?"}mode=focus`;
-  const title = dossier?.name || item.title || "事件档案";
-  const lcs = dossier?.lastChangeSummary || null;
-  const isDossierEvent = item.kind === "dossier" || Boolean(dossier?.dossier_id);
+  let currentDossier = dossier;
+  const title = currentDossier?.name || item.title || "事件档案";
+  const lcs = currentDossier?.lastChangeSummary || null;
+  const isDossierEvent = item.kind === "dossier" || Boolean(currentDossier?.dossier_id);
   const versionLabel = isDossierEvent
-    ? formatFocusDraftRevision(dossier?.tavernStatus?.version || item.version, dossier?.versions?.length || 0)
+    ? formatFocusDraftRevision(currentDossier?.tavernStatus?.version || item.version, currentDossier?.versions?.length || 0)
     : (item.dlcGroup || "");
-  const rawTabs = window.EventShowcase?.getEventTabs?.(item, dossier) || [
+  const rawTabs = window.EventShowcase?.getEventTabs?.(item, currentDossier) || [
     { key: "flow", label: "分支流程图", icon: "branch" },
     { key: "story", label: "故事与人物卡", icon: "book" },
     { key: "raw", label: "原始条目", icon: "dossier" },
@@ -2379,6 +2563,39 @@ function mountEventInFocusFrame(item, dossier = null) {
   let eventCtrl = null;
   let pendingTab = defaultTab;
 
+  const renderEventIntoHost = (bodyHost, ctx, nextDossier) => {
+    const mainWrap = document.createElement("div");
+    const hiddenTabsHost = document.createElement("div");
+    bodyHost.replaceChildren(mainWrap);
+    return Promise.resolve(window.EventShowcase?.mountEventDetail?.({
+      main: mainWrap,
+      tabsHost: hiddenTabsHost,
+      scrollHost: ctx.scrollHost,
+      signal: ctx.signal,
+      isFocus: true,
+      setTitle: ctx.setTitle,
+      setHealthPill: ctx.setHealthPill,
+      setMoreItems: ctx.setOverflowItems,
+      onTabChange(key) {
+        if (key && key !== pendingTab) {
+          pendingTab = key;
+          ctx.setActiveTab?.(key);
+        }
+      },
+    }, item, {
+      dossier: nextDossier,
+      initialTab: pendingTab,
+      isFocus: true,
+      lastChangeSummary: nextDossier?.lastChangeSummary || null,
+      onOpenCharacterCard: actor => handleOpenCharacterCard(actor, { push: true }),
+    })).then(ctrl => {
+      eventCtrl = ctrl || null;
+      if (eventCtrl && pendingTab && eventCtrl.currentTab?.() !== pendingTab) {
+        eventCtrl.activateTab?.(pendingTab);
+      }
+    });
+  };
+
   window.CodexFocusFrame.mount({
     icon: "branch",
     title,
@@ -2387,7 +2604,7 @@ function mountEventInFocusFrame(item, dossier = null) {
     url: focusUrl,
     fullUrl: rawUrl,
     objectKey: isDossierEvent
-      ? `event:dossier:${item.id || dossier?.dossier_id || ""}`
+      ? `event:dossier:${item.id || currentDossier?.dossier_id || ""}`
       : `event:source:${item.sourceRef || item.id || ""}`,
     lastChangeSummary: lcs,
     tabs: focusTabs,
@@ -2398,36 +2615,31 @@ function mountEventInFocusFrame(item, dossier = null) {
       eventCtrl?.activateTab?.(tabId);
     },
     render(bodyHost, ctx) {
-      const mainWrap = document.createElement("div");
-      const hiddenTabsHost = document.createElement("div");
-      bodyHost.replaceChildren(mainWrap);
-      Promise.resolve(window.EventShowcase?.mountEventDetail?.({
-        main: mainWrap,
-        tabsHost: hiddenTabsHost,
-        scrollHost: ctx.scrollHost,
-        signal: ctx.signal,
-        isFocus: true,
-        setTitle: ctx.setTitle,
-        setHealthPill: ctx.setHealthPill,
-        setMoreItems: ctx.setOverflowItems,
-        onTabChange(key) {
-          if (key && key !== pendingTab) {
-            pendingTab = key;
-            ctx.setActiveTab?.(key);
-          }
-        },
-      }, item, {
-        dossier,
-        initialTab: pendingTab,
-        isFocus: true,
-        lastChangeSummary: lcs,
-        onOpenCharacterCard: actor => handleOpenCharacterCard(actor, { push: true }),
-      })).then(ctrl => {
-        eventCtrl = ctrl || null;
-        if (eventCtrl && pendingTab && eventCtrl.currentTab?.() !== pendingTab) {
-          eventCtrl.activateTab?.(pendingTab);
+      renderEventIntoHost(bodyHost, ctx, currentDossier);
+    },
+    async onRefresh(ctx, syncOpts) {
+      if (syncOpts && !syncOpts.canCommit()) return false;
+      if (isDossierEvent) {
+        const evDossierId = item.id || currentDossier?.dossier_id || "";
+        const evBranchId = item.branchId || currentDossier?.branchId || "main";
+        if (evDossierId) {
+          try {
+            const fresh = await request("dossier", { params: { dossierId: evDossierId, branchId: evBranchId }, signal: ctx.signal });
+            if (ctx.signal?.aborted) return false;
+            if (fresh) {
+              currentDossier = fresh;
+              ctx.setTitle?.(
+                fresh.name || item.title || "事件档案",
+                formatFocusDraftRevision(fresh.tavernStatus?.version, fresh.versions?.length || 0),
+              );
+              ctx.setLastChangeSummary?.(fresh.lastChangeSummary || null);
+            }
+          } catch { /* fall through to re-render with existing data */ }
         }
-      });
+      }
+      if (ctx.signal?.aborted) return false;
+      await renderEventIntoHost(ctx.bodyHost, ctx, currentDossier);
+      return true;
     },
   }, { host: main });
   StudioPage.title(title);
@@ -2641,7 +2853,7 @@ function dossierStatusPill(dossier) {
   const baseTitle = dossier.tavern_binding?.title || dossier.origin_source_name || dossier.origin_source_label || "";
   if (baseRef) {
     const tone = status.state === "synced" ? "synced" : "editing";
-    const prefix = status.state === "synced" ? `与酒馆一致 ${version}` : `修订中 ${version}`;
+    const prefix = status.state === "synced" ? `与酒馆一致 · ${version}` : `编辑中 · ${version}`;
     const baseLabel = baseTitle || dossier.name;
     const baseHref = `/?${query({ sourceRef: baseRef, panelFrom: "entry" })}`;
     return `<span class="edition-status-pill" data-tone="${tone}">${esc(prefix)} · 基于「<a href="${esc(baseHref)}">${esc(baseLabel)}</a>」</span>`;
@@ -2714,11 +2926,42 @@ function extractDossierBasicField(dossier, keys, labelPattern) {
   return "";
 }
 
+function buildDossierPortraitGallery(dossier) {
+  const list = [];
+  const seen = new Set();
+  const pushItem = (title, rawSrc) => {
+    const key = String(rawSrc?.key || rawSrc?.portraitKey || "").trim();
+    const url = String(rawSrc?.url || "").trim();
+    if (!(/^[a-f0-9]{64}$/.test(key) || /^https?:\/\//i.test(url))) return;
+    const sig = key || url;
+    if (seen.has(sig)) return;
+    seen.add(sig);
+    list.push({
+      title: String(title || (list.length === 0 ? "主立绘" : `立绘 ${list.length + 1}`)),
+      sources: [{ key: key || undefined, url: url || undefined, alt: `${dossier?.name || "角色"}立绘` }],
+    });
+  };
+  if (dossier?.portrait) pushItem(dossier.portrait.title || "主立绘", dossier.portrait);
+  if (Array.isArray(dossier?.gallery)) {
+    for (const entry of dossier.gallery) {
+      if (!entry || typeof entry !== "object") continue;
+      if (Array.isArray(entry.sources) && entry.sources.length) {
+        const firstValid = entry.sources.find(s => s && (/^[a-f0-9]{64}$/.test(s.key || s.portraitKey || "") || /^https?:\/\//i.test(s.url || "")));
+        if (firstValid) pushItem(entry.title, firstValid);
+      } else {
+        pushItem(entry.title, entry);
+      }
+    }
+  }
+  return list;
+}
+
 function renderDossierIdentity(dossier, { focusMode = false } = {}) {
   const portrait = dossier.portrait;
   const key = portrait?.key || portrait?.portraitKey || "";
   const url = portrait?.url || "";
   const hasArt = /^[a-f0-9]{64}$/.test(key) || /^https?:\/\//i.test(url);
+  const gallery = buildDossierPortraitGallery(dossier);
   const firstLetter = Array.from(dossier.name || "").find(ch => /[\p{L}\p{N}]/u.test(ch))?.toUpperCase() || "✦";
   const status = dossier.tavernStatus || {};
   const baseRef = status.sourceRef || dossier.origin_source_ref || "";
@@ -2737,11 +2980,14 @@ function renderDossierIdentity(dossier, { focusMode = false } = {}) {
   if (career) chips.push(["职业", career]);
   if (dossier.updated_at) chips.push(["最近更新", formatDate(dossier.updated_at)]);
   chips.push(["关联战报", `${dossier.battleReportCount || 0} 份`]);
-  const portraitHtml = `<div class="edition-hero-portrait" data-edition-portrait-box>
+  const thumbsHtml = gallery.length > 1
+    ? `<div class="edition-portrait-thumbs" role="group" aria-label="多立绘画廊">${gallery.slice(0, 6).map((item, idx) => `<button type="button" class="edition-portrait-thumb" data-edition-gallery-thumb="${idx}" aria-label="查看${esc(item.title)}" title="${esc(item.title)}"><img alt="${esc(item.title)}" loading="lazy" decoding="async"></button>`).join("")}</div>`
+    : "";
+  const portraitHtml = `<div class="edition-hero-portrait-wrap"><div class="edition-hero-portrait" data-edition-portrait-box>
       <div class="edition-hero-portrait-placeholder" data-portrait-fallback><strong>${esc(firstLetter)}</strong><span>${hasArt ? "正在读取立绘" : "暂无立绘"}</span></div>
       ${hasArt ? `<img alt="${esc(dossier.name)}立绘" loading="eager" decoding="async" data-edition-portrait-img data-portrait-key="${esc(key)}" data-portrait-url="${esc(url)}">` : ""}
       <button type="button" class="edition-portrait-manage-btn" data-edition-manage-portrait>管理立绘</button>
-    </div>`;
+    </div>${thumbsHtml}</div>`;
   const metaHtml = `<dl class="edition-identity-meta">${chips.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>`;
   const linksHtml = `<div class="edition-hero-links">
       ${baseRef ? `<a class="studio-action" title="${esc(baseTitle || dossier.name)}" href="/?${query({ sourceRef: baseRef, panelFrom: "entry" })}">${cabinetIcon("book", 15)}${baseLinkLabel}</a>` : ""}
@@ -2825,16 +3071,37 @@ function eventDetails(fields) {
   return rows ? `<dl class="event-facts">${rows}</dl>` : "";
 }
 
-function gateDescription(condition) {
+function gateDescription(condition, depth = 0) {
+  if (condition == null) return "其他条件";
+  if (typeof condition === "boolean") return condition ? "始终满足" : "始终不满足";
+  if (typeof condition === "string") return condition.trim() || "其他条件";
+  if (typeof condition !== "object") return String(condition);
+  if (depth <= 12 && Object.hasOwn(condition, "not") && condition.not != null) {
+    const inner = gateDescription(condition.not, depth + 1);
+    return inner ? `非（${inner}）` : "非（条件）";
+  }
+  if (depth <= 12 && Array.isArray(condition.conditions)) {
+    const logic = String(condition.logic || "AND").toUpperCase() === "OR" ? "OR" : "AND";
+    const joiner = logic === "OR" ? " 或 " : " 且 ";
+    const parts = condition.conditions
+      .map(item => gateDescription(item, depth + 1))
+      .filter(text => text && text.trim());
+    if (!parts.length) return logic === "OR" ? "满足任一条件" : "同时满足下列条件";
+    const joined = parts.join(joiner);
+    return depth > 0 && parts.length > 1 ? `（${joined}）` : joined;
+  }
   const { kind, target_path: path, value, raw_expr: raw, operator } = condition;
   if (kind === "custom_js") return raw || "未记录额外条件";
   const labels = { location: "地点包含", time: "时间包含", item: "持有道具", npc_present: "关系中有角色",
     signal: "已收到信号", keyword: "依世界书触发词匹配" };
   if (kind === "stat_expr") {
-    const operators = { gte: "至少", ">=": "至少", lte: "至多", "<=": "至多", gt: "大于", ">": "大于" };
-    const comparison = String(value ?? "").trim() && Number.isFinite(Number(value)) && Object.hasOwn(operators, operator)
-      ? operators[operator] : "等于";
-    return `${path || "主角等级"} ${comparison} ${value ?? ""}`;
+    const operators = {
+      gte: "至少", ">=": "至少", lte: "至多", "<=": "至多", gt: "大于", ">": "大于",
+      lt: "小于", "<": "小于", ne: "不等于", "!=": "不等于", eq: "等于", "==": "等于",
+      includes: "包含", contains: "包含",
+    };
+    const comparison = Object.hasOwn(operators, operator) ? operators[operator] : "等于";
+    return `${path || "主角等级"} ${comparison} ${value ?? ""}`.trim();
   }
   const label = Object.hasOwn(labels, kind) ? labels[kind] : kind || "其他条件";
   return [label, value, path].filter(item => item != null && String(item).trim()).join(" ");
@@ -4479,8 +4746,24 @@ async function runStudioHooks() {
     let refresh, scopes;
     const isLegacyBuildSheet = view === "build" && route.has("sheet");
     const isBuildCompare = view === "build" && !isLegacyBuildSheet;
-    if (!extMount && !isBuildCompare && view !== "home") {
-      if (isLegacyBuildSheet || view === "report") {
+    if (!extMount && !isBuildCompare) {
+      if (view === "home") {
+        refresh = async () => {
+          if (window.CodexSheet?.isOpen?.()) return false;
+          if (window.CodexHome?.mount) {
+            await window.CodexHome.mount(main, {
+              request,
+              esc,
+              cabinetIcon,
+              openCharacterInSheet: (target, opts) => openCharacterInSheet(target, { baseUrl: "/", ...(opts || {}) }),
+              navigate: url => location.assign(url),
+            });
+            return true;
+          }
+          return false;
+        };
+        scopes = ["dossiers", "protagonists", "expansions", "preferences"];
+      } else if (isLegacyBuildSheet || view === "report") {
         refresh = renderShowcase;
         scopes = isLegacyBuildSheet ? ["dossiers","showcase","condensed","preferences"] : ["showcase"];
       } else if (view === "events") {
@@ -4497,14 +4780,19 @@ async function runStudioHooks() {
       const stop = globalThis.StudioSync.watch({scopes, id:dossierId || undefined,
         trackInputs:view !== "preferences",
         isDirty:() => !!main.querySelector(".preferences-page")?.hasDraft?.() ||
-          !!main.querySelector(".rm-compare-form")?.hasDraft?.(),
+          !!main.querySelector(".rm-compare-form")?.hasDraft?.() ||
+          Boolean(globalThis.CodexFocusFrame?.isDirty?.()),
         async onRefresh(sync) {
+          if (isFocus && globalThis.CodexFocusFrame?.isActive?.()) {
+            const handled = await globalThis.CodexFocusFrame.refreshCurrent(sync);
+            if (handled === true || handled === false) return handled;
+          }
           const result = await refresh(sync);
           if (result === false) return false;
           if (view === "report" || dossierId && !route.has("sourceRef"))
             await runStudioHooks();
         }});
-
+      if (isFocus) activeFocusSyncStop = stop;
       await stop.ready;
     }
 

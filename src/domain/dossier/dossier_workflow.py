@@ -27,6 +27,7 @@ from src.domain.dossier.dossier_store import (
     DossierConflict,
     _new_id,
     _record_version,
+    active_dossier_version_id,
     attach_version_preflight,
     dossier_edit_version,
     dossier_summary,
@@ -619,19 +620,34 @@ def _compute_last_change_summary(
     }
 
 
-def _ensure_last_change_summary(direction: dict, *, action: str = "", force: bool = False) -> dict | None:
-    versions = direction.get("versions") or []
-    if not versions or not isinstance(versions[-1], dict):
-        return _normalize_change_summary(direction.get("last_change_summary"))
-    latest = versions[-1]
-    if not force and isinstance(latest.get("change_summary"), dict):
-        summary = _normalize_change_summary(latest["change_summary"])
-        if summary is not None:
-            latest["change_summary"] = summary
+def _active_and_parent_versions(direction: dict) -> tuple[dict | None, dict | None]:
+    """按 active_version_id 与其 parent_version_id 定位当前生效版本与父版本（兼容旧线性记录）。"""
+    versions = [v for v in (direction.get("versions") or []) if isinstance(v, dict)]
+    if not versions:
+        return None, None
+    by_id = {str(v.get("version_id") or ""): v for v in versions if v.get("version_id")}
+    active_vid = active_dossier_version_id(direction)
+    curr_idx = next((idx for idx, v in enumerate(versions) if v.get("version_id") == active_vid), len(versions) - 1)
+    curr = versions[curr_idx]
+    if "parent_version_id" in curr:
+        parent_vid = curr.get("parent_version_id")
+        prev = by_id.get(str(parent_vid)) if isinstance(parent_vid, str) and parent_vid else None
     else:
-        prev = versions[-2] if len(versions) >= 2 and isinstance(versions[-2], dict) else None
-        summary = _compute_last_change_summary(prev, latest, action=action)
-        latest["change_summary"] = summary
+        prev = versions[curr_idx - 1] if curr_idx > 0 else None
+    return curr, prev
+
+
+def _ensure_last_change_summary(direction: dict, *, action: str = "", force: bool = False) -> dict | None:
+    curr, prev = _active_and_parent_versions(direction)
+    if curr is None:
+        return _normalize_change_summary(direction.get("last_change_summary"))
+    if not force and isinstance(curr.get("change_summary"), dict):
+        summary = _normalize_change_summary(curr["change_summary"])
+        if summary is not None:
+            curr["change_summary"] = summary
+    else:
+        summary = _compute_last_change_summary(prev, curr, action=action)
+        curr["change_summary"] = summary
     direction["last_change_summary"] = summary
     return summary
 
@@ -648,9 +664,9 @@ def _build_sync_reminders(
 ) -> list[dict]:
     """检测本轮落盘后的「原始条目 / 阅读版 / 构筑」同步缺口，返回清晰提醒列表。"""
     reminders: list[dict] = []
-    versions = direction.get("versions") or []
-    curr_v = versions[-1] if versions and isinstance(versions[-1], dict) else {}
-    prev_v = versions[-2] if len(versions) >= 2 and isinstance(versions[-2], dict) else None
+    curr_v, prev_v = _active_and_parent_versions(direction)
+    if curr_v is None:
+        curr_v = {}
 
     curr_md = str(direction.get("formal_markdown") or "")
     prev_md = str(prev_v.get("formal_markdown") or "") if prev_v is not None else ""
@@ -897,15 +913,15 @@ class DossierWorkflow:
             for idx, (item, label) in reversed(version_pairs)
         ]
         last_change = _normalize_change_summary(direction.get("last_change_summary"))
-        if not isinstance(last_change, dict):
-            versions_raw = direction.get("versions") or []
-            if versions_raw and isinstance(versions_raw[-1], dict):
-                latest_v = versions_raw[-1]
-                if isinstance(latest_v.get("change_summary"), dict):
-                    last_change = _normalize_change_summary(latest_v["change_summary"])
+        active_ver, parent_ver = _active_and_parent_versions(direction)
+        if not isinstance(last_change, dict) or (
+            active_ver is not None and last_change.get("versionId") and last_change.get("versionId") != active_ver.get("version_id")
+        ):
+            if active_ver is not None:
+                if isinstance(active_ver.get("change_summary"), dict):
+                    last_change = _normalize_change_summary(active_ver["change_summary"])
                 else:
-                    prev_v = versions_raw[-2] if len(versions_raw) >= 2 and isinstance(versions_raw[-2], dict) else None
-                    last_change = _compute_last_change_summary(prev_v, latest_v)
+                    last_change = _compute_last_change_summary(parent_ver, active_ver)
         resolved_baseline = baseline if baseline is not None else self.protocol_baseline()
         card = dossier_guardrail_card({**direction, "name": dossier["name"]}, lambda: resolved_baseline)
         if card is not None:
@@ -1018,23 +1034,75 @@ class DossierWorkflow:
         if action == "guardrails" and not has_guardrail_update:
             raise ValueError("请提交本次拍板后的核心设计锚点或已确认例外列表。")
 
-        previous_version = _last_version(current)
+        previous_version = _active_version(current)
+        previous_tail = _tail_version(current)
         guardrails_changed = update_confirmed_guardrails(current, data, quote) if has_guardrail_update else False
 
         if action == "fork":
+            raw_ver_id = data.get("versionId") or data.get("version_id") or args.get("versionId")
+            source_version_id: str | None = None
+            source_snapshot: dict | None = None
+            if raw_ver_id is not None and str(raw_ver_id).strip():
+                source_version_id = str(raw_ver_id).strip()
+                source_snapshot = next(
+                    (
+                        v for v in (current.get("versions") or [])
+                        if isinstance(v, dict) and v.get("version_id") == source_version_id
+                    ),
+                    None,
+                )
+                if source_snapshot is None:
+                    raise FileNotFoundError(f"找不到要分叉的历史版本：{source_version_id}")
+            else:
+                source_version_id = _active_version(current)
+
             new_branch = _new_id("dir")
-            direction = {k: deepcopy(current.get(k)) for k in _DIRECTION_FIELDS if k in current}
+            if source_snapshot is not None:
+                direction = {
+                    "formal_markdown": str(source_snapshot.get("formal_markdown") or ""),
+                    "manuscript_needs_review": False,
+                    "structured_draft": deepcopy(source_snapshot.get("structured_draft") or {}),
+                    "event_graph": deepcopy(source_snapshot.get("event_graph")),
+                    "combat_enabled": bool(source_snapshot.get("combat_enabled", current.get("combat_enabled"))),
+                    **{key: deepcopy(source_snapshot.get(key) or []) for key in GUARDRAIL_FIELDS},
+                }
+                if "life_tier" in source_snapshot:
+                    direction["life_tier"] = source_snapshot["life_tier"]
+                elif "life_tier" in current:
+                    direction["life_tier"] = deepcopy(current["life_tier"])
+                for key in ("tavern_binding", "worldbook_fields", "worldbook_body_literal", "template_spec"):
+                    if key in source_snapshot:
+                        direction[key] = deepcopy(source_snapshot[key])
+            else:
+                direction = {k: deepcopy(current.get(k)) for k in _DIRECTION_FIELDS if k in current}
+
             direction.update(
                 branch_name=exact_text(data.get("name"), "方向名", 160),
                 parent_branch_id=branch_id,
+                parent_version_id=source_version_id,
+                base_version_id=source_version_id,
                 base_revision=revision,
                 versions=[],
             )
-            _record_version(direction, "从当前设定分出方向")
+            fork_reason = (
+                exact_text(data["reason"], "修订说明", 2000)
+                if isinstance(data.get("reason"), str) and data["reason"].strip()
+                else (
+                    f"从历史版本 {source_snapshot.get('edit_version') or source_version_id} 分出方向"
+                    if source_snapshot is not None
+                    else "从当前设定分出方向"
+                )
+            )
+            _record_version(direction, fork_reason)
+            direction["versions"][-1]["source_quote"] = quote
             dossier.setdefault("branches", {})[new_branch] = direction
             current = direction
             branch_id = new_branch
-            result = {"versionId": _last_version(current), "version": _direction_display_version(current)}
+            result = {
+                "versionId": _active_version(current),
+                "version": _direction_display_version(current),
+                **({"parentVersionId": source_version_id} if source_version_id else {}),
+            }
         elif action == "guardrails":
             result = {"changed": guardrails_changed, "versionId": previous_version, "version": _direction_display_version(current)}
         elif action == "revise":
@@ -1051,20 +1119,22 @@ class DossierWorkflow:
             self._set_collection(dossier, current, data.get("enabled"))
             result = {"includeInCollection": current["include_in_collection"]}
         elif action == "rollback":
-            restore_version(current, data["versionId"])
-            result = {"versionId": _last_version(current), "version": _direction_display_version(current)}
+            target_vid = data["versionId"]
+            restore_version(current, target_vid)
+            active_vid = _active_version(current) or target_vid
+            result = {"versionId": active_vid, "version": _direction_display_version(current)}
         else:
             raise ValueError("未识别的档案操作。")
 
         if guardrails_changed:
-            if _last_version(current) == previous_version:
+            if _tail_version(current) == previous_tail:
                 _record_version(current, exact_text(data.get("reason", "更新战斗设计护栏"), "修订说明", 2000))
             current["versions"][-1]["source_quote"] = quote
-            result.update(changed=True, versionId=_last_version(current), version=_direction_display_version(current))
+            result.update(changed=True, versionId=_active_version(current), version=_direction_display_version(current))
         if has_guardrail_update:
             result.update({field: current[field] for field in GUARDRAIL_FIELDS})
 
-        version_advanced = _last_version(current) != previous_version or action == "fork"
+        version_advanced = _tail_version(current) != previous_tail or action == "fork"
         if action in {"revise", "combat"} or version_advanced:
             raw_submitted = data.get("structuredDraft")
             submitted_draft = raw_submitted if isinstance(raw_submitted, dict) else None
@@ -1177,7 +1247,7 @@ class DossierWorkflow:
         response = {**receipt, "revision": dossier["revision"], "replayed": False}
         if run_preflight:
             direction = _direction(dossier, branch_id)
-            vid = result.get("versionId") or _last_version(direction)
+            vid = result.get("versionId") or _active_version(direction)
             preflight, completeness = self._run_unlocked_preflight(dossier, branch_id, vid)
             response["preflight"] = preflight
             if completeness is not None:
@@ -1247,6 +1317,11 @@ class DossierWorkflow:
             else:
                 if not isinstance(raw_draft, dict):
                     raise ValueError("structuredDraft 须为完整方案对象。")
+                if current.get("worldbook_body_literal") or "<%" in (current.get("formal_markdown") or ""):
+                    raise ValueError(
+                        "当前正文是完整酒馆条目（含原始条目或 EJS 脚本）。不能仅通过 combat 修改 structuredDraft，"
+                        "否则导出时会丢失本次构筑改动；请改用 revise 同时交回更新后的完整正文与 structuredDraft。"
+                    )
                 if not current.get("combat_enabled") and not (has_enabled and data["enabled"] is False):
                     current["combat_enabled"] = True
                     current["combat_source_quote"] = quote
@@ -1466,5 +1541,13 @@ class DossierWorkflow:
         }
 
 
-def _last_version(current: dict) -> str | None:
+def _tail_version(current: dict) -> str | None:
     return current["versions"][-1]["version_id"] if current.get("versions") else None
+
+
+def _active_version(current: dict) -> str | None:
+    return active_dossier_version_id(current)
+
+
+def _last_version(current: dict) -> str | None:
+    return _active_version(current)

@@ -1,5 +1,6 @@
 """编年工程只读来源：使用主控档案与所选酒馆存档的最新状态，并多源只读提取自由叙事与因果线索。"""
 
+from copy import deepcopy
 import inspect
 from io import StringIO
 import json
@@ -339,11 +340,192 @@ def _parse_md_table_rows(content: str) -> list[list[str]]:
     return rows
 
 
+_SHEET_SQL_ID = r'[`"]?[A-Za-z_\u4e00-\u9fff][\w\u4e00-\u9fff]*[`"]?'
+_SHEET_SQL_ALIASES = {
+    "id": ("row_id", "档案ID", "编码索引"),
+    "row_id": ("row_id",),
+    "code": ("编码索引", "关联编码"),
+    "related_code": ("关联编码", "编码索引"),
+    "time_span": ("时间跨度",),
+    "time": ("时间跨度",),
+    "location": ("地点",),
+    "place": ("地点",),
+    "summary": ("纪要", "详细内容"),
+    "memo": ("纪要",),
+    "participants": ("参与人员",),
+    "actors": ("参与人员",),
+    "archive_id": ("档案ID",),
+    "theme": ("伏笔主题", "约定主题"),
+    "topic": ("伏笔主题", "约定主题"),
+    "title": ("伏笔主题", "约定主题"),
+    "parties": ("约定双方",),
+    "detail": ("详细内容", "纪要"),
+    "content": ("详细内容", "纪要"),
+    "importance": ("重要度",),
+    "status": ("状态",),
+    "source": ("信息来源",),
+    "info_source": ("信息来源",),
+}
+
+
+def _resolve_sheet_col(header: list[str], raw_col: str) -> int | None:
+    cleaned = str(raw_col or "").strip().strip('`"')
+    if not cleaned:
+        return None
+    norm = cleaned.casefold()
+    for idx, cell in enumerate(header):
+        if str(cell or "").strip().casefold() == norm:
+            return idx
+    for alias in _SHEET_SQL_ALIASES.get(norm, ()):
+        alias_cf = alias.casefold()
+        for idx, cell in enumerate(header):
+            if str(cell or "").strip().casefold() == alias_cf:
+                return idx
+    return None
+
+
+def _parse_sheet_sql_pairs(text: str, _sql_value: str, _comma, _literal) -> list[tuple[str, str]] | None:
+    pair_re = re.compile(rf"\s*({_SHEET_SQL_ID})\s*=\s*({_sql_value})\s*", re.I)
+    values: list[tuple[str, str]] = []
+    body = text.strip()
+    pos = 0
+    while pos < len(body):
+        match = pair_re.match(body, pos)
+        if not match:
+            return None
+        values.append((match[1].strip('`"'), _literal(match[2])))
+        pos = match.end()
+        if not body[pos:].strip():
+            return values
+        sep = _comma.match(body, pos)
+        if not sep:
+            return None
+        pos = sep.end()
+    return None
+
+
+def _edit_sheet_content(content: Any, table: str, statement: str) -> list:
+    from src.domain.character.chat_relation_table import (
+        _COMMA,
+        _INSERT_ROW,
+        _SQL_VALUE,
+        _literal,
+        _sql_values,
+    )
+
+    if not isinstance(content, list) or not content or not isinstance(content[0], list) or not isinstance(statement, str):
+        return content if isinstance(content, list) else []
+    header = [str(c or "").strip() for c in content[0]]
+    rows = [list(r) if isinstance(r, list) else [] for r in content[1:]]
+    escaped_table = re.escape(table)
+    sql = statement.strip().removesuffix(";").strip()
+
+    insert = re.fullmatch(rf"INSERT\s+INTO\s+{escaped_table}\s*\(([^()]+)\)\s+VALUES\s*(.+)", sql, re.I | re.S)
+    if insert:
+        cols = [c.strip().strip('`"') for c in insert[1].split(",")]
+        col_indices = [_resolve_sheet_col(header, c) for c in cols]
+        if not any(idx is not None for idx in col_indices):
+            return content
+        row_id_idx = _resolve_sheet_col(header, "row_id")
+        result = list(rows)
+        raw, pos = insert[2], 0
+        while pos < len(raw):
+            match = _INSERT_ROW.match(raw, pos)
+            if match is None:
+                return content
+            values = _sql_values(match[1])
+            if values is None or len(values) != len(cols):
+                return content
+            new_row = [""] * len(header)
+            for idx, val in zip(col_indices, values):
+                if idx is not None:
+                    new_row[idx] = val
+            if row_id_idx is not None and new_row[row_id_idx]:
+                if any(row_id_idx < len(old) and str(old[row_id_idx]) == str(new_row[row_id_idx]) for old in result):
+                    return content
+            result.append(new_row)
+            pos = match.end()
+            if pos == len(raw):
+                return [header, *result]
+            sep = _COMMA.match(raw, pos)
+            if sep is None:
+                return content
+            pos = sep.end()
+        return content
+
+    update = re.fullmatch(
+        rf"UPDATE\s+{escaped_table}\s+SET\s+(.+)\s+WHERE\s+({_SHEET_SQL_ID}\s*=\s*{_SQL_VALUE})",
+        sql,
+        re.I | re.S,
+    )
+    delete = re.fullmatch(
+        rf"DELETE\s+FROM\s+{escaped_table}(?:\s+WHERE\s+({_SHEET_SQL_ID}\s*=\s*{_SQL_VALUE}))?",
+        sql,
+        re.I,
+    )
+    if not update and not delete:
+        return content
+    if delete and not delete[1]:
+        return [header]
+    cond_pairs = _parse_sheet_sql_pairs(update[2] if update else delete[1], _SQL_VALUE, _COMMA, _literal)
+    if not cond_pairs or len(cond_pairs) != 1:
+        return content
+    cond_col, cond_val = cond_pairs[0]
+    cond_idx = _resolve_sheet_col(header, cond_col)
+    if cond_idx is None:
+        return content
+    if delete:
+        kept = [r for r in rows if not (cond_idx < len(r) and str(r[cond_idx]) == str(cond_val))]
+        return [header, *kept]
+    set_pairs = _parse_sheet_sql_pairs(update[1], _SQL_VALUE, _COMMA, _literal)
+    if not set_pairs:
+        return content
+    resolved_sets = [(idx, val) for col, val in set_pairs if (idx := _resolve_sheet_col(header, col)) is not None]
+    if not resolved_sets:
+        return content
+    updated_rows: list[list] = []
+    for r in rows:
+        row_copy = list(r)
+        if cond_idx < len(row_copy) and str(row_copy[cond_idx]) == str(cond_val):
+            max_idx = max(idx for idx, _ in resolved_sets)
+            if len(row_copy) <= max_idx:
+                row_copy.extend([""] * (max_idx + 1 - len(row_copy)))
+            for idx, val in resolved_sets:
+                row_copy[idx] = val
+        updated_rows.append(row_copy)
+    return [header, *updated_rows]
+
+
+def _apply_write_set(current: dict, write_set: Any) -> None:
+    if not isinstance(write_set, dict):
+        return
+    if isinstance(write_set.get("sheetKey"), str) and isinstance(write_set.get("data"), dict):
+        current[write_set["sheetKey"]] = deepcopy(write_set["data"])
+        return
+    source = write_set.get("sheets") if isinstance(write_set.get("sheets"), dict) else write_set
+    for sk, sv in source.items():
+        if not isinstance(sk, str):
+            continue
+        if isinstance(sv, dict) and ("content" in sv or sk == "mate" or sk.startswith("sheet_")):
+            current[sk] = deepcopy(sv)
+        elif isinstance(sv, list) and isinstance(current.get(sk), dict):
+            current[sk] = {**current[sk], "content": deepcopy(sv)}
+
+
+def _scope_partitions(container: Any, marker_keys: tuple[str, ...]) -> dict[str, dict]:
+    if not isinstance(container, dict):
+        return {}
+    if any(k in container for k in marker_keys):
+        return {"": container}
+    return {str(k): v for k, v in container.items() if isinstance(v, dict)}
+
+
 def _read_chat_snapshots(stream):
     metadata = {}
-    latest = {}
+    frames_by_key: dict[str, dict[int, dict]] = {}
+    has_header = False
     for index, line in enumerate(stream):
-        if index and "TavernDB_ACU_IsolatedData" not in line:
+        if index and "TavernDB_ACU_IsolatedData" not in line and "TavernDB_ACU_NativeSwipeState" not in line:
             continue
         try:
             message = json.loads(line.lstrip("\ufeff"))
@@ -352,30 +534,122 @@ def _read_chat_snapshots(stream):
         if not isinstance(message, dict):
             continue
         meta = message.get("chat_metadata")
-        if index == 0 and isinstance(meta, dict) and isinstance(meta.get("variables"), dict):
-            metadata = meta["variables"]
-        isolated = message.get("TavernDB_ACU_IsolatedData")
-        if not isinstance(isolated, dict):
+        if index == 0 and isinstance(meta, dict):
+            has_header = True
+            if isinstance(meta.get("variables"), dict):
+                metadata = meta["variables"]
+        if "chat_metadata" in message or message.get("is_user") is True:
             continue
-        partitions = {"": isolated} if "storageFrame" in isolated else isolated
-        for key, partition in partitions.items():
-            frame = partition.get("storageFrame") if isinstance(partition, dict) else None
-            if not isinstance(frame, dict):
+        swipes = message.get("swipes")
+        active = message.get("swipe_id", 0)
+        if isinstance(swipes, list) and swipes:
+            if type(active) is not int or not 0 <= active < len(swipes):
                 continue
-            logs = frame.get("logEntries")
-            if not isinstance(logs, list):
+            body = swipes[active]
+        else:
+            body = message.get("mes")
+        isolated_parts = _scope_partitions(message.get("TavernDB_ACU_IsolatedData"), ("storageFrame",))
+        native_parts = _scope_partitions(message.get("TavernDB_ACU_NativeSwipeState"), ("entries", "activeBody"))
+        if not isolated_parts and not native_parts:
+            continue
+        msg_idx = index - 1 if has_header else index
+        for key in isolated_parts.keys() | native_parts.keys():
+            direct = isolated_parts.get(key)
+            native = native_parts.get(key)
+            active_direct = not isinstance(swipes, list) or len(swipes) <= 1 or body == message.get("mes")
+            if isinstance(native, dict) and native.get("activeBody") != body:
+                active_direct = False
+            if active_direct and isinstance(direct, dict) and isinstance(direct.get("storageFrame"), dict):
+                frames_by_key.setdefault(key, {})[msg_idx] = direct["storageFrame"]
+            if not isinstance(native, dict):
                 continue
-            for entry in logs:
-                if not isinstance(entry, dict):
+            entries = native.get("entries")
+            if not isinstance(entries, list):
+                continue
+            selected = [entry for entry in entries if isinstance(entry, dict) and entry.get("body") == body]
+            if len(selected) != 1 or not isinstance(selected[0].get("frames"), dict):
+                continue
+            for f_idx, value in selected[0]["frames"].items():
+                if not str(f_idx).isdigit() or int(f_idx) > msg_idx:
                     continue
+                bucket = frames_by_key.setdefault(key, {})
+                if value is None:
+                    bucket.pop(int(f_idx), None)
+                elif isinstance(value, dict) and isinstance(value.get("storageFrame"), dict):
+                    bucket[int(f_idx)] = value["storageFrame"]
+
+    latest = {}
+    for key, idx_frames in frames_by_key.items():
+        states: dict[str, dict] = {}
+        current: dict = {}
+        for msg_idx in sorted(idx_frames):
+            frame = idx_frames[msg_idx]
+            checkpoint = frame.get("checkpoint")
+            full = isinstance(checkpoint, dict) and isinstance(checkpoint.get("data"), dict) and checkpoint.get("kind", "full") == "full"
+            if full:
+                current = deepcopy(checkpoint["data"])
+            head = frame.get("headRevision")
+            logs = frame.get("logEntries") if isinstance(frame.get("logEntries"), list) else []
+            entries_by_rev = {
+                e["commitRevision"]: e for e in logs
+                if isinstance(e, dict) and isinstance(e.get("commitRevision"), str)
+            }
+            if isinstance(head, str) and entries_by_rev:
+                chain, seen = [], set()
+                cursor = head
+                while isinstance(cursor, str) and cursor in entries_by_rev and cursor not in seen:
+                    seen.add(cursor)
+                    entry = entries_by_rev[cursor]
+                    chain.append(entry)
+                    cursor = entry.get("parentRevision")
+                if not full:
+                    if isinstance(cursor, str) and cursor in states:
+                        current = deepcopy(states[cursor])
+                    elif cursor is not None or states:
+                        current = {}
+                ordered_entries = list(reversed(chain))
+            else:
+                ordered_entries = [e for e in logs if isinstance(e, dict)]
+
+            _apply_write_set(current, frame.get("writeSet"))
+            for entry in ordered_entries:
+                _apply_write_set(current, entry.get("writeSet"))
                 operations = entry.get("operations", [entry])
                 if not isinstance(operations, list):
                     continue
-                for operation in operations:
-                    if isinstance(operation, dict) and operation.get("kind") == "data_replace":
-                        data = operation.get("data")
+                for op in operations:
+                    if not isinstance(op, dict):
+                        continue
+                    kind = op.get("kind")
+                    if kind == "data_replace":
+                        data = op.get("data")
                         if isinstance(data, dict):
-                            latest[key] = data
+                            current = deepcopy(data)
+                    elif kind == "sql_sheet_batch" and isinstance(op.get("sheetKey"), str) and isinstance(op.get("tableName"), str):
+                        sheet_key = op["sheetKey"]
+                        sheet_obj = current.get(sheet_key)
+                        if isinstance(sheet_obj, dict) and isinstance(sheet_obj.get("content"), list):
+                            new_content = sheet_obj["content"]
+                            for statement in op.get("statements") or []:
+                                new_content = _edit_sheet_content(new_content, op["tableName"], statement)
+                            current[sheet_key] = {**sheet_obj, "content": new_content}
+                    elif kind in ("write_set", "writeSet") or isinstance(op.get("writeSet"), dict):
+                        _apply_write_set(current, op.get("writeSet") if isinstance(op.get("writeSet"), dict) else op.get("data"))
+                if isinstance(entry.get("commitRevision"), str):
+                    states[entry["commitRevision"]] = deepcopy(current)
+
+            for event in frame.get("sheetTimelineEvents") or []:
+                cp = event.get("checkpoint") if isinstance(event, dict) else None
+                if not isinstance(cp, dict) or cp.get("kind") != "sheet_full":
+                    continue
+                sk = cp.get("sheetKey")
+                if isinstance(sk, str) and isinstance(cp.get("data"), dict):
+                    current[sk] = deepcopy(cp["data"])
+
+            if isinstance(head, str):
+                states[head] = deepcopy(current)
+        if current:
+            latest[key] = current
     return metadata, list(latest.values())
 
 
@@ -689,8 +963,7 @@ def _extract_acu_databases(paths: dict, worlds_dir: Path | None, hero_name: str)
         except OSError:
             return
 
-    global_select: list[str] = []
-    has_global_select = False
+    selected_books: list[str] = []
     settings_file = _settings_path(paths)
     if settings_file is not None:
         try:
@@ -699,21 +972,25 @@ def _extract_acu_databases(paths: dict, worlds_dir: Path | None, hero_name: str)
             wi = world_info_settings(settings_data).get("world_info") or {}
             raw_select = wi.get("globalSelect")
             if isinstance(raw_select, list):
-                has_global_select = True
-                global_select = [str(item).strip() for item in raw_select if isinstance(item, str) and item.strip()]
+                selected_books.extend(str(item).strip() for item in raw_select if isinstance(item, str) and item.strip())
+            raw_char_lore = wi.get("charLore")
+            if isinstance(raw_char_lore, list):
+                for row in raw_char_lore:
+                    if not isinstance(row, dict):
+                        continue
+                    extra = row.get("extraBooks")
+                    if isinstance(extra, list):
+                        selected_books.extend(str(item).strip() for item in extra if isinstance(item, str) and item.strip())
         except (OSError, ValueError, AttributeError):
-            global_select = []
-            has_global_select = False
+            selected_books = []
 
-    if has_global_select:
-        if worlds_dir is not None:
-            for book_name in global_select:
-                _add_candidate(_safe_worldbook_path(worlds_dir, book_name))
-    elif db_path := _database_worldbook_path(paths):
+    if worlds_dir is not None:
+        for book_name in dict.fromkeys(selected_books):
+            _add_candidate(_safe_worldbook_path(worlds_dir, book_name))
+    if db_path := _database_worldbook_path(paths):
         if worlds_dir is not None:
             _add_candidate(_safe_worldbook_path(worlds_dir, db_path.name))
-        else:
-            _add_candidate(db_path)
+        _add_candidate(db_path)
 
     for db_path in candidate_paths:
         entries = _read_worldbook_entries(db_path)

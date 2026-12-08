@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from src.domain.workshop.patches import PATCHES_DIR, list_patches
+from src.domain.workshop.patches import ALLOWED_META_FIELDS, PATCHES_DIR, list_patches
 from src.core.safety import PROJECT_ROOT, get_source_paths, load_config, resolve_local_path, safe_write_json, safe_write_text, sha256_text
 from src.core.scanner import invoke_node_ejs_parser
 
@@ -42,16 +42,20 @@ def compile_compatible_dlc(
     patches_dir: Path | None = None,
     require_all_patches: bool = False,
     rollback_dir: Path | None = None,
+    dossier_overrides: list[dict[str, Any]] | None = None,
+    selected_patches: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """基于原始 DLC + 已批准补丁编译生成独立兼容版，不修改原文件。"""
+    """基于原始 DLC + 已批准补丁（及可选档案修订）编译生成独立兼容版，不修改原文件。"""
     if source_dlc_path is None:
         paths = get_source_paths(load_config())
         source_dlc_path = paths.get("primary_dlc")
 
-    raw_data = json.loads(source_dlc_path.read_text(encoding="utf-8")) if source_dlc_path else {"entries": {}}
+    raw_data = json.loads(source_dlc_path.read_text(encoding="utf-8-sig")) if source_dlc_path else {"entries": {}}
+    if isinstance(raw_data.get("entries"), list):
+        raw_data = {**raw_data, "entries": {str(e["uid"]): e for e in raw_data["entries"] if isinstance(e, dict) and e.get("uid") is not None}}
     compat_data = copy.deepcopy(raw_data)
 
-    approved = list_patches(patches_dir or PATCHES_DIR, status="approved")
+    approved = list_patches(patches_dir or PATCHES_DIR, status="approved") if selected_patches is None else list(selected_patches)
     by_uid: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for pat in approved:
         by_uid[int(pat["target"]["source_uid"])].append(pat)
@@ -59,11 +63,71 @@ def compile_compatible_dlc(
     entries_dict = compat_data.get("entries", {})
     raw_entries_dict = raw_data.get("entries", {})
     applied_patches: list[dict[str, Any]] = []
+    applied_dossiers: list[dict[str, Any]] = []
     skipped_patches: list[dict[str, Any]] = []
     modified_uids: list[int] = []
     authorized_new_uids: set[int] = set()
     authorized_meta_changes: set[tuple[str, str]] = set()
     diff_chunks: list[str] = []
+
+    # 0. 应用档案修订覆写 (dossier_overrides)
+    for override in dossier_overrides or []:
+        if not isinstance(override, dict) or override.get("uid") is None:
+            continue
+        uid_int = int(override["uid"])
+        uid_key = str(uid_int)
+        dossier_id = str(override.get("dossier_id") or override.get("dossierId") or "")
+        branch_id = str(override.get("branch_id") or override.get("branchId") or "main")
+        title = str(override.get("title") or "")
+        if uid_key not in entries_dict:
+            payload = override.get("entry_payload")
+            if isinstance(payload, dict):
+                new_entry = copy.deepcopy(payload)
+                new_entry["uid"] = uid_int
+                entries_dict[uid_key] = new_entry
+                authorized_new_uids.add(uid_int)
+                if uid_int not in modified_uids:
+                    modified_uids.append(uid_int)
+                applied_dossiers.append({"dossier_id": dossier_id, "branch_id": branch_id, "uid": uid_int, "title": title or new_entry.get("comment", "")})
+                diff_chunks.append(
+                    f"--- raw/(new)\n+++ compat/{uid_key} ({new_entry.get('comment', '')})\n"
+                    + "".join(f"+ {ln}\n" for ln in str(new_entry.get("content", "")).splitlines())
+                )
+            continue
+
+        entry = entries_dict[uid_key]
+        changed = False
+        meta_updates = override.get("meta_updates")
+        if isinstance(meta_updates, dict):
+            for fld, new_val in meta_updates.items():
+                if fld not in ALLOWED_META_FIELDS or fld in ("uid", "extra"):
+                    continue
+                if entry.get(fld) != new_val:
+                    old_val = entry.get(fld)
+                    entry[fld] = copy.deepcopy(new_val)
+                    authorized_meta_changes.add((uid_key, fld))
+                    diff_chunks.append(f"--- raw/{uid_key}.meta\n+++ compat/{uid_key}.meta\n- {fld}: {json.dumps(old_val, ensure_ascii=False)}\n+ {fld}: {json.dumps(new_val, ensure_ascii=False)}\n")
+                    changed = True
+
+        new_content = override.get("content")
+        if isinstance(new_content, str):
+            orig_content = str(entry.get("content", ""))
+            if new_content != orig_content:
+                entry["content"] = new_content
+                diff_chunks.extend(
+                    difflib.unified_diff(
+                        orig_content.splitlines(keepends=True),
+                        new_content.splitlines(keepends=True),
+                        fromfile=f"raw/{uid_key} ({entry.get('comment', '')})",
+                        tofile=f"compat/{uid_key} ({entry.get('comment', '')})",
+                    )
+                )
+                changed = True
+
+        if changed:
+            if uid_int not in modified_uids:
+                modified_uids.append(uid_int)
+            applied_dossiers.append({"dossier_id": dossier_id, "branch_id": branch_id, "uid": uid_int, "title": title or entry.get("comment", "")})
 
     for uid_int, plist in by_uid.items():
         uid_key = str(uid_int)
@@ -307,6 +371,8 @@ def compile_compatible_dlc(
             "ejs_syntax_valid": True,
         },
     }
+    if applied_dossiers:
+        manifest["applied_dossiers"] = applied_dossiers
     safe_write_json(manifest_path, manifest)
     return manifest
 

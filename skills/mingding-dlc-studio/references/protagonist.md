@@ -11,7 +11,7 @@
   - **版本快照只读查看**：查任意历史版本的完整只读人设、构筑与开场白快照调用 `version_snapshot`（传 `protagonistId, versionId`），网页版本历史弹窗点击历史版本同样直接只读展示；
   - **生效指针回滚**：`rollback(protagonistId, versionId, expectedRevision, operationId)` 直接切换当前生效版本指针 `active_version_id` 至目标版，**不凭空生成假新版本号**，原后续版本枝梢完整保留随时可切回；从非末梢旧版继续 `update` 时自动以该版为父节点形成分叉；
   - **清理废版**：确认删除无用历史版本用 `delete_version(protagonistId, versionId, expectedRevision, operationId)`。
-- **单项目准则豁免**。玩家要为当前主控豁免某条写作准则时，调用 `md_preferences(action="save_override", dossierId=pro_xxx, ruleId, reason, confirmed=true, userQuote)`（撤销豁免传 `reason=""`），再用 `md_stage_rules(dossierId=pro_xxx)` 确认本项目生效的准则。网页入口在编辑中主控详页顶部。
+- **单项目准则豁免与主控偏好注入**。创作准则、个人偏好池与主控 `pro_xxx` 单项目豁免已自动注入 `md_protagonist` 全动作上下文。玩家要为当前主控豁免某条写作准则时，调用 `md_preferences(action="save_override", dossierId=pro_xxx, ruleId, reason, confirmed=true, userQuote)`（撤销豁免传 `reason=""`），再用 `md_stage_rules(dossierId=pro_xxx)` 确认本项目生效的准则。网页入口在编辑中主控详页顶部。
 
 ## 二、核心分流：「优化正在玩的存档（热强化）」vs「开启新存档」
 
@@ -33,8 +33,8 @@
 
 - **查阅官方开局**：`md_protagonist(action="official_openings", support="all"|"supported"|"bare_hook", query?, category?)` 离线查阅官方自定义开局 v1.2.2 全量 70 条开局，清楚区分「有本机事件链支撑」与「裸钩子 · 缺后续」。
 - **魔改与主线骨架**：可基于任意官方开局魔改或完全原创，配套 2～4 阶段带 `exit_ramp`（自由退路）的 `arc_beats` 前中期主线骨架（每节含 `stage`、`title`、`goal`、`hooks`、`exit_ramp`）。
-- **独立新建或更新通用模组（标准键名）**。调用 `save_to_opening_archive`（省略 `protagonistId`），在 `data` 中使用以下标准键名：`title`、`category`、`description`、`greeting_text`、`companion_hooks`、`arc_beats`、`recommended_location`、`recommended_identity`、`recommended_race`、`tags`、`notes`、`origin_mode`（`original` / `official_based` / `archive_based`）、`base_official_name`。续编先用 `get_opening_archive(openingId)` 读单条，再以原 `openingId` 局部保存。交付回执直达「主控档案 → 开局模组档案馆」。
-- **归档复用与派生事件**：成熟开局用 `save_to_opening_archive(protagonistId, title, category?, tags?, anonymizeUser=true, notes?)` 收入通用开局档案馆（默认匿名化主角名为 `<user>`，换新主角直接套用）；跨主控复用用 `list_opening_archive` → `apply_opening_archive(protagonistId, openingId)`；删除自建开局模组用 `delete_opening_archive(openingId)`（绝不触碰官方 70 开局）；需扩成正式事件链时用 `spawn_event_dossier` 一键派生标准事件草稿至 **`事件档案`**。
+- **独立新建或更新通用模组（标准键名）**。调用 `save_to_opening_archive`（省略 `protagonistId`），在 `data` 中使用以下标准键名：`title`、`category`、`description`、`greeting_text`、`companion_hooks`、`arc_beats`、`recommended_location`、`recommended_identity`、`recommended_race`、`tags`、`notes`、`origin_mode`（`original` / `official_based` / `archive_based`，基于官方开局改写须填 `official_based`）、`base_official_name`。续编先用 `get_opening_archive(openingId)` 读单条，再以原 `openingId` 局部保存。交付回执直达「主控档案 → 开局模组档案馆」。
+- **归档复用与派生事件**：成熟开局用 `save_to_opening_archive(protagonistId, title, category?, tags?, anonymizeUser=true, notes?)` 收入通用开局档案馆（默认匿名化主角名为 `<user>`，换新主角直接套用）；跨主控复用用 `list_opening_archive` → `apply_opening_archive(protagonistId, openingId)`（同步套用 `companion_hooks`）；删除自建开局模组用 `delete_opening_archive(openingId)`（绝不触碰官方 70 开局）；需扩成正式事件链时用 `spawn_event_dossier` 一键派生标准事件草稿至 **`事件档案`**。
 
 ## 五、同行伙伴导入与来路因果（`canDLC uid=26 心之壁`）
 
@@ -47,11 +47,11 @@
 
 ## 六、慢燃风闻（5 态）、决策台账（6 态）、局内成长与英灵归档
 
-- **5 态慢燃风闻池**：玩家口述的潜藏伏笔与长期暗线用 `rumor_upsert` / `rumor_delete` 维护。全部 5 态为：`idea`（构思中）/ `rumor`（风闻潜伏）/ `ready`（待触发）/ `active`（进行中）/ `done`（已落幕）。只改状态时调用 `md_protagonist(action="rumor_set_state", protagonistId, rumorId, expectedRevision, operationId, data={rumor_id, state})`（`rumorId` 与 `state` 亦支持顶层或 `data` 传入）。带有事件图的风闻可联动 `md_consistency_playtest` 干跑检查。
-- **6 态决策台账（无数据库也能同步）**：直接调用 `md_search_history` → `md_inspect_history` 核对聊天存档原文，提炼已拍板决策写入 `decision_upsert`；全部 6 态为：`pending`（待定）/ `confirmed`（已拍板）/ `implemented`（已实现）/ `discarded`（已废弃）/ `superseded`（已替换）/ `archived`（已归档）；删除用 `decision_delete`。若玩家另导出了讨论记录表，也可用 `discussion_preview` / `discussion_import`。
+- **5 态慢燃风闻池**：玩家口述的潜藏伏笔与长期暗线用 `rumor_upsert` / `rumor_delete` 维护（`rumor_upsert` 扁平更新已有项时支持顶层传 `rumorId` 防误建重项）。全部 5 态为：`idea`（构思中）/ `rumor`（风闻潜伏）/ `ready`（待触发）/ `active`（进行中）/ `done`（已落幕）。只改状态时调用 `md_protagonist(action="rumor_set_state", protagonistId, rumorId, expectedRevision, operationId, data={rumor_id, state})`（`rumorId` 与 `state` 亦支持顶层或 `data` 传入，保存后同步刷新导出预览）。带有事件图的风闻可联动 `md_consistency_playtest` 干跑检查。
+- **6 态决策台账（无数据库也能同步）**：直接调用 `md_search_history` → `md_inspect_history` 核对聊天存档原文，提炼已拍板决策写入 `decision_upsert`（扁平更新已有项时支持顶层传 `decisionId`）；全部 6 态为：`pending`（待定）/ `confirmed`（已拍板）/ `implemented`（已实现）/ `discarded`（已废弃）/ `superseded`（已替换）/ `archived`（已归档）；删除用 `decision_delete`。若玩家另导出了讨论记录表，也可用 `discussion_preview` / `discussion_import`（自动支持 `chats/` 跨同级版本目录存档）。
 - **局内多档成长与规划**：用 `save_bind` / `save_sync` / `growth_view` 同步局内成长面板与构筑对比；用 `plan_save(protagonistId, expectedRevision, operationId, saveId?, planId?, data={title, plan: {...}})` 新增或原地更新下一阶段成长规划（`saveId` 指定所基于的绑定存档，`data.plan` 放构筑增量字段并自动过协议预检；更新旧规划必传 `planId`），删稿用 `plan_delete(protagonistId, planId, expectedRevision, operationId, saveId?)`。
-- **功成归档与英灵化（官方 `uid=124`）**：用 `legacy_preview(protagonistId, kind="legend"|"servant", soulTier?, name?, title?, historicalDeeds?, saveId?)` / `legacy_derive(...)` 整理传奇伟业、宝具原型与名号。对齐官方 `uid=124`：英灵头衔采用**开放式传说名号或生平伟业称号**，本体第四层级起步、最高第六层级，从者的真名解放与宝具按各自条件核对。
-- **功成归档后接力下一代**。用 `md_era_legacy(action="catalog")` 选择这份主控或存档，按[后世编年流程](events-and-expansions.md)起草下一代；网页位于 **`主控档案 → 后世编年`** 第 3 子签。
+- **功成归档与英灵化（官方 `uid=124`）**：用 `legacy_preview(protagonistId, kind="legend"|"servant", soulTier?, name?, title?, historicalDeeds?, saveId?)` / `legacy_derive(...)` 整理传奇伟业、宝具原型与名号（支持透传所选 `saveId`）。对齐官方 `uid=124`：英灵头衔采用**开放式传说名号或生平伟业称号**，本体第四层级起步、最高第六层级，从者的真名解放与宝具按各自条件核对；5→4 阶降阶或剥离英灵接入后世编年时自动软化登神计数提醒（不再误判红灯阻断）。
+- **功成归档后接力下一代**。用 `md_era_legacy(action="catalog")` 选择这份主控或存档，按[后世编年流程](events-and-expansions.md)起草下一代（同时合读挂载及 `charLore.extraBooks`/配置兜底的多源数据库与完整存档快照）；网页位于 **`主控档案 → 后世编年`** 第 3 子签。
 
 ## 七、右栏展示与指路
 

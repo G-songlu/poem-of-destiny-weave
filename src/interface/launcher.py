@@ -63,8 +63,11 @@ def launch_studio(
     if interactive_setup and not CONFIG_PATH.exists():
         from tools.tavern_setup import select_sources
 
-        if not select_sources():
-            return
+        try:
+            if not select_sources():
+                return
+        except RuntimeError as exc:
+            print(f"未能打开酒馆目录选择窗口，将以空源模式启动：{exc}", file=sys.stderr, flush=True)
     if existing:
         request_restart(port, existing)
     serve_ui(port=port, open_browser=open_browser, exact_port=True, build=build)

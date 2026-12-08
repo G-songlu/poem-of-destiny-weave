@@ -18,6 +18,7 @@
   const labels = {
     broken_directive: "指令断链",
     dangling_signal: "悬空信号",
+    trigger_alias_collision: "别名/主词撞车",
     unprotected_broad_keyword: "无保护过宽主词",
     stale_rename: "改名残留",
   };
@@ -85,7 +86,7 @@
             </div>
             <p class="cl-note cl-scope-hint">${e(scopeHint)}</p>
           </div>`
-        + `<div class="cl-stats">${statCards.map(([id, label, count, tone]) =>
+        + `<div class="cl-stats" style="grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr))">${statCards.map(([id, label, count, tone]) =>
           `<button type="button" data-filter="${id}"><strong${tone ? ` data-tone="${tone}"` : ""}>${e(count)}</strong><span>${label}</span></button>`).join("")}</div>
         <div class="cl-findings" hidden></div><div class="cl-columns"><aside class="cl-index"><label class="cl-field"><span>查找实体</span><input type="search" data-entity-search placeholder="名称、别名或来源"></label><div data-index></div></aside><section class="cl-panel" data-detail></section></div>`);
       const index = root.querySelector("[data-index]"), detail = root.querySelector("[data-detail]"), findings = root.querySelector(".cl-findings");
@@ -95,7 +96,7 @@
         const rows = ranked.filter(x => !query || [x.name,x.source,...x.aliases].join(" ").toLocaleLowerCase().includes(query));
         index.innerHTML = list(rows.slice(entityPage*pageSize,(entityPage+1)*pageSize), x=>`<button class="cl-entity" type="button" data-entity="${e(x.id)}" aria-pressed="${x.id===selected?.id}"><span>${e(x.name)}</span><small>${e(kinds[x.kind] || x.kind)}${x.readonlyBaseline ? " · 基线" : ""}</small></button>`,"未找到匹配的实体。") + pager(entityPage,rows.length,"index");
       }
-      const issue = f => `<div class="cl-issue" data-tone="${findingTone(f.type)}"><strong>${e(f.title)}</strong><p>${e(f.detail)}</p></div>`;
+      const issue = f => `<div class="cl-issue" data-tone="${findingTone(f.type)}"><strong><span class="cl-tag" data-tone="${findingTone(f.type)}">${e(labels[f.type] || "提醒")}</span> ${e(f.title)}</strong><p>${e(f.detail)}</p></div>`;
       function renderDetail() {
         const x = selected;
         if (!x) {detail.innerHTML = note("当前没有可速查的实体。"); return;}
@@ -108,12 +109,20 @@
              <div class="cl-tools">${StudioPrompt.button("复制修复委托口令", `请核对《${x.name}》（来源 ${x.source}，编号 ${x.id}）。${x.repair_text} 请先对照原始条目，再和我商定如何修改本地编辑稿。`)}</div>`
           : x.readonlyBaseline && scope === "editable"
             ? `<p class="cl-ok-banner" data-tone="muted">此项为官方只读引用基线（无需修改），仅用于核对你的档案与 DLC 引用关系。</p>`
-            : `<p class="cl-ok-banner" data-tone="green">未发现断链、悬空信号或过宽主词风险。</p>`;
+            : `<p class="cl-ok-banner" data-tone="green">未发现断链、悬空信号、过宽主词或触发词撞车风险。</p>`;
         const id=x.id.split(":");
         let href;
         if(id[0]==="dossier") href="/?"+new URLSearchParams({dossier:id[1],branch:id.slice(2).join(":") || "main"});
-        else if(id[0]==="draft") href="/?"+new URLSearchParams({view:"expansions",draft:id[1]});
-        else if(x.kind==="主控" || x.kind==="风闻" || id[0]==="place") href="/?"+new URLSearchParams({view:"protagonist",protagonist:id[0]==="place"?id[1]:id[0]});
+        else if(id[0]==="draft") {
+          const params = {view:"expansions",draft:id[1]};
+          if (id[2]==="uid" && id[3]) params.uid = id[3];
+          href="/?"+new URLSearchParams(params);
+        }
+        else if(x.kind==="主控" || x.kind==="风闻" || id[0]==="place") {
+          const params = {view:"protagonist",protagonist:id[0]==="place"?id[1]:id[0]};
+          if (x.kind==="风闻") params.tab = "rumors";
+          href="/?"+new URLSearchParams(params);
+        }
         else if(x.id.includes(":uid:") && id[0]!=="book") href="/?"+new URLSearchParams({sourceRef:x.id,sourceMode:"raw"});
         const direct=href ? `<a class="studio-action" href="${e(href)}">${icon("book")}${x.id.includes(":uid:") && id[0]!=="draft" ? "打开原文" : "打开档案"}</a>` : id[0]==="book" ? button('data-book-original',"打开原文","book") : "";
         detail.innerHTML = `<div class="cl-meta">${e(kinds[x.kind] || x.kind)} · ${e(x.source)}${x.readonlyBaseline ? " · 官方只读引用基线" : ""}</div><h3>${e(x.name)}</h3>${direct}

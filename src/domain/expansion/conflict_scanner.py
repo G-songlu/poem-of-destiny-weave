@@ -29,6 +29,7 @@ def scan_expansion_conflicts(
     official_worldbook: Path | str | dict[str, Any] | Sequence[dict[str, Any]] | None = None,
     candlc_framework: Path | str | dict[str, Any] | Sequence[dict[str, Any]] | None = None,
     primary_dlc: Path | str | dict[str, Any] | Sequence[dict[str, Any]] | None = None,
+    bound_worldbook: Any = None,
     config_path: Path | None = None,
     run_ejs_check: bool = True,
     scan_disabled: bool = True,
@@ -47,6 +48,7 @@ def scan_expansion_conflicts(
         official_worldbook=official_worldbook,
         candlc_framework=candlc_framework,
         primary_dlc=primary_dlc,
+        **({"bound_worldbook": bound_worldbook} if bound_worldbook is not None else {}),
         config_path=config_path,
     )
     index = _build_reference_index(books, self_expansion_name=expansion_name)
@@ -302,7 +304,9 @@ def scan_expansion_conflicts(
 
     # 重点扫描官方世界书（以及非同扩展现装 DLC），跳过 canDLC（由第 3 维独立预警）
     compare_targets = [
-        d for d in index["descriptors"] if d["source_book"] in ("official_worldbook", "primary_dlc")
+        d for d in index["descriptors"]
+        if d["source_book"] in ("official_worldbook", "primary_dlc")
+        or str(d["source_book"]).startswith("bound_worldbook")
     ]
 
     for desc in exp_descs:

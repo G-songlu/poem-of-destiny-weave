@@ -139,20 +139,102 @@ def _extract_raw_entries(data: Any) -> list[dict[str, Any]]:
     return []
 
 
+def _normalize_bound_worldbook_sources(
+    raw_bound: Any,
+    *,
+    exclude_paths: set[Path] | None = None,
+) -> list[tuple[str, Any, str]]:
+    """将单个或多个第三方挂载世界书（Path / str / dict / list）展开为独立的 `(role_key, source, label)` 列表。"""
+    if raw_bound is None:
+        return []
+
+    excluded = set(exclude_paths or ())
+    seen_paths: set[Path] = set()
+    used_roles: set[str] = set()
+    results: list[tuple[str, Any, str]] = []
+    loose_entry_rows: list[dict[str, Any]] = []
+
+    def _unique_role(base_stem: str) -> str:
+        clean_stem = str(base_stem or "").strip()
+        base = f"bound_worldbook:{clean_stem}" if clean_stem else "bound_worldbook"
+        cand = base
+        idx = 2
+        while cand in used_roles:
+            cand = f"{base}#{idx}"
+            idx += 1
+        used_roles.add(cand)
+        return cand
+
+    def _add_path(p_val: str | Path, custom_name: str | None = None) -> None:
+        path = Path(p_val)
+        try:
+            resolved = filesystem_path(path).resolve()
+        except OSError:
+            resolved = path
+        if resolved in excluded or resolved in seen_paths:
+            return
+        seen_paths.add(resolved)
+        stem = Path(custom_name).stem if custom_name else path.stem
+        role_key = _unique_role(stem)
+        label = f"挂载世界书（{stem}）" if stem else "挂载世界书"
+        results.append((role_key, path, label))
+
+    items: list[Any]
+    if isinstance(raw_bound, (str, Path, dict)):
+        items = [raw_bound]
+    elif isinstance(raw_bound, Sequence):
+        items = list(raw_bound)
+    else:
+        raise TypeError(f"无法识别的挂载世界书来源类型：{type(raw_bound).__name__}")
+
+    for item in items:
+        if item is None:
+            continue
+        if isinstance(item, (str, Path)):
+            _add_path(item)
+        elif isinstance(item, tuple) and len(item) == 2:
+            name_or_role, src = item
+            if isinstance(src, (str, Path)):
+                _add_path(src, custom_name=str(name_or_role) if isinstance(name_or_role, str) else None)
+            elif isinstance(src, (dict, Sequence)):
+                stem = Path(str(name_or_role)).stem if isinstance(name_or_role, str) and name_or_role.strip() else ""
+                role_key = _unique_role(stem)
+                label = f"挂载世界书（{stem}）" if stem else "挂载世界书"
+                results.append((role_key, src, label))
+        elif isinstance(item, dict):
+            if "entries" in item:
+                book_name = str(item.get("name") or item.get("filename") or "").strip()
+                stem = Path(book_name).stem if book_name else ""
+                role_key = _unique_role(stem)
+                label = f"挂载世界书（{stem}）" if stem else "挂载世界书"
+                results.append((role_key, item, label))
+            else:
+                loose_entry_rows.append(item)
+
+    if loose_entry_rows:
+        role_key = _unique_role("")
+        results.append((role_key, loose_entry_rows, "挂载世界书"))
+
+    return results
+
+
 def _resolve_reference_books(
     *,
     official_worldbook: Any = None,
     candlc_framework: Any = None,
     primary_dlc: Any = None,
+    bound_worldbook: Any = None,
     config_path: Path | None = None,
 ) -> tuple[dict[str, list[dict[str, Any]]], dict[str, dict[str, Any]]]:
-    """只读解析三本基准世界书（显式传参优先，缺省时从 `config 目录中的 sources.toml` 自动定位）。"""
+    """只读解析基准世界书及全部第三方挂载世界书（显式传参优先，缺省时从 `config 目录中的 sources.toml` 自动定位）。"""
+    cfg: dict[str, Any] | None = None
     source_paths: dict[str, Path] = {}
     if any(arg is None for arg in (official_worldbook, candlc_framework, primary_dlc)):
         try:
             cfg = load_config(config_path)
             source_paths = get_source_paths(cfg)
         except (OSError, ValueError, KeyError):
+            cfg = None
             source_paths = {}
 
     inputs = {
@@ -172,10 +254,31 @@ def _resolve_reference_books(
 
     books: dict[str, list[dict[str, Any]]] = {}
     meta: dict[str, dict[str, Any]] = {}
+    loaded_paths: set[Path] = set()
     for role, (src, label) in inputs.items():
+        if isinstance(src, (str, Path)):
+            try:
+                loaded_paths.add(filesystem_path(Path(src)).resolve())
+            except OSError:
+                loaded_paths.add(Path(src))
         entries, info = _load_entries_from_source(src, label=label)
         books[role] = entries
         meta[role] = info
+
+    effective_bound = bound_worldbook
+    if effective_bound is None and cfg is not None:
+        try:
+            from src.core.worldbook_discovery import attached_content_paths
+
+            effective_bound = list(attached_content_paths(cfg))
+        except (OSError, ValueError, KeyError):
+            effective_bound = []
+
+    for role_key, src, label in _normalize_bound_worldbook_sources(effective_bound, exclude_paths=loaded_paths):
+        entries, info = _load_entries_from_source(src, label=label)
+        books[role_key] = entries
+        meta[role_key] = info
+
     return books, meta
 
 
@@ -271,7 +374,11 @@ def _build_reference_index(
             if desc["is_noise"]:
                 continue
             if (
-                book_role == "primary_dlc"
+                (
+                    book_role == "primary_dlc"
+                    or book_role == "bound_worldbook"
+                    or book_role.startswith("bound_worldbook:")
+                )
                 and self_expansion_name
                 and (
                     (desc["expansion_name"] and desc["expansion_name"] == self_expansion_name)

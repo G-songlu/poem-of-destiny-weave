@@ -287,9 +287,7 @@
   border-radius: var(--destiny-radius);
   background:
     radial-gradient(ellipse at 96% 0%, color-mix(in srgb,var(--destiny-gold) 15%,transparent), transparent 59%),
-    color-mix(in srgb,var(--destiny-panel) 91%,transparent);
-  -webkit-backdrop-filter: blur(19px);
-  backdrop-filter: blur(19px);
+    color-mix(in srgb,var(--destiny-panel) 96%,transparent);
   box-shadow: var(--destiny-shadow);
 }
 .ws-dialog {
@@ -298,7 +296,7 @@
   padding: 0;
   overscroll-behavior: contain;
 }
-.ws-dialog::backdrop { background: var(--destiny-scrim); backdrop-filter: blur(4px); }
+.ws-dialog::backdrop { background: var(--destiny-scrim); }
 .ws-dialog-head {
   display: flex;
   align-items: center;
@@ -1288,5 +1286,940 @@ button.exp-dir-card--installed[data-origin-kind="manual_dlc"] {
 @media (max-width: 767px) {
   .exp-dir-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* =====================================================================
+   WO-70 · 工坊更新对比双世界重塑 & 角色导出方式 A 停用清单（零塑料蓝、零实时模糊、零循环动画）
+   ===================================================================== */
+.updates-page.ws-suite {
+  display: grid;
+  gap: clamp(.95rem, 1.9vw, 1.35rem);
+  width: 100%;
+  max-width: 72rem;
+  min-inline-size: 0;
+  margin-inline: auto;
+}
+
+.updates-page.ws-suite .ws-card {
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-card, 2px);
+  background: var(--codex-surface-panel, var(--destiny-panel));
+  box-shadow: var(--destiny-shadow-control);
+}
+
+:root[data-theme="night"] .updates-page.ws-suite .ws-card {
+  background: linear-gradient(162deg, rgba(16, 22, 44, 0.86), rgba(10, 15, 31, 0.92));
+  border-color: rgba(217, 181, 110, 0.24);
+}
+
+:root:not([data-theme="night"]) .updates-page.ws-suite .ws-card,
+:root[data-theme="day"] .updates-page.ws-suite .ws-card,
+:root[data-theme="light"] .updates-page.ws-suite .ws-card {
+  background: linear-gradient(180deg, rgba(252, 248, 240, 0.78), rgba(246, 240, 228, 0.68));
+  border-color: rgba(140, 96, 42, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 254, 250, 0.82), 0 2px 10px rgba(74, 52, 28, 0.06);
+}
+
+.wu-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .65rem 1rem;
+  min-inline-size: 0;
+}
+
+.wu-panel-title-wrap {
+  display: grid;
+  gap: .25rem;
+  min-inline-size: 0;
+  flex: 1 1 18rem;
+}
+
+.wu-panel-title-wrap h2 {
+  margin: 0;
+  font-family: var(--destiny-serif);
+  font-size: clamp(1.12rem, 1.9vw, 1.38rem);
+  font-weight: 700;
+  color: var(--destiny-heading);
+  line-height: 1.35;
+}
+
+.wu-panel-title-wrap p {
+  margin: 0;
+}
+
+.wu-head-actions,
+.wu-actions-row,
+.wu-decision-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .6rem;
+  min-inline-size: 0;
+}
+
+.updates-page.ws-suite .studio-action,
+.updates-page.ws-suite button.studio-action,
+.updates-page.ws-suite a.studio-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  min-block-size: 36px;
+  padding: .36rem .82rem;
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  text-decoration: none;
+  line-height: 1.35;
+  box-sizing: border-box;
+}
+
+:root:not([data-theme="night"]) .updates-page.ws-suite .studio-action:not(.ws-primary),
+:root[data-theme="day"] .updates-page.ws-suite .studio-action:not(.ws-primary),
+:root[data-theme="light"] .updates-page.ws-suite .studio-action:not(.ws-primary) {
+  background: transparent;
+  border-color: rgba(140, 96, 42, 0.34);
+  color: var(--destiny-heading);
+  box-shadow: none;
+}
+
+:root:not([data-theme="night"]) .updates-page.ws-suite .studio-action:not(.ws-primary):hover:not(:disabled),
+:root[data-theme="day"] .updates-page.ws-suite .studio-action:not(.ws-primary):hover:not(:disabled),
+:root[data-theme="light"] .updates-page.ws-suite .studio-action:not(.ws-primary):hover:not(:disabled) {
+  background: rgba(140, 96, 42, 0.08);
+  border-color: var(--destiny-gold);
+}
+
+.updates-page.ws-suite .studio-action.wu-mini-btn {
+  min-block-size: 30px;
+  padding: .18rem .58rem;
+  font-size: .8rem;
+}
+
+.wu-status-line {
+  margin: 0;
+  font-size: .88rem;
+  line-height: 1.55;
+  min-inline-size: 0;
+}
+.wu-status-line:empty { display: none; }
+.wu-status-line.error { color: var(--destiny-red); font-weight: 600; }
+
+.wu-books-panel {
+  border-block-start: 2px solid var(--destiny-gold-line);
+}
+
+/* 顶部多书状态条 */
+.wu-book-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: .65rem;
+  margin-block-start: .85rem;
+}
+
+.wu-empty-strip {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: .75rem .9rem;
+  border-inline-start: 2px solid var(--destiny-gold-line);
+  background: color-mix(in srgb, var(--destiny-surface) 52%, transparent);
+  color: var(--destiny-muted);
+  font-size: .88rem;
+  line-height: 1.65;
+}
+
+button.wu-book-card {
+  display: grid;
+  align-content: space-between;
+  gap: .45rem;
+  padding: .72rem .85rem;
+  min-block-size: 0;
+  text-align: start;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-card, 2px);
+  background: color-mix(in srgb, var(--destiny-surface) 64%, transparent);
+  color: var(--destiny-text);
+  box-shadow: none;
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+button.wu-book-card:hover,
+button.wu-book-card:focus-visible {
+  border-color: var(--destiny-gold-line);
+  background: color-mix(in srgb, var(--destiny-gold) 8%, var(--destiny-surface));
+}
+
+button.wu-book-card[aria-pressed="true"] {
+  border-color: var(--destiny-gold);
+  border-inline-start: 3px solid var(--destiny-gold);
+  background: color-mix(in srgb, var(--destiny-gold) 12%, var(--destiny-panel));
+}
+
+:root:not([data-theme="night"]) button.wu-book-card[aria-pressed="true"],
+:root[data-theme="day"] button.wu-book-card[aria-pressed="true"],
+:root[data-theme="light"] button.wu-book-card[aria-pressed="true"] {
+  background: linear-gradient(125deg, rgba(182, 132, 64, 0.14), rgba(78, 121, 167, 0.08));
+}
+
+.wu-book-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .45rem;
+}
+
+.wu-book-card-top strong {
+  font-family: var(--destiny-serif);
+  font-size: .95rem;
+  font-weight: 700;
+  color: var(--destiny-heading);
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+}
+
+.wu-book-status {
+  flex: none;
+  padding: .08rem .46rem;
+  border-radius: var(--destiny-radius-pill, 999px);
+  font-size: .74rem;
+  font-weight: 650;
+  white-space: nowrap;
+  border: 1px solid var(--destiny-hairline);
+  color: var(--destiny-muted);
+}
+
+.wu-book-status[data-status="updated"] {
+  color: var(--destiny-amber);
+  background: var(--destiny-amber-soft);
+  border-color: color-mix(in srgb, var(--destiny-amber) 45%, transparent);
+}
+
+.wu-book-status[data-status="unchanged"] {
+  color: var(--destiny-green);
+  background: var(--destiny-green-soft);
+  border-color: color-mix(in srgb, var(--destiny-green) 38%, transparent);
+}
+
+.wu-book-status[data-status="new"] {
+  color: var(--destiny-blue);
+  background: color-mix(in srgb, var(--destiny-blue) 12%, transparent);
+  border-color: color-mix(in srgb, var(--destiny-blue) 38%, transparent);
+}
+
+.wu-book-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem .55rem;
+  font-size: .78rem;
+  color: var(--destiny-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.wu-book-mod-chip {
+  color: var(--destiny-gold);
+  font-weight: 650;
+}
+
+.wu-book-relapse-chip {
+  color: var(--destiny-red);
+  font-weight: 700;
+}
+
+/* 原书旧条重新启用提醒卡（克制典籍警戒） */
+.wu-relapse-banner {
+  margin-block-start: .9rem;
+  padding: .85rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--destiny-red) 36%, var(--destiny-hairline));
+  border-inline-start: 3px solid var(--destiny-red);
+  border-radius: var(--destiny-radius-card, 2px);
+  background: color-mix(in srgb, var(--destiny-red-soft) 55%, var(--destiny-panel));
+  display: grid;
+  gap: .65rem;
+}
+
+.wu-relapse-head {
+  display: flex;
+  align-items: flex-start;
+  gap: .6rem;
+}
+
+.wu-relapse-head > svg {
+  flex: none;
+  margin-block-start: .14rem;
+  color: var(--destiny-red);
+}
+
+.wu-relapse-head h3 {
+  margin: 0;
+  font-family: var(--destiny-serif);
+  font-size: .98rem;
+  color: var(--destiny-red);
+}
+
+.wu-relapse-head p {
+  margin: .2rem 0 0;
+  font-size: .86rem;
+  color: var(--destiny-text);
+  line-height: 1.55;
+}
+
+.wu-relapse-list {
+  display: grid;
+  gap: .42rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wu-relapse-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .35rem .75rem;
+  padding: .46rem .68rem;
+  border-top: 1px solid color-mix(in srgb, var(--destiny-red) 20%, var(--destiny-hairline));
+  font-size: .86rem;
+}
+
+.wu-relapse-item-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem .55rem;
+  min-inline-size: 0;
+}
+
+.wu-relapse-book {
+  color: var(--destiny-muted);
+  font-size: .82rem;
+}
+
+.wu-relapse-reason {
+  color: var(--destiny-muted);
+  font-size: .8rem;
+}
+
+.wu-uid-tag {
+  font-family: var(--destiny-meta-font, var(--destiny-mono));
+  font-size: .76rem;
+  padding: .05rem .38rem;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  background: var(--destiny-input);
+  color: var(--destiny-muted);
+}
+
+/* 核心区：三方对照与裁决 */
+.wu-mods-filter-chip {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+}
+
+.wu-active-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  font-size: .84rem;
+  color: var(--destiny-muted);
+}
+
+.wu-mods-list {
+  display: grid;
+  gap: .65rem;
+  margin-block-start: .85rem;
+}
+
+.wu-mod-item {
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-card, 2px);
+  background: color-mix(in srgb, var(--destiny-surface) 58%, transparent);
+  transition: border-color 160ms ease;
+}
+
+.wu-mod-item[open] {
+  border-color: var(--destiny-gold-line);
+  background: color-mix(in srgb, var(--destiny-panel) 94%, var(--destiny-surface));
+}
+
+.wu-mod-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem .8rem;
+  padding: .72rem .9rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.wu-mod-summary::-webkit-details-marker { display: none; }
+
+.wu-mod-summary-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .38rem .58rem;
+  min-inline-size: 0;
+  flex: 1 1 16rem;
+}
+
+.wu-kind-tag {
+  font-size: .74rem;
+  font-weight: 700;
+  padding: .08rem .44rem;
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  border: 1px solid var(--destiny-gold-line);
+  color: var(--destiny-gold);
+  background: color-mix(in srgb, var(--destiny-gold) 10%, transparent);
+}
+
+.wu-kind-tag[data-kind="patch"] {
+  border-color: color-mix(in srgb, var(--destiny-blue) 42%, transparent);
+  color: var(--destiny-blue);
+  background: color-mix(in srgb, var(--destiny-blue) 10%, transparent);
+}
+
+.wu-mod-title {
+  font-family: var(--destiny-serif);
+  font-size: .98rem;
+  color: var(--destiny-heading);
+  overflow-wrap: anywhere;
+}
+
+.wu-mod-meta {
+  font-size: .82rem;
+  color: var(--destiny-muted);
+}
+
+.wu-mod-summary-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem;
+}
+
+.wu-mod-pill {
+  font-size: .76rem;
+  font-weight: 650;
+  padding: .1rem .5rem;
+  border-radius: var(--destiny-radius-pill, 999px);
+  border: 1px solid var(--destiny-hairline);
+  color: var(--destiny-muted);
+}
+
+.wu-mod-pill[data-tone="red"] {
+  color: var(--destiny-red);
+  background: var(--destiny-red-soft);
+  border-color: color-mix(in srgb, var(--destiny-red) 44%, transparent);
+}
+
+.wu-mod-pill[data-tone="amber"] {
+  color: var(--destiny-amber);
+  background: var(--destiny-amber-soft);
+  border-color: color-mix(in srgb, var(--destiny-amber) 44%, transparent);
+}
+
+.wu-mod-pill[data-tone="gold"] {
+  color: var(--destiny-gold);
+  background: color-mix(in srgb, var(--destiny-gold) 12%, transparent);
+  border-color: var(--destiny-gold-line);
+}
+
+.wu-mod-body {
+  padding: .85rem .95rem 1rem;
+  border-block-start: 1px solid var(--destiny-hairline);
+  display: grid;
+  gap: .75rem;
+}
+
+.wu-mod-diff-wrap {
+  display: grid;
+  gap: .75rem;
+}
+
+.wu-diff-block {
+  display: grid;
+  gap: .35rem;
+}
+
+.updates-page.ws-suite .update-pair-label {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  margin: 0;
+  font-size: .82rem;
+  font-weight: 650;
+  color: var(--destiny-muted);
+}
+
+.updates-page.ws-suite .update-delta {
+  padding: .68rem .85rem;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  background: var(--destiny-input);
+  font-size: .88rem;
+  line-height: 1.72;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.updates-page.ws-suite .update-delta del {
+  background: var(--destiny-red-soft);
+  color: var(--destiny-red);
+  text-decoration: line-through;
+  padding: .02rem .18rem;
+}
+
+.updates-page.ws-suite .update-delta ins {
+  background: var(--destiny-green-soft);
+  color: var(--destiny-green);
+  text-decoration: none;
+  padding: .02rem .18rem;
+}
+
+.updates-page.ws-suite .update-versions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .65rem;
+  margin-block-start: .55rem;
+}
+
+.updates-page.ws-suite .update-versions--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.wu-version-pane {
+  display: grid;
+  align-content: start;
+  gap: .4rem;
+  padding: .65rem .75rem;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  background: var(--destiny-input);
+  min-inline-size: 0;
+}
+
+.wu-version-pane h4 {
+  margin: 0;
+  font-size: .82rem;
+  font-weight: 700;
+  color: var(--destiny-gold);
+}
+
+.wu-version-pane pre {
+  margin: 0;
+  max-block-size: 15rem;
+  overflow: auto;
+  font-size: .82rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--destiny-text);
+}
+
+.wu-decision-bar .studio-action[aria-pressed="true"] {
+  border-color: var(--destiny-gold);
+  background: color-mix(in srgb, var(--destiny-gold) 18%, var(--destiny-panel));
+  color: var(--destiny-bright);
+  font-weight: 700;
+}
+
+.wu-mod-resolve-status {
+  font-size: .84rem;
+  color: var(--destiny-muted);
+}
+
+.wu-mod-resolve-status.error { color: var(--destiny-red); }
+
+.wu-manual-editor {
+  display: grid;
+  gap: .6rem;
+  padding-block-start: .65rem;
+  border-block-start: 1px dashed var(--destiny-hairline);
+}
+
+.wu-legacy-review:empty { display: none; }
+
+.wu-legacy-box {
+  margin-block-start: 1rem;
+  padding-block-start: .95rem;
+  border-block-start: 1px solid var(--destiny-hairline);
+  display: grid;
+  gap: .7rem;
+}
+
+.wu-legacy-box > h3 {
+  margin: 0;
+  font-family: var(--destiny-serif);
+  font-size: 1.02rem;
+  color: var(--destiny-heading);
+}
+
+/* 双轨交付选型区（方式 A / 方式 B） */
+.wu-delivery-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ws-gap);
+  margin-block-start: .9rem;
+}
+
+.wu-delivery-card {
+  display: grid;
+  align-content: start;
+  gap: .75rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-card, 2px);
+  background: color-mix(in srgb, var(--destiny-surface) 58%, transparent);
+  min-inline-size: 0;
+}
+
+.wu-delivery-card.is-recommended {
+  border-color: var(--destiny-gold);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--destiny-gold) 28%, transparent);
+}
+
+:root[data-theme="night"] .wu-delivery-card.is-recommended {
+  background: linear-gradient(155deg, rgba(217, 181, 110, 0.11), rgba(14, 20, 41, 0.88) 58%);
+}
+
+:root:not([data-theme="night"]) .wu-delivery-card.is-recommended,
+:root[data-theme="day"] .wu-delivery-card.is-recommended,
+:root[data-theme="light"] .wu-delivery-card.is-recommended {
+  background: linear-gradient(140deg, rgba(201, 142, 70, 0.12), rgba(252, 248, 240, 0.84) 64%);
+}
+
+.wu-delivery-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .6rem;
+}
+
+.wu-delivery-head h3 {
+  margin: 0 0 .28rem;
+  font-family: var(--destiny-serif);
+  font-size: 1.06rem;
+  color: var(--destiny-heading);
+}
+
+.wu-delivery-head p {
+  margin: 0;
+}
+
+.wu-rec-badge {
+  flex: none;
+  padding: .12rem .58rem;
+  border-radius: var(--destiny-radius-pill, 999px);
+  border: 1px solid var(--destiny-gold);
+  background: color-mix(in srgb, var(--destiny-gold) 18%, transparent);
+  color: var(--destiny-gold);
+  font-size: .76rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.wu-delivery-scope {
+  margin: 0;
+  font-size: .85rem;
+  color: var(--destiny-text);
+  line-height: 1.55;
+}
+
+.wu-delivery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.wu-delivery-receipt:empty { display: none; }
+
+.wu-receipt-box {
+  display: grid;
+  gap: .7rem;
+  padding: .8rem .9rem;
+  border: 1px solid var(--destiny-gold-line);
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  background: color-mix(in srgb, var(--destiny-panel) 90%, transparent);
+}
+
+.wu-receipt-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .55rem .85rem;
+}
+
+.wu-receipt-head > div:first-child {
+  display: grid;
+  gap: .15rem;
+  min-inline-size: 0;
+}
+
+.wu-receipt-warnings {
+  margin: 0;
+  padding-inline-start: 1.15rem;
+  color: var(--destiny-amber);
+  font-size: .84rem;
+  line-height: 1.55;
+}
+
+/* 原书停用清单（工坊更新页与导出弹窗共用视觉语言） */
+.wu-checklist,
+.edition-disable-checklist {
+  display: grid;
+  gap: .48rem;
+  padding: .7rem .82rem;
+  border: 1px solid var(--destiny-hairline);
+  border-inline-start: 2px solid var(--destiny-gold);
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  background: color-mix(in srgb, var(--destiny-surface) 64%, transparent);
+}
+
+.wu-checklist-head,
+.edition-disable-checklist-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .25rem .65rem;
+}
+
+.wu-checklist-head strong,
+.edition-disable-checklist-head strong {
+  font-size: .86rem;
+  color: var(--destiny-heading);
+}
+
+.wu-checklist-head span,
+.edition-disable-checklist-hint {
+  font-size: .78rem;
+  color: var(--destiny-muted);
+}
+
+.wu-checklist-rows,
+.edition-disable-checklist-rows {
+  display: grid;
+  gap: .36rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wu-checklist-item,
+.edition-disable-checklist-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .35rem .6rem;
+  padding-block-start: .36rem;
+  border-block-start: 1px solid var(--destiny-hairline);
+  font-size: .84rem;
+}
+
+.wu-checklist-item:first-child,
+.edition-disable-checklist-item:first-child {
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+
+.wu-checklist-main,
+.edition-disable-checklist-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem .5rem;
+  min-inline-size: 0;
+}
+
+.wu-checklist-book,
+.edition-disable-checklist-book {
+  color: var(--destiny-muted);
+  font-size: .8rem;
+}
+
+.edition-disable-checklist-uid {
+  font-family: var(--destiny-meta-font, var(--destiny-mono));
+  font-size: .75rem;
+  padding: .04rem .36rem;
+  border: 1px solid var(--destiny-hairline);
+  background: var(--destiny-input);
+  color: var(--destiny-muted);
+}
+
+.wu-state-pill,
+.edition-disable-state {
+  flex: none;
+  padding: .08rem .48rem;
+  border-radius: var(--destiny-radius-pill, 999px);
+  font-size: .75rem;
+  font-weight: 650;
+}
+
+.wu-state-pill[data-state="disabled"],
+.edition-disable-state[data-state="disabled"] {
+  color: var(--destiny-green);
+  background: var(--destiny-green-soft);
+}
+
+.wu-state-pill[data-state="active"],
+.edition-disable-state[data-state="active"] {
+  color: var(--destiny-amber);
+  background: var(--destiny-amber-soft);
+}
+
+/* 角色导出弹窗：第三方世界书方式 A 典籍指引卡 */
+.edition-workshop-guide {
+  display: grid;
+  gap: .65rem;
+  margin-block: .75rem .35rem;
+  padding: .8rem .92rem;
+  border: 1px solid var(--destiny-gold-line);
+  border-radius: var(--destiny-radius-card, 2px);
+  background: color-mix(in srgb, var(--destiny-gold) 7%, var(--destiny-surface));
+}
+
+:root:not([data-theme="night"]) .edition-workshop-guide,
+:root[data-theme="day"] .edition-workshop-guide,
+:root[data-theme="light"] .edition-workshop-guide {
+  background: linear-gradient(135deg, rgba(182, 132, 64, 0.10), rgba(252, 248, 240, 0.78));
+}
+
+.edition-workshop-guide-lead {
+  margin: 0;
+  font-size: .88rem;
+  color: var(--destiny-text);
+  line-height: 1.58;
+}
+
+.edition-workshop-guide-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem;
+}
+
+.edition-workshop-link {
+  text-decoration: none;
+}
+
+.edition-overlay-receipt {
+  display: grid;
+  gap: .5rem;
+  margin-block-start: .65rem;
+}
+
+.edition-overlay-rec-hint {
+  margin: 0;
+  font-size: .83rem;
+  color: var(--destiny-muted);
+  line-height: 1.55;
+}
+
+/* 折叠工具区 */
+.wu-tools-stack {
+  display: grid;
+  gap: .8rem;
+}
+
+.wu-fold > summary {
+  cursor: pointer;
+  color: var(--destiny-heading);
+  font-family: var(--destiny-serif);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.wu-fold > summary > small {
+  display: block;
+  margin: .3rem 0 0 1.05rem;
+  font-family: var(--destiny-body);
+  font-size: .84rem;
+  font-weight: 400;
+  color: var(--destiny-muted);
+  line-height: 1.55;
+}
+
+.wu-fold[open] > summary {
+  padding-block-end: .75rem;
+  margin-block-end: .85rem;
+  border-block-end: 1px solid var(--destiny-hairline);
+}
+
+.wu-adopt-form {
+  display: grid;
+  gap: .85rem;
+}
+
+.wu-adopt-grid,
+.wu-manual-file-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem 1rem;
+}
+
+.wu-adopt-receipt:empty { display: none; }
+
+.wu-sub-fold {
+  margin-block-start: .85rem;
+  padding-block-start: .75rem;
+  border-block-start: 1px solid var(--destiny-hairline);
+}
+
+.wu-sub-fold form {
+  display: grid;
+  gap: .75rem;
+  margin-block-start: .65rem;
+}
+
+@media (max-width: 768px) {
+  .updates-page.ws-suite {
+    gap: .8rem;
+  }
+  .wu-panel-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .wu-panel-title-wrap {
+    flex: 0 0 auto;
+    align-content: start;
+  }
+  .wu-head-actions {
+    width: 100%;
+  }
+  .wu-head-actions .studio-action {
+    width: 100%;
+  }
+  .wu-book-strip,
+  .wu-delivery-grid,
+  .wu-adopt-grid,
+  .wu-manual-file-grid,
+  .updates-page.ws-suite .update-versions,
+  .updates-page.ws-suite .update-versions--three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wu-delivery-actions .studio-action,
+  .wu-decision-bar .studio-action,
+  .wu-actions-row .studio-action {
+    flex: 1 1 auto;
+    min-block-size: 38px;
+  }
+  .wu-mod-summary,
+  .wu-receipt-head,
+  .wu-relapse-item,
+  .wu-checklist-item,
+  .edition-disable-checklist-item {
+    align-items: flex-start;
+  }
+  .wu-fold > summary > small {
+    margin-inline-start: 0;
   }
 }

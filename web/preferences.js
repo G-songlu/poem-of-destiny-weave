@@ -2,9 +2,9 @@ window.StudioPreferences = (() => {
   function enabledRules(state, pool) {
     const constitution = state.constitution_enabled === false ? [] : state.constitution;
     const custom = state.global_custom.enabled ? state.global_custom.rules : [];
-    const poolIds = new Set(pool.preferences.map(rule => rule.id));
-    const activePool = pool.poolEnabled ? pool.preferences : [];
-    return [...activePool, ...[...constitution, ...custom].filter(rule => rule.enabled && !poolIds.has(rule.id))];
+    const activePool = pool.poolEnabled ? pool.preferences.filter(rule => rule.enabled !== false) : [];
+    const activePoolIds = new Set(activePool.map(rule => rule.id));
+    return [...activePool, ...[...constitution, ...custom].filter(rule => rule.enabled && !activePoolIds.has(rule.id))];
   }
 
   function previewText(preview) {
@@ -149,10 +149,10 @@ async function renderPreferences(main) {
   let saved = initial;
   let pool;
   const custom = saved.global_custom;
-  const ruleCard = (rule, content) => `<li class="preference-principle" data-rule-id="${esc(rule.id)}">
+  const ruleCard = (rule, content) => `<li class="preference-principle" data-rule-id="${esc(rule.id)}" data-enabled="${rule.enabled !== false}">
     <h3>${esc(StudioControls.sourceText(rule.title))}</h3>
     <p>${esc(StudioControls.sourceText(content))}</p>
-    ${rule.enabled ? "" : "<small>已停用</small>"}</li>`;
+    <span class="rm-badge${rule.enabled !== false ? " on" : ""}"><i></i>${rule.enabled !== false ? "已启用" : "已停用"}</span></li>`;
   main.insertAdjacentHTML("beforeend", `
     <form class="preferences-page">
       ${!session.isRemote ? `<details class="preference-section preference-overrides">
@@ -193,8 +193,8 @@ async function renderPreferences(main) {
       return;
     }
     constitution.innerHTML = `<label><input type="checkbox" data-constitution-toggle ${saved.constitution_enabled === false ? "" : "checked"}> 启用系统内置通用准则</label>
-      <ol class="preference-principles">${saved.constitution.map(rule => `<li class="preference-principle" data-rule-id="${esc(rule.id)}">
-        <label><input type="checkbox" data-rule-toggle ${rule.enabled ? "checked" : ""}> 启用「${esc(rule.title)}」</label>
+      <ol class="preference-principles">${saved.constitution.map(rule => `<li class="preference-principle" data-rule-id="${esc(rule.id)}" data-enabled="${rule.enabled !== false}">
+        <label><input type="checkbox" data-rule-toggle ${rule.enabled ? "checked" : ""}> 启用「${esc(rule.title)}」<span class="rm-badge${rule.enabled ? " on" : ""}" style="margin-inline-start:auto"><i></i>${rule.enabled ? "已启用" : "已停用"}</span></label>
         <details><summary>查看与编辑准则</summary><label class="field">标题<input data-rule-title required value="${esc(rule.title)}"></label>
         <label class="field">正文<textarea data-rule-content required>${esc(rule.summary)}</textarea></label>
         <button type="button" class="studio-action" data-rule-save>保存本条</button></details></li>`).join("")}</ol>

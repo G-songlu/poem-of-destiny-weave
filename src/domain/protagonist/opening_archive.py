@@ -64,6 +64,8 @@ def _normalize_opening_archive_payload(
         else _clean_str(base.get("description"), greeting_text[:200])
     )
     origin_mode = _clean_str(payload.get("origin_mode"), _clean_str(base.get("origin_mode"), "original"))
+    if origin_mode == "official_remix":
+        origin_mode = "official_based"
     if origin_mode not in VALID_ORIGIN_MODES:
         origin_mode = "original"
 

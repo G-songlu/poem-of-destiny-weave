@@ -4,8 +4,8 @@
 
 ## 一、先读护栏卡与实体面板先行
 
-- **查基线与护栏卡。** 用 `md_stage_rules(stage="combat", dossierId?)` 读取当前规则，有本地档再用 `md_dossier_context(dossierId)` 核对 `combat_guardrail_card` 与项目例外。纯官方安装读官书「角色生成」「战斗协议」「核心数值表」（本版 UID 42/45/49）及相关生命层级条目。已装 `canDLC` 时核对实际启用的扩展细则与覆盖条；兼容单书合装。玩家与 NPC 权能各按对应协议核对。
-- **记录玩法锚点与破例豁免**：把玩家拍板要保留的核心玩法用 3～5 句写入 `design_anchors`。玩家明确准许破例时，通过 `md_dossier_record(action="guardrails", dossierId, expectedRevision, operationId, data={design_anchors?, accepted_exceptions: [{rule_id, topic, reason, user_quote, scope}]})`（或随 `revise` / `combat`）提交。两者均只提交需要改动的那份清单，并保留其余已确认项。
+- **查基线与护栏卡（含纯官卡 0-canDLC 兼容）。** 用 `md_stage_rules(stage="combat", dossierId?)` 读取当前规则，有本地档再用 `md_dossier_context(dossierId)` 核对 `combat_guardrail_card` 与项目例外。纯官方安装（0-canDLC）自动按官书「角色生成」「战斗协议」「核心数值表」（`uid=42/45/49/50`）法则消耗/DC/标签与 `uid=45` 命中口径执行预检、样板与推演，不强套 `canDLC` 距离/射程修正；已装 `canDLC` 时核对实际启用的扩展细则与覆盖条；兼容单书合装。玩家与 NPC 权能各按对应协议核对。
+- **记录玩法锚点与破例豁免**：把玩家拍板要保留的核心玩法用 3～5 句写入 `design_anchors`。玩家明确准许破例时，本地草稿通过 `md_dossier_record(action="guardrails", dossierId, expectedRevision, operationId, data={design_anchors?, accepted_exceptions: [{rule_id, topic, reason, user_quote, scope}]})`（或随 `revise` / `combat`）提交，只提交需要改动的那份清单并保留其余已确认项；酒馆现装角色单项豁免/撤销调 `md_preferences(action="source_exception", sourceRef, ruleId, exceptionAction="add"|"remove", scope, topic?, saveId?, reason?, confirmed=true, userQuote)`。
 - **实体面板先行（`md_open_page(buildBoard=...)`）**：
   - 已有档案务必附 `dossierId` 与 `branchId`，以启用档案内的锚点与例外；归属明确时填 `characterName` 或 `sourceRef`；
   - 标题只留作品或版本名，用途放在 `badge: {label, icon}`（`label` 1～20 字；`icon` 枚举：`history`、`skill`、`compare`、`panel`、`battle`、`book`、`branch`、`spark`）；
@@ -34,7 +34,7 @@
 
 ## 三、1.7.8 批量同骰运推演与标准战报（`md_battle_report` + `md_open_page`）
 
-- **定位角色、形态与战术条件表**：先用 `md_battle_report(action="tactics_actors", data={query?})` 筛选参战角色 `actors`，并同步获取引擎支持的全部战术条件表 `conditions`（`[{id, label}]`，常用如 `always`、`self_hp_lt_50`、`self_hp_lt_30`、`self_mp_ge_50`、`self_sp_ge_50`、`self_has_debuff`、`target_in_range`、`target_melee`、`target_near_mid`、`target_far`、`target_lowest_hp`、`target_highest_hp`、`target_nearest`、`target_farthest`、`target_uncontrolled`、`target_controlled`、`enemies_clustered`、`ally_hp_lt_50`、`round_1`）。再用 `tactics_actor(data={sourceRef, form?, versionId?})` 核对形态、面板与真实技能名及行动槽。
+- **定位角色、形态与战术条件表（支持多书现装与本地编辑档）**：先用 `md_battle_report(action="tactics_actors", data={query?})` 筛选参战角色 `actors`（已同时涵盖任意多书现装 `sourceRef` 如 `bound_worldbook:file:...` / `official_worldbook` / `char_archive_book` / `primary_dlc`，以及含 EJS `skillObj` 与多形态的本地编辑档 `dossier:<dossierId>:<branchId>`），并同步获取引擎支持的全部战术条件表 `conditions`（`[{id, label}]`，常用如 `always`、`self_hp_lt_50`、`self_hp_lt_30`、`self_mp_ge_50`、`self_sp_ge_50`、`self_has_debuff`、`target_in_range`、`target_melee`、`target_near_mid`、`target_far`、`target_lowest_hp`、`target_highest_hp`、`target_nearest`、`target_farthest`、`target_uncontrolled`、`target_controlled`、`enemies_clustered`、`ally_hp_lt_50`、`round_1`）。再用 `tactics_actor(data={sourceRef, form?, versionId?})` 核对形态、面板与真实技能名及行动槽。纯官卡（0-canDLC）推演遵循官方 `uid=45` 口径，不强套 `canDLC` 距离/射程命中修正。
 - **跑同骰运对比（最小 `teams / strategies[].gambits` 骨架）**：调用 `md_battle_report(action="simulate", data={teams, strategies, games?, seed?, title?, question?, focusId?, metric?, mechanism?, adjudications?})`：
   ```json
   {
@@ -67,7 +67,7 @@
   - `simulation.blocks` 默认 `summary_compare`、`mechanism_kpis`、`round_replay`、`methodology`；`kpis` 选 2～6 项（版本对比填 `before/after/delta`）；补充观察加 `custom_notes` 与 `customNotes`（最多 8 条，`{topic, summary, highlights?}`）；
   - 额外图表放 `simulation.customBlocks`（最多 6 块）：通用柱图优先 `bar_compare` 动态 `binding`（`strategy_avg_rounds`、`strategy_win_rate`、`strategy_ko_rate`、`strategy_unresolved_rate`、`participant_max_hp`/`mp`/`sp`），特殊口径提交静态 `bar_compare`、`metric_grid` 或 `callout_note` 纯文本声明式数据；
   - 指定 `strategySides:{protagonist:[...], opponent:[...]}` 与 `pairedRolls: true`；代表局 `initial` 可附 `precombatInfo`（原生 `<action_info>` `{战前资源推演}`）；参战者尽量带 `sourceRef` 以便右栏弹技能卡。
-- **回复口径与旧路径**：聊天先答结论再给代表战局与决定性回合，报清角色/版本/开局/实扣数值与每案场次分母；主动区分条目原文、程序实算与待酒馆 LLM 验证部分，单独核对自体中心、距离与范围费，无真日志不写触发；旧手工战报路径保留 `prepare`、`compare`、`preview`、`save`、`list`、`read` 及 `md_open_page(actionInfo=...)`。
+- **回复口径与手动战报（支持本地编辑档 `dossierId` 与多书 `sourceRef`）**：聊天先答结论再给代表战局与决定性回合，报清角色/版本/开局/实扣数值与每案场次分母；主动区分条目原文、程序实算与待酒馆 LLM 验证部分，单独核对自体中心、距离与范围费，无真日志不写触发。手动战报路径 `md_battle_report(action="prepare"|"compare"|"preview"|"save"|"list"|"read", ...)` 与 `md_open_page(actionInfo=...)` 中，`data.sources.characters` 既支持本地编辑档 `{dossierId, branchId?}`，也支持任意多书现装 `sourceRef`（`bound_worldbook:file:...`、`official_worldbook`、`char_archive_book`、`primary_dlc`）或旧 `{uid, source}`；纯官卡（0-canDLC）下自动放宽无 `cw_project_version` 的协议版本校验。
 - **推送后指路**：一句话指出 **`角色档案 → 战报展板`** 的「对照总览」「逐回合回放」或「演练口径与来源」。
 
 ## 四、1–6 阶战力试金石对标与专属机制 Hook 工作流

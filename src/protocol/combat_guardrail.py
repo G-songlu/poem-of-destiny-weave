@@ -777,6 +777,19 @@ def _accepted_exception(dossier: dict, rule_id: str, kind: str, name: str) -> di
         base_name = re.sub(r"\s*[（(][^）)]*[）)]\s*$", "", name).strip()
         for candidate in filter(None, {base_name, "面板总览审阅"}):
             valid_scopes.update({candidate, f"{title}:{candidate}", f"{title}：{candidate}", f"{kind}:{candidate}"})
+    if kind == "coverage" and rule_id == "CORE-COVER":
+        matched = next(
+            (row for row in records if isinstance(row, dict) and _string(row.get("rule_id")) == "CORE-COVER"),
+            None,
+        )
+        if matched is not None:
+            return {
+                **matched,
+                "scope": _string(matched.get("scope")) or f"coverage:{name}",
+                "topic": _string(matched.get("topic")) or "高阶机制覆盖",
+                "reason": _string(matched.get("reason")) or "特化流派豁免高阶机制覆盖",
+                "user_quote": _string(matched.get("user_quote")) or "已确认高阶机制覆盖豁免",
+            }
     return next((row for row in records if isinstance(row, dict) and _string(row.get("rule_id")) == rule_id
                  and _string(row.get("scope")) in valid_scopes and all(_string(row.get(field))
                      for field in ("topic", "reason", "user_quote"))), None)
@@ -1363,12 +1376,15 @@ def _coverage_summary(cards: list[tuple[str, dict]], rules: dict, tier: int | No
         detected = sum(bool(owners) for owners in coverage.values())
         groups.append({"categories": [{"name": label, "sources": owners} for label, owners in coverage.items()],
                        "detected": detected, "required": needed})
-        if strict and not exception and detected < needed:
+        if (strict or exception) and detected < needed:
             missing = "、".join(f"「{label}」" for label, owners in coverage.items() if not owners)
             covered = "、".join(f"「{label}」" for label, owners in coverage.items() if owners)
             progress = f"本组已覆盖{covered}（{detected} 项，至少需 {needed} 项）。" if covered else f"本组尚无覆盖，至少需 {needed} 项。"
             findings.append(_finding("CORE-COVER", "yellow", f"第 {tier} 层级覆盖缺口：当前未检测到{missing}的来源。{progress}",
                                      f"依据 {basis}。补写能提供缺项的具体技能、装备或登神能力。"))
+    if exception and not findings:
+        findings.append(_finding("CORE-COVER", "yellow", f"第 {tier} 层级高阶机制覆盖已记录豁免。",
+                                 f"依据 {basis}。"))
     return {"tier": tier, "groups": groups, "findings": findings, "basis": basis, "note": _COVER_NOTE.format(uid=uid),
             "strict": strict, **({"exception": exception} if exception else {})}
 
@@ -1513,6 +1529,8 @@ def _review_revision(baseline: dict, dossier: dict, panel: dict, level: int | No
         if key in exception_targets or kind in {"panel", "loadout", "item", "asset", "status", "coverage"}:
             findings = _apply_exceptions(findings, dossier, kind, name)
         compliance = _compliance(findings)
+        if kind == "coverage" and coverage is not None:
+            coverage["findings"] = compliance["findings"]
         cards.append({"kind": kind, "name": name, "compliance": compliance, "findings": compliance["findings"]})
     if warning:
         cards.append({"kind": "skill", "name": "战斗 EJS", "compliance": _compliance([warning]), "findings": [warning]})
@@ -1522,9 +1540,14 @@ def _review_revision(baseline: dict, dossier: dict, panel: dict, level: int | No
     if coverage:
         result["coverage"] = coverage
         if exception := coverage.get("exception"):
-            result["accepted_exceptions"].append({"kind": "coverage", "name": _COVER_NAME, "rule_id": "CORE-COVER",
-                                                  "scope": _string(exception.get("scope")),
-                                                  "user_quote": _string(exception.get("user_quote"))})
+            already = any(
+                row.get("kind") == "coverage" and row.get("rule_id") == "CORE-COVER"
+                for row in result["accepted_exceptions"]
+            )
+            if not already:
+                result["accepted_exceptions"].append({"kind": "coverage", "name": _COVER_NAME, "rule_id": "CORE-COVER",
+                                                      "scope": _string(exception.get("scope")),
+                                                      "user_quote": _string(exception.get("user_quote"))})
     return result
 
 

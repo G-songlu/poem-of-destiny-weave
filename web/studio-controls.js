@@ -647,6 +647,530 @@
     { key: "guardrail", group: "低频手动维护", glyph: "shieldCheck", name: "全库合规体检", href: "/?view=workshop&tab=guardrail", description: "按当前世界书规则检查角色与事件。" },
     { key: "submission", group: "低频手动维护", glyph: "package", name: "工坊投稿打包", href: "/?view=workshop&tab=submission", description: "整理作品说明、预览并导出投稿包。" },
   ]);
+  const SELF_UPDATE_STYLE_ID = "studio-self-update-style";
+  const selfUpdateState = {
+    status: null,
+    badgeInitialized: false,
+    autoCheckedThisSession: false,
+    checking: false,
+    applying: false,
+    pollTimer: null,
+    pollAttempts: 0,
+    containers: new Set(),
+  };
+
+  function ensureSelfUpdateStyle() {
+    if (typeof document === "undefined" || document.getElementById(SELF_UPDATE_STYLE_ID)) return;
+    const style = document.createElement("style");
+    style.id = SELF_UPDATE_STYLE_ID;
+    style.textContent = `
+      [data-guide-open] { position: relative; }
+      [data-guide-open].has-update-dot::after {
+        content: "";
+        position: absolute;
+        top: 5px;
+        right: 5px;
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--destiny-gold, #c9a86a) 88%, #fff6e0 12%);
+        box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--destiny-surface, #12172a) 88%, transparent);
+        pointer-events: none;
+      }
+      .studio-self-update {
+        margin-top: 1.05rem;
+        padding-top: .95rem;
+        border-top: 1px solid var(--destiny-hairline, rgba(201, 168, 106, .22));
+        display: grid;
+        gap: .62rem;
+      }
+      .studio-self-update-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: .5rem .8rem;
+      }
+      .studio-self-update-title {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .48rem;
+        min-inline-size: 0;
+      }
+      .studio-self-update-title h3 {
+        margin: 0;
+        font-family: var(--destiny-serif, serif);
+        font-size: 1rem;
+        color: var(--destiny-heading, inherit);
+        line-height: 1.35;
+      }
+      .studio-self-update-ver {
+        font-size: .82rem;
+        color: var(--destiny-muted, inherit);
+        letter-spacing: .02em;
+      }
+      .studio-self-update-new {
+        font-size: .78rem;
+        color: var(--gold-strong, var(--destiny-gold, #c9a86a));
+        padding: .1rem .48rem;
+        border-radius: 999px;
+        border: 1px solid color-mix(in srgb, var(--destiny-gold, #c9a86a) 45%, transparent);
+        background: color-mix(in srgb, var(--destiny-gold, #c9a86a) 11%, transparent);
+      }
+      .studio-self-update-meta,
+      .studio-self-update-msg {
+        margin: 0;
+        font-size: .84rem;
+        line-height: 1.55;
+        color: var(--destiny-muted, inherit);
+      }
+      .studio-self-update-msg[data-tone="warn"] {
+        color: var(--gold-strong, var(--destiny-gold, #c9a86a));
+      }
+      .studio-self-update-notes {
+        margin: 0;
+        padding: .65rem .82rem;
+        border-radius: 8px;
+        border: 1px solid var(--destiny-hairline, rgba(201, 168, 106, .22));
+        background: color-mix(in srgb, var(--destiny-input, transparent) 78%, transparent);
+        font-size: .83rem;
+        line-height: 1.6;
+        color: var(--destiny-text, inherit);
+        white-space: pre-wrap;
+        max-block-size: 11rem;
+        overflow-y: auto;
+      }
+      .studio-self-update-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .55rem;
+      }
+      .studio-self-update-actions .studio-action {
+        min-block-size: 34px;
+      }
+      .studio-self-update-link {
+        display: inline-flex;
+        align-items: center;
+        gap: .3rem;
+        font-size: .83rem;
+        color: var(--gold-strong, var(--destiny-gold, #c9a86a));
+        text-decoration: none;
+        padding: .28rem .42rem;
+        border-radius: 6px;
+      }
+      .studio-self-update-link:hover {
+        background: color-mix(in srgb, var(--destiny-gold, #c9a86a) 10%, transparent);
+      }
+      .studio-self-update-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: .45rem;
+        font-size: .83rem;
+        color: var(--destiny-muted, inherit);
+        cursor: pointer;
+        user-select: none;
+      }
+      .studio-self-update-toggle input {
+        inline-size: 15px;
+        block-size: 15px;
+        accent-color: var(--destiny-gold, #c9a86a);
+        cursor: pointer;
+      }
+      .studio-self-update-confirm {
+        inline-size: min(440px, calc(100% - 2rem));
+        padding: 1.25rem 1.35rem;
+        border-radius: var(--destiny-radius, 12px);
+      }
+      .studio-self-update-confirm h3 {
+        margin: 0 0 .5rem;
+        font-family: var(--destiny-serif, serif);
+        font-size: 1.06rem;
+        color: var(--destiny-heading, inherit);
+      }
+      .studio-self-update-confirm p {
+        margin: 0 0 .9rem;
+        font-size: .86rem;
+        line-height: 1.6;
+        color: var(--destiny-muted, inherit);
+      }
+      .studio-self-update-confirm-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: .55rem;
+      }
+      .studio-self-update-confirm-actions .studio-action {
+        min-block-size: 36px;
+      }
+    `;
+    document.head?.append(style);
+  }
+
+  function applyUpdateBadge(hasUpdate) {
+    if (typeof document === "undefined") return;
+    ensureSelfUpdateStyle();
+    const show = Boolean(hasUpdate);
+    for (const btn of document.querySelectorAll("[data-guide-open]")) {
+      btn.classList.toggle("has-update-dot", show);
+      if (show) {
+        btn.setAttribute("data-has-update", "true");
+      } else {
+        btn.removeAttribute("data-has-update");
+      }
+    }
+  }
+
+  async function requestUpdateJson(url, options = {}) {
+    const response = await fetch(url, {
+      cache: "no-store",
+      ...options,
+      headers: {
+        ...(options.body ? { "Content-Type": "application/json" } : {}),
+        ...(options.headers || {}),
+      },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data?.error || data?.message || `请求失败（${response.status}）`);
+    }
+    return data;
+  }
+
+  async function fetchStatus() {
+    const data = await requestUpdateJson("/api/studio/self-update/status");
+    selfUpdateState.status = data;
+    applyUpdateBadge(Boolean(data?.hasUpdate));
+    renderAllUpdateContainers();
+    return data;
+  }
+
+  async function checkNow({ force = true } = {}) {
+    if (selfUpdateState.checking) return selfUpdateState.status;
+    selfUpdateState.checking = true;
+    renderAllUpdateContainers();
+    try {
+      const data = await requestUpdateJson("/api/studio/self-update/check", {
+        method: "POST",
+        body: JSON.stringify({ force: Boolean(force) }),
+      });
+      selfUpdateState.status = { ...(selfUpdateState.status || {}), ...data };
+      applyUpdateBadge(Boolean(selfUpdateState.status?.hasUpdate));
+      return selfUpdateState.status;
+    } catch (err) {
+      selfUpdateState.status = {
+        ...(selfUpdateState.status || {}),
+        offline: true,
+        message: err?.message || "检查更新失败，请稍后再试。",
+      };
+      return selfUpdateState.status;
+    } finally {
+      selfUpdateState.checking = false;
+      renderAllUpdateContainers();
+    }
+  }
+
+  async function toggleAutoCheck(enabled) {
+    try {
+      const saved = await requestUpdateJson("/api/studio/self-update/settings", {
+        method: "POST",
+        body: JSON.stringify({ autoCheckEnabled: Boolean(enabled) }),
+      });
+      selfUpdateState.status = {
+        ...(selfUpdateState.status || {}),
+        autoCheckEnabled: Boolean(saved?.autoCheckEnabled),
+        message: saved?.autoCheckEnabled ? "已开启每日自动检查更新。" : "已关闭每日自动检查更新，仍可随时手动检查。",
+      };
+    } catch (err) {
+      selfUpdateState.status = {
+        ...(selfUpdateState.status || {}),
+        message: err?.message || "保存自动检查设置失败。",
+      };
+    }
+    renderAllUpdateContainers();
+  }
+
+  function openApplyConfirmDialog(targetVersion) {
+    return new Promise(resolve => {
+      const dialog = document.createElement("dialog");
+      dialog.className = "studio-glass-dialog studio-self-update-confirm";
+      dialog.setAttribute("aria-label", "确认更新命定织谱");
+      const versionLabel = targetVersion ? ` v${escape(targetVersion)}` : "新版本";
+      dialog.innerHTML = `
+        <h3>确认升级到${versionLabel}？</h3>
+        <p>升级前会自动为当前档案与配置创建回滚备份，仅替换程序文件，不会改动您的数据、配置与导出内容。完成后页面将自动重新载入。</p>
+        <div class="studio-self-update-confirm-actions">
+          <button type="button" class="studio-action" data-confirm-cancel>暂不更新</button>
+          <button type="button" class="studio-action studio-action-primary" data-confirm-ok>立即更新并重启</button>
+        </div>
+      `;
+      let settled = false;
+      const finish = confirmed => {
+        if (settled) return;
+        settled = true;
+        if (dialog.open) dialog.close();
+        dialog.remove();
+        resolve(confirmed);
+      };
+      dialog.querySelector("[data-confirm-cancel]")?.addEventListener("click", () => finish(false));
+      dialog.querySelector("[data-confirm-ok]")?.addEventListener("click", () => finish(true));
+      dialog.addEventListener("cancel", event => {
+        event.preventDefault();
+        finish(false);
+      });
+      document.body.append(dialog);
+      dialog.showModal();
+    });
+  }
+
+  function stopUpgradePolling() {
+    if (selfUpdateState.pollTimer) {
+      window.clearTimeout(selfUpdateState.pollTimer);
+      selfUpdateState.pollTimer = null;
+    }
+    selfUpdateState.pollAttempts = 0;
+  }
+
+  function startUpgradePolling(previousVersion, targetVersion) {
+    stopUpgradePolling();
+    const maxAttempts = 45;
+    const poll = async () => {
+      selfUpdateState.pollAttempts += 1;
+      try {
+        const latest = await requestUpdateJson("/api/studio/self-update/status");
+        selfUpdateState.status = latest;
+        const job = latest?.lastJobStatus;
+        const upgraded = Boolean(
+          (latest?.currentVersion && previousVersion && latest.currentVersion !== previousVersion)
+          || (job?.phase === "completed" && (!targetVersion || latest?.currentVersion === targetVersion || job?.currentVersion === targetVersion))
+        );
+        if (upgraded) {
+          selfUpdateState.applying = false;
+          stopUpgradePolling();
+          applyUpdateBadge(false);
+          selfUpdateState.status = {
+            ...latest,
+            hasUpdate: false,
+            message: `已升级到 v${latest.currentVersion || targetVersion}，正在刷新页面……`,
+          };
+          renderAllUpdateContainers();
+          window.setTimeout(() => window.location.reload(), 900);
+          return;
+        }
+        if (job?.phase === "failed") {
+          selfUpdateState.applying = false;
+          stopUpgradePolling();
+          selfUpdateState.status = {
+            ...latest,
+            message: job.message || "升级未能完成，原有文件已保留。",
+          };
+          renderAllUpdateContainers();
+          return;
+        }
+        if (job?.message) {
+          selfUpdateState.status = { ...latest, message: job.message };
+          renderAllUpdateContainers();
+        }
+      } catch {
+        // 服务正在优雅重启期间短暂断开属于正常现象，继续静默等待。
+        selfUpdateState.status = {
+          ...(selfUpdateState.status || {}),
+          message: "服务正在重启并加载新版本，请稍候……",
+        };
+        renderAllUpdateContainers();
+      }
+      if (selfUpdateState.pollAttempts >= maxAttempts) {
+        selfUpdateState.applying = false;
+        stopUpgradePolling();
+        selfUpdateState.status = {
+          ...(selfUpdateState.status || {}),
+          message: "等待重启超时，请手动刷新页面或重新打开命定织谱。",
+        };
+        renderAllUpdateContainers();
+        return;
+      }
+      selfUpdateState.pollTimer = window.setTimeout(poll, 1600);
+    };
+    selfUpdateState.pollTimer = window.setTimeout(poll, 1500);
+  }
+
+  async function applyNow() {
+    const current = selfUpdateState.status || {};
+    if (selfUpdateState.applying || !current.hasUpdate) return;
+    if (current.installMode === "git_dirty" || current.canAutoApply === false) return;
+    const confirmed = await openApplyConfirmDialog(current.latestVersion);
+    if (!confirmed) return;
+
+    selfUpdateState.applying = true;
+    selfUpdateState.status = {
+      ...current,
+      message: "正在备份现有档案并准备升级……",
+    };
+    renderAllUpdateContainers();
+    try {
+      const resp = await requestUpdateJson("/api/studio/self-update/apply", {
+        method: "POST",
+        body: JSON.stringify({ confirmed: true }),
+      });
+      if (resp?.blocked) {
+        selfUpdateState.applying = false;
+        selfUpdateState.status = {
+          ...(selfUpdateState.status || {}),
+          installMode: resp.installMode || "git_dirty",
+          canAutoApply: false,
+          message: resp.message || "检测到本地未提交修改，已自动保护锁定一键升级。",
+        };
+        renderAllUpdateContainers();
+        return;
+      }
+      if (!resp?.ok) {
+        selfUpdateState.applying = false;
+        selfUpdateState.status = {
+          ...(selfUpdateState.status || {}),
+          message: resp?.message || "升级未开始，请稍后再试。",
+        };
+        renderAllUpdateContainers();
+        return;
+      }
+      if (resp.mode === "git_clean" && resp.completed) {
+        selfUpdateState.applying = false;
+        applyUpdateBadge(false);
+        selfUpdateState.status = {
+          ...(selfUpdateState.status || {}),
+          currentVersion: resp.currentVersion || current.currentVersion,
+          hasUpdate: false,
+          message: resp.message || "已拉取新版本并同步宿主技能，重启服务后生效。",
+        };
+        renderAllUpdateContainers();
+        return;
+      }
+      selfUpdateState.status = {
+        ...(selfUpdateState.status || {}),
+        message: resp.message || "正在后台下载并替换程序文件，请稍候……",
+      };
+      renderAllUpdateContainers();
+      startUpgradePolling(current.currentVersion, resp.targetVersion || current.latestVersion);
+    } catch (err) {
+      selfUpdateState.applying = false;
+      selfUpdateState.status = {
+        ...(selfUpdateState.status || {}),
+        message: err?.message || "启动升级失败，原有文件未受影响。",
+      };
+      renderAllUpdateContainers();
+    }
+  }
+
+  function renderUpdateContainer(container) {
+    if (!container || !container.isConnected) return;
+    ensureSelfUpdateStyle();
+    const st = selfUpdateState.status;
+    if (!st) {
+      container.innerHTML = `<section class="studio-self-update" aria-label="版本与更新"><p class="studio-self-update-meta">正在读取当前版本信息…</p></section>`;
+      return;
+    }
+    const currentVer = st.currentVersion ? `v${st.currentVersion}` : "v1.0.0";
+    const hasUpdate = Boolean(st.hasUpdate && st.latestVersion);
+    const isGitDirty = st.installMode === "git_dirty" || st.canAutoApply === false;
+    const hosts = Array.isArray(st.detectedHosts) ? st.detectedHosts.filter(h => h?.installed) : [];
+    const hostLine = hosts.length ? ` · 升级时自动同步宿主技能：${hosts.map(h => h.label).join(" / ")}` : "";
+    const checkedHint = st.checkedAt ? ` · 上次检查：${String(st.checkedAt).slice(0, 10)}` : "";
+    const statusTone = (isGitDirty && hasUpdate) || st.offline ? "warn" : "normal";
+
+    container.innerHTML = `
+      <section class="studio-self-update" aria-label="版本与更新">
+        <div class="studio-self-update-head">
+          <div class="studio-self-update-title">
+            <h3>版本与更新</h3>
+            <span class="studio-self-update-ver">当前 ${escape(currentVer)}</span>
+            ${hasUpdate ? `<span class="studio-self-update-new">发现新版 v${escape(st.latestVersion)}</span>` : ""}
+          </div>
+          <label class="studio-self-update-toggle">
+            <input type="checkbox" data-self-update-auto ${st.autoCheckEnabled !== false ? "checked" : ""}>
+            <span>自动检查更新（每日最多一次）</span>
+          </label>
+        </div>
+        <p class="studio-self-update-meta">${escape(String(st.installModeReason || "本机独立运行模式").replace(/[。.\s]+$/, ""))}${escape(hostLine)}${escape(checkedHint)}</p>
+        ${hasUpdate && st.releaseNotes ? `<div class="studio-self-update-notes">${escape(st.releaseNotes)}</div>` : ""}
+        ${st.message ? `<p class="studio-self-update-msg" data-tone="${statusTone}" role="status">${escape(st.message)}</p>` : ""}
+        <div class="studio-self-update-actions">
+          <button type="button" class="studio-action" data-self-update-check ${selfUpdateState.checking || selfUpdateState.applying ? "disabled" : ""}>
+            ${icon("refresh", 15)}<span>${selfUpdateState.checking ? "正在检查…" : "检查更新"}</span>
+          </button>
+          ${hasUpdate ? `
+            <button type="button" class="studio-action studio-action-primary" data-self-update-apply ${isGitDirty || selfUpdateState.applying ? "disabled" : ""}>
+              ${icon("download", 15)}<span>${selfUpdateState.applying ? "正在升级…" : "立即更新并重启"}</span>
+            </button>
+          ` : ""}
+          ${hasUpdate && st.releaseUrl ? `
+            <a class="studio-self-update-link" href="${escape(st.releaseUrl)}" target="_blank" rel="noopener noreferrer">
+              <span>查看新版日志</span>${icon("external", 14)}
+            </a>
+          ` : ""}
+        </div>
+      </section>
+    `;
+  }
+
+  function renderAllUpdateContainers() {
+    for (const el of [...selfUpdateState.containers]) {
+      if (!el.isConnected) {
+        selfUpdateState.containers.delete(el);
+        continue;
+      }
+      renderUpdateContainer(el);
+    }
+  }
+
+  function bindUpdateContainerEvents(container) {
+    if (container.dataset.selfUpdateBound === "true") return;
+    container.dataset.selfUpdateBound = "true";
+    container.addEventListener("click", event => {
+      if (event.target.closest?.("[data-self-update-check]")) {
+        checkNow({ force: true });
+      } else if (event.target.closest?.("[data-self-update-apply]")) {
+        applyNow();
+      }
+    });
+    container.addEventListener("change", event => {
+      const box = event.target.closest?.("[data-self-update-auto]");
+      if (box) toggleAutoCheck(box.checked);
+    });
+  }
+
+  function mountGuideUpdate(container) {
+    const target = container || document.querySelector("#studio-guide [data-guide-self-update]");
+    if (!target) return;
+    ensureSelfUpdateStyle();
+    selfUpdateState.containers.add(target);
+    bindUpdateContainerEvents(target);
+    renderUpdateContainer(target);
+    fetchStatus().catch(() => {});
+  }
+
+  function initBadge() {
+    if (selfUpdateState.badgeInitialized || typeof window === "undefined") return;
+    selfUpdateState.badgeInitialized = true;
+    ensureSelfUpdateStyle();
+    window.setTimeout(async () => {
+      try {
+        const status = await fetchStatus();
+        if (status?.autoCheckEnabled && status?.cacheStale && !selfUpdateState.autoCheckedThisSession) {
+          selfUpdateState.autoCheckedThisSession = true;
+          await checkNow({ force: false });
+        }
+      } catch {
+        // 离线或静默状态查询失败时保持零打扰。
+      }
+    }, 1200);
+  }
+
+  window.StudioSelfUpdate = Object.freeze({
+    initBadge,
+    mountGuideUpdate,
+    fetchStatus,
+    checkNow,
+  });
+
   window.StudioControls = {
     workshopTools,
     select, setValue, enhanceSelect, enhanceSelects, syncSelect,

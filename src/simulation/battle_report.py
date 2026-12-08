@@ -129,44 +129,229 @@ def _entry_info(entry: dict, content: str) -> dict:
             "contentSHA256": sha256_text(content), "enabled": not bool(entry.get("disable"))}
 
 
+def _dossier_actor_text(dossier: dict, direction: dict, version_snap: dict | None) -> str:
+    source_obj = version_snap if isinstance(version_snap, dict) else direction
+    formal = str(source_obj.get("formal_markdown") or direction.get("formal_markdown") or "").strip()
+    draft = source_obj.get("structured_draft") if isinstance(source_obj.get("structured_draft"), dict) else (
+        direction.get("structured_draft") if isinstance(direction.get("structured_draft"), dict) else {}
+    )
+    parts: list[str] = []
+    if formal:
+        parts.append(formal)
+    if draft:
+        draft_json = json.dumps(draft, ensure_ascii=False, sort_keys=True)
+        if not formal or draft_json not in formal:
+            parts.append(draft_json)
+    return "\n\n".join(parts)
+
+
+def _active_direction_version(direction: dict, requested_vid: str | None = None) -> dict | None:
+    versions = direction.get("versions") or []
+    if not versions:
+        return None
+    if requested_vid:
+        matched = next((v for v in versions if isinstance(v, dict) and v.get("version_id") == requested_vid), None)
+        if matched is None:
+            raise FileNotFoundError(f"找不到指定的本地角色版本 {requested_vid}。")
+        return matched
+    active_vid = direction.get("active_version_id")
+    if active_vid:
+        matched = next((v for v in versions if isinstance(v, dict) and v.get("version_id") == active_vid), None)
+        if matched is not None:
+            return matched
+    return versions[-1] if isinstance(versions[-1], dict) else None
+
+
+def _resolve_actor_worldbook(service, paths: dict, source: str, source_ref: str | None, uid: int | None):
+    from src.domain.knowledge_base import worldbook_entry
+
+    override_paths = {"primary_dlc": service.source_dlc_path} if getattr(service, "source_dlc_path", None) else None
+    merged_paths = {**paths, **(override_paths or {})}
+
+    def _service_books() -> list[tuple[str, Path]]:
+        out: list[tuple[str, Path]] = []
+        if hasattr(service, "character_books"):
+            try:
+                _, extra_books = service.character_books()
+                for role_name, book_path, _ in extra_books:
+                    if book_path:
+                        out.append((role_name, Path(book_path)))
+            except Exception:
+                pass
+        return out
+
+    if source_ref:
+        file_match = re.fullmatch(r"([a-z_]+):file:([^:]+):uid:(0|[1-9][0-9]*)", source_ref)
+        if file_match:
+            role_hint, filename, uid_str = file_match.group(1), file_match.group(2), file_match.group(3)
+            target_uid = int(uid_str)
+            for role_name, book_path in _service_books():
+                if book_path.name == filename and filesystem_path(book_path).exists():
+                    _, book = _book(book_path)
+                    entry, _ = _entry(book, target_uid, book_path)
+                    return role_name, book_path, target_uid, entry
+            if live_root := merged_paths.get("live_data_root"):
+                cand = Path(live_root) / "worlds" / filename
+                if filesystem_path(cand).exists():
+                    _, book = _book(cand)
+                    entry, _ = _entry(book, target_uid, cand)
+                    return role_hint, cand, target_uid, entry
+        role, book_path, resolved_uid, entry = worldbook_entry(source_ref, source_paths=merged_paths)
+        return role, Path(book_path), resolved_uid, entry
+
+    if source in {"official_worldbook", "char_archive_book", "primary_dlc"} or source.startswith("bound_worldbook:"):
+        if uid is None:
+            raise ValueError("选择世界书角色时请提供条目 UID 或完整 sourceRef。")
+        ref = f"{source}:uid:{uid}" if ":uid:" not in source else source
+        return _resolve_actor_worldbook(service, paths, "installed", ref, uid)
+
+    # source == "installed": 按 primary_dlc → 多书 character_books → char_archive_book → official_worldbook 顺序查找
+    candidate_books: list[tuple[str, Path]] = []
+    seen_paths: set[str] = set()
+
+    def _add_book(role_name: str, raw_path) -> None:
+        if not raw_path:
+            return
+        p = Path(raw_path)
+        key = str(p).lower()
+        if key not in seen_paths and filesystem_path(p).exists():
+            seen_paths.add(key)
+            candidate_books.append((role_name, p))
+
+    _add_book("primary_dlc", getattr(service, "source_dlc_path", None) or paths.get("primary_dlc"))
+    if hasattr(service, "character_books"):
+        try:
+            _, extra_books = service.character_books()
+            for role_name, book_path, _ in extra_books:
+                _add_book(role_name, book_path)
+        except Exception:
+            pass
+    _add_book("char_archive_book", paths.get("char_archive_book"))
+    _add_book("official_worldbook", paths.get("official_worldbook"))
+
+    if not candidate_books:
+        raise ValueError("尚未配置所选角色的来源。")
+    if uid is None:
+        raise ValueError("请填写角色 UID。")
+    last_error: Exception | None = None
+    for role_name, book_path in candidate_books:
+        try:
+            _, book = _book(book_path)
+            entry, _ = _entry(book, uid, book_path)
+            return role_name, book_path, uid, entry
+        except FileNotFoundError as exc:
+            last_error = exc
+            continue
+    raise last_error or FileNotFoundError(f"已挂载的世界书中找不到条目 UID {uid} 的完整正文。")
+
+
 def _selected_sources(service, selection: dict) -> tuple[dict, dict]:
     selection = _object(selection, "双方条目和协议版本的选择")
     cfg = getattr(getattr(service, "dossiers", None), "protocol_config", None)
     paths = get_source_paths(cfg) if cfg else get_source_paths()
-    actor_paths = {"installed": service.source_dlc_path or paths.get("primary_dlc") or paths.get("official_worldbook"), "author_base": _AUTHOR_BASE}
-    read_books = {}
+    read_books: dict[str, tuple[str, dict]] = {}
     texts = {}
     actors = []
+    auto_uid_seq = 900_000
     for raw in _items(selection.get("characters"), "参与者条目", 2, 8):
         actor = _object(raw, "参战角色来源")
-        uid = _count(actor.get("uid"), "角色 UID")
-        source = actor.get("source", "installed")
-        if ("character", uid) in texts:
-            raise ValueError(f"角色 UID {uid} 重复。")
-        if source == "save":
+        source = actor.get("source", "dossier" if actor.get("dossierId") else "installed")
+        source_ref = actor.get("sourceRef")
+        if source_ref is not None:
+            source_ref = exact_text(source_ref, "角色来源引用 sourceRef", 512)
+        raw_dossier_id = actor.get("dossierId")
+
+        if source == "dossier" or raw_dossier_id:
+            if not isinstance(raw_dossier_id, str) or not raw_dossier_id.strip():
+                raise ValueError("使用本地编辑档参战时请提供有效的 dossierId。")
+            did = raw_dossier_id.strip()
+            branch_id = str(actor.get("branchId") or "main").strip() or "main"
+            version_id = str(actor.get("versionId") or "").strip() or None
+            dossier = load_dossier(did, dossiers_dir=service.dossiers.dossiers_dir)
+            direction = _direction(dossier, branch_id)
+            snap = _active_direction_version(direction, version_id)
+            text = _dossier_actor_text(dossier, direction, snap)
+            if not text.strip():
+                raise FileNotFoundError(f"本地角色档「{dossier.get('name') or did}」尚无可供推演的正文或构筑内容。")
+            if actor.get("uid") is not None:
+                uid = _count(actor.get("uid"), "角色 UID")
+            else:
+                auto_uid_seq += 1
+                while ("character", auto_uid_seq) in texts:
+                    auto_uid_seq += 1
+                uid = auto_uid_seq
+            if ("character", uid) in texts:
+                raise ValueError(f"角色 UID {uid} 重复。")
+            ver_label = str((snap or {}).get("edit_version") or (snap or {}).get("version_id") or f"rev-{dossier.get('revision', 0)}")
+            info = {
+                "uid": uid,
+                "title": str(dossier.get("name") or did).strip(),
+                "name": str(dossier.get("name") or did).strip(),
+                "version": ver_label,
+                "contentSHA256": sha256_text(text),
+                "enabled": True,
+                "source": "dossier",
+                "dossierId": did,
+                "branchId": branch_id,
+                **({"versionId": snap["version_id"]} if isinstance(snap, dict) and snap.get("version_id") else {}),
+                "file": f"{did}.json",
+                "fileSHA256": sha256_text(text),
+            }
+        elif source == "save":
+            uid = _count(actor.get("uid"), "角色 UID")
+            if ("character", uid) in texts:
+                raise ValueError(f"角色 UID {uid} 重复。")
             info, text = saved_battle_actor(actor, uid)
-        else:
-            if not isinstance(source, str) or source not in actor_paths:
-                raise ValueError("请选择现装版 installed、作者底本 author_base 或指定存档 save。")
+        elif source == "author_base":
+            uid = _count(actor.get("uid"), "角色 UID")
+            if ("character", uid) in texts:
+                raise ValueError(f"角色 UID {uid} 重复。")
             if "saveRef" in actor or "swipe" in actor or "refId" in actor:
                 raise ValueError("要用本局成长面板，请选 save 并指定角色条目和存档行。")
-            path = actor_paths[source]
-            if path is None:
-                raise ValueError("尚未配置所选角色的来源。")
-            if source not in read_books:
-                read_books[source] = _book(path)
-            file_hash, book = read_books[source]
+            path = _AUTHOR_BASE
+            cache_key = str(path).lower()
+            if cache_key not in read_books:
+                read_books[cache_key] = _book(path)
+            file_hash, book = read_books[cache_key]
             entry, text = _entry(book, uid, path)
             info = _entry_info(entry, text)
             info.update(name=extract_character_name(info["title"], {}, text) or info["title"] or str(uid),
                         source=source, file=path.name, fileSHA256=file_hash)
+        else:
+            if not isinstance(source, str) or (
+                source not in {"installed", "official_worldbook", "char_archive_book", "primary_dlc"}
+                and not source.startswith("bound_worldbook:")
+            ):
+                raise ValueError("请选择现装版 installed、本地编辑档 dossier、多书 sourceRef、作者底本 author_base 或指定存档 save。")
+            if "saveRef" in actor or "swipe" in actor or "refId" in actor:
+                raise ValueError("要用本局成长面板，请选 save 并指定角色条目和存档行。")
+            parsed_uid = _count(actor.get("uid"), "角色 UID") if actor.get("uid") is not None else None
+            role_name, book_path, resolved_uid, entry = _resolve_actor_worldbook(service, paths, source, source_ref, parsed_uid)
+            uid = parsed_uid if parsed_uid is not None else resolved_uid
+            if ("character", uid) in texts:
+                raise ValueError(f"角色 UID {uid} 重复。")
+            text = entry.get("content") or ""
+            cache_key = str(book_path).lower()
+            if cache_key not in read_books:
+                read_books[cache_key] = _book(book_path)
+            file_hash, _ = read_books[cache_key]
+            info = _entry_info(entry, text)
+            info["uid"] = uid
+            resolved_ref = source_ref or (
+                f"{role_name}:file:{book_path.name}:uid:{resolved_uid}" if role_name == "bound_worldbook"
+                else f"{role_name}:uid:{resolved_uid}"
+            )
+            info.update(name=extract_character_name(info["title"], {}, text) or info["title"] or str(uid),
+                        source=source, sourceRef=resolved_ref, file=book_path.name, fileSHA256=file_hash)
+
         if "version" in actor and actor["version"] != info["version"]:
             raise DossierConflict(f"角色 UID {uid} 当前选定的是版本 {info['version'] or '无标注'}。")
         texts["character", uid] = text
         actors.append(info)
 
     protocol = _object(selection.get("protocol"), "明确选用的协议")
-    requested = exact_text(protocol.get("version"), "协议版本", 50)
+    raw_requested = protocol.get("version")
+    baseline = None
     if "live_data_root" not in paths:
         official = not paths.get("candlc_framework")
         selected_path = paths.get("official_worldbook" if official else "candlc_framework")
@@ -178,7 +363,30 @@ def _selected_sources(service, selection: dict) -> tuple[dict, dict]:
     if not selected_path:
         raise ValueError("未能读取当前生效战斗协议，请核对酒馆挂载的世界书。")
     protocol_path = Path(selected_path)
+    active_proto = (baseline or {}).get("active_protocol") or {}
+    if raw_requested is None or (isinstance(raw_requested, str) and not raw_requested.strip()):
+        if official:
+            requested = str(active_proto.get("version") or protocol_path.stem or "official")
+        else:
+            requested = exact_text(raw_requested, "协议版本", 50)
+    else:
+        requested = exact_text(raw_requested, "协议版本", 50)
+
     file_hash, book = _book(protocol_path)
+    official_aliases = {
+        protocol_path.stem.casefold(),
+        protocol_path.name.casefold(),
+        "official",
+        "official_worldbook",
+        "官方",
+        "官方协议",
+        "官方基础协议",
+        "官方战斗协议",
+    }
+    for alias in (active_proto.get("version"), active_proto.get("display_name"), (baseline or {}).get("protocol_version")):
+        if isinstance(alias, str) and alias.strip():
+            official_aliases.add(alias.strip().casefold())
+
     rules = []
     for raw_uid in _items(protocol.get("uids"), "协议条目", 1, 12):
         uid = _count(raw_uid, "协议 UID")
@@ -188,10 +396,19 @@ def _selected_sources(service, selection: dict) -> tuple[dict, dict]:
         info = _entry_info(entry, text)
         if not info["enabled"]:
             raise DossierConflict(f"协议条目 UID {uid} 已在酒馆停用，请重新核对。")
-        if not info["version"]:
-            info["version"] = protocol_path.stem
-        if info["version"] != requested:
-            raise DossierConflict(f"协议 UID {uid} 当前版本为 {info['version'] or '无标注'}，请重新核对。")
+        has_explicit_version = bool(info["version"])
+        if has_explicit_version:
+            if info["version"] != requested:
+                raise DossierConflict(f"协议 UID {uid} 当前版本为 {info['version'] or '无标注'}，请重新核对。")
+        else:
+            # 无 cw_project_version（如纯官卡官方世界书）时不再脆弱强绑文件名主干
+            req_cf = requested.casefold()
+            if official or req_cf in official_aliases:
+                info["version"] = requested
+            else:
+                info["version"] = protocol_path.stem
+                if info["version"] != requested:
+                    raise DossierConflict(f"协议 UID {uid} 当前版本为 {info['version'] or '无标注'}，请重新核对。")
         rules.append(info)
         texts["protocol", uid] = text
     return {"characters": actors, "protocol": {"file": protocol_path.name, "version": requested,

@@ -184,13 +184,37 @@ def demo(kind: str, *, baseline_loader=None) -> dict:
         return {"kind": "report", "title": report["title"], "value": report}
     if kind != "build":
         raise ValueError("请选择构筑或战报。")
-    return with_comparisons(_checked_build(_build_demo(), baseline_loader))
+    from src.protocol.auditor import _load_baseline
+
+    baseline = (baseline_loader or _load_baseline)()
+    return with_comparisons(_checked_build(_build_demo(baseline), lambda: baseline))
 
 
-def _build_demo() -> dict:
+def _is_official_only_protocol(baseline: dict | None) -> bool:
+    if not isinstance(baseline, dict):
+        return False
+    active = baseline.get("active_protocol") or {}
+    if active.get("mode") == "official":
+        return True
+    sources = baseline.get("sources") or {}
+    if sources.get("candlc_path") or active.get("candlc"):
+        return False
+    return bool(baseline.get("official_combat_active"))
+
+
+def _build_demo(baseline: dict | None = None) -> dict:
+    official_only = _is_official_only_protocol(baseline)
+    law_percent = 30 if official_only else 50
+    if isinstance(baseline, dict):
+        law_cost_meta = ((baseline.get("ascension_tiers") or {}).get("法则") or {}).get("active_cost") or {}
+        res_pct = law_cost_meta.get("resource_percent") or {}
+        if isinstance(res_pct.get("MP"), (int, float)) and res_pct["MP"] > 0:
+            law_percent = int(res_pct["MP"])
+
     longbow = {
         "name": "穿林一矢", "type": "主动", "quality": "神话", "power": 6400,
-        "costText": "[攻击: 10800 SP]", "tags": ["敏捷", "单体", "有效距离: 远程(8)", "伤害", "战技", "物理"],
+        "costText": "[攻击: 10800 SP]",
+        "tags": ["敏捷", "单体", "伤害", "战技", "物理"] if official_only else ["敏捷", "单体", "有效距离: 远程(8)", "伤害", "战技", "物理"],
         "effects": [{"name": "截击", "text": "对一名敌人射箭，命中后造成物理伤害。"}],
     }
     watch = {
@@ -199,10 +223,14 @@ def _build_demo() -> dict:
     }
     law = {
         "name": "林径折返", "kind": "法则",
-        "costText": "消耗50%最大MP与SP，消耗[攻击]与[动作]，每场战斗限用1次",
+        "costText": f"消耗{law_percent}%最大MP与SP，消耗[攻击]与[动作]，每场战斗限用1次",
         "effects": [
             {"name": "被动·记路", "text": "每回合结束时记下自己的站位，替换先前记录。"},
-            {"name": "主动·归径", "text": "[位移: 6] 上一次记录的站位若无人占据且与自己相距不超过 6 格，可瞬移至该处。"},
+            {"name": "主动·归径", "text": (
+                "若上一次记录的站位未被占据，可立刻瞬移折返至该处，并解除常规地形阻滞。"
+                if official_only else
+                "[位移: 6] 上一次记录的站位若无人占据且与自己相距不超过 6 格，可瞬移至该处。"
+            )},
         ],
     }
     board = {"title": "构筑样板 · 第六层级巡林弓手（守隘）", "lifeTier": 6, "coCreate": True, "plans": [
@@ -212,27 +240,45 @@ def _build_demo() -> dict:
          "skills": [
              longbow,
              {"name": "裂羽贯云", "type": "主动", "quality": "神话", "power": 6200,
-              "costText": "[攻击: 12400 SP]", "tags": ["敏捷", "单体", "有效距离: 远程(10)", "伤害", "战技", "物理"],
+              "costText": "[攻击: 12400 SP]",
+              "tags": ["敏捷", "单体", "伤害", "战技", "物理"] if official_only else ["敏捷", "单体", "有效距离: 远程(10)", "伤害", "战技", "物理"],
               "effects": [{"name": "破甲", "text": "命中后造成物理伤害，本次伤害结算获得 16% 物理穿透。"}]},
              watch,
-             {"name": "沿脊转位", "type": "被动", "quality": "神话", "tags": ["敏捷", "自身", "功能", "位移"],
-              "effects": [{"name": "换位", "text": "[位移: 1] 若射击未命中，本回合下一次主动移动时可沿该方向多移动 1 格。"}]},
+             {"name": "沿脊转位", "type": "被动", "quality": "神话",
+              "tags": ["敏捷", "自身", "功能"] if official_only else ["敏捷", "自身", "功能", "位移"],
+              "effects": [{"name": "换位", "text": (
+                  "若射击未命中，本回合下一次主动移动时可借地形顺势转位抢占掩体。"
+                  if official_only else
+                  "[位移: 1] 若射击未命中，本回合下一次主动移动时可沿该方向多移动 1 格。"
+              )}]},
          ], "ascensions": [law]},
         {"name": "窄道迟滞", "purpose": "在隘口缠住追兵，以护阵争取同伴撤离的时间。",
          "benefit": "减慢追兵的下一次移动，以护阵保护撤离中的同伴。",
          "tradeoff": "牵制射程缩至中程，护阵另占一次动作并支付 MP。",
          "skills": [
              {"name": "绊枝箭", "type": "主动", "quality": "神话", "power": 5250,
-              "costText": "[攻击: 10800 SP]", "tags": ["敏捷", "单体", "有效距离: 中程(5)", "伤害", "减益", "战技", "物理"],
-              "effects": [{"name": "缠足", "text": "命中后造成物理伤害。令目标进行一次敏捷属性检定，"
-                          "初始DC=24+10+1×施加者敏捷，失败则获得[缠足]，移动距离每次减少 1 格（最低为 0），持续 4 回合。"}]},
+              "costText": "[攻击: 10800 SP]",
+              "tags": ["敏捷", "单体", "伤害", "减益", "战技", "物理"] if official_only else ["敏捷", "单体", "有效距离: 中程(5)", "伤害", "减益", "战技", "物理"],
+              "effects": [{"name": "缠足", "text": (
+                  "命中后造成物理伤害。令目标进行一次敏捷DC检定(敏捷+d20≥DC[28])，"
+                  "失败则获得[缠足]（闪避检定 -4、行动受阻），持续 3 回合。"
+                  if official_only else
+                  "命中后造成物理伤害。令目标进行一次敏捷属性检定，"
+                  "初始DC=24+10+1×施加者敏捷，失败则获得[缠足]，移动距离每次减少 1 格（最低为 0），持续 4 回合。"
+              )}]},
              {"name": "枝幕护阵", "type": "主动", "quality": "神话",
-              "costText": "[动作: 7200 MP]", "tags": ["精神", "单体", "有效距离: 中程(4)", "增益", "防护", "法术"],
+              "costText": "[动作: 7200 MP]",
+              "tags": ["精神", "单体", "增益", "防护", "法术"] if official_only else ["精神", "单体", "有效距离: 中程(4)", "增益", "防护", "法术"],
               "effects": [{"name": "枝幕", "text": "给一名友方覆上枝幕，护盾吸收最多 6400 点物理伤害，持续 4 回合或至耗尽。"}]},
              watch,
-             {"name": "收拢队形", "type": "被动", "quality": "神话", "tags": ["单体", "功能", "位移"],
-              "effects": [{"name": "掩护", "text": "[位移: 1] 每回合首次有友方从施加者所在位置主动撤离时，"
-                          "该友方本次移动可沿撤离方向多移动 1 格。"}]},
+             {"name": "收拢队形", "type": "被动", "quality": "神话",
+              "tags": ["单体", "功能"] if official_only else ["单体", "功能", "位移"],
+              "effects": [{"name": "掩护", "text": (
+                  "每回合首次有友方从施加者身侧撤离时，为其提供掩护，令其本次撤离逃跑检定 +4。"
+                  if official_only else
+                  "[位移: 1] 每回合首次有友方从施加者所在位置主动撤离时，"
+                  "该友方本次移动可沿撤离方向多移动 1 格。"
+              )}]},
          ], "ascensions": [law]},
     ]}
     example_skill = {**longbow, "quality": "稀有", "power": 460, "costText": "[攻击: 480 SP]"}

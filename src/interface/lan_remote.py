@@ -619,20 +619,23 @@ _REMOTE_SESSION_PATHS = frozenset({
 
 _READ_PATHS = {"/", "/index.html", "/api/workshop-update", "/api/workshop-update/entry"}
 _READ_PATHS.update("/api/studio/" + endpoint for endpoint in (
-    # 核心档案、主控、面板与立绘只读
-    "sync-stamp", "dossiers", "preferences", "protagonists", "protagonist", "protagonist/official-catalog",
+    # 核心档案、主控、首页、面板与立绘只读
+    "home", "sync-stamp", "dossiers", "preferences", "protagonists", "protagonist", "protagonist/official-catalog",
     "protagonist/opening-archive", "protagonist/partner-candidates", "protagonist/asset",
     "reading-arrangement", "portrait", "portrait-override", "events", "event-graph", "tavern-characters", "tactics/actors", "tactics/actor",
     "dossier", "diff", "showcase", "report-blocks", "cabinet", "proposal", "battles", "source",
     "character-panel", "character-relations", "character-relations/focus", "worldlines", "version", "material",
     # 1) 创作档案 / 构筑 / 灵感抽屉 / 精简阅览只读
-    "lineage/drawer", "lineage/tree", "lineage/rejected-pool", "wo33/condensed/status",
+    "lineage/drawer", "lineage/tree", "lineage/rejected-pool", "wo33/condensed/status", "condensed/status",
     # 2) 战力试金石只读
     "benchmark/roster", "benchmark/reports",
     # 3) 工坊中心只读（含 WO-58 投稿分类规范与草稿箱只读查询，严禁放行写/导出/封面抓图接口）
     "wo27/catalog", "wo27/entry", "wo27/guardrail/baseline", "wo27/guardrail/audit",
-    "wo27/expansion/drafts", "wo27/expansion/draft", "wo27/submission/race-overview",
-    "wo27/submission/tag-spec", "wo27/submission/drafts", "wo27/submission/draft",
+    "wo27/expansion/installed", "wo27/expansion/installed/detail",
+    "wo27/expansion/drafts", "wo27/expansion/draft",
+    "wo27/expansion/draft/versions", "wo27/expansion/draft/version", "wo27/expansion/draft/diff",
+    "wo27/submission/race-overview", "wo27/submission/tag-spec",
+    "wo27/submission/drafts", "wo27/submission/draft",
     # 4) 触发与 Token 透视只读
     "wo34/sources", "wo34/sample-chat",
     # 5) 一致性巡检与事件干跑只读
@@ -648,7 +651,7 @@ _READ_ONLY_POST_PATHS = frozenset("/api/studio/" + endpoint for endpoint in (
     "wo30/memory/compare",
     "wo34/simulate", "wo34/diagnose",
     "wo35/playtest/analyze", "wo35/playtest/step", "wo35/expansion/matrix", "wo35/expansion/mvu-design",
-    "lineage/compare", "lineage/cards", "lineage/borrow/preview",
+    "lineage/compare", "lineage/evolution-compare", "lineage/cards", "lineage/borrow/preview",
     "wo27/guardrail/audit", "wo27/guardrail/batch",
     "wo27/expansion/scan", "wo27/expansion/verify",
     "wo27/submission/race-overview", "wo27/submission/preflight",
@@ -659,7 +662,7 @@ _READ_ONLY_POST_PATHS = frozenset("/api/studio/" + endpoint for endpoint in (
 _PHONE_WRITE_FIELDS = {
     "/api/studio/lineage/drawer/add": {"bucket", "kind", "name", "title", "content", "sourceName", "sourceTier", "tags", "note"},
     "/api/studio/protagonist/action": {"action", "protagonist_id", "rumor_id", "state", "expectedRevision", "operationId"},
-    "/api/studio/wo30/memory/preference": {"id", "title", "content"},
+    "/api/studio/wo30/memory/preference": {"id", "title", "content", "enabled"},
     "/api/studio/wo30/memory/preference/delete": {"id"},
     "/api/studio/wo30/memory/preference/toggle": {"poolEnabled"},
 }
@@ -962,7 +965,12 @@ class _Handler(BaseHTTPRequestHandler):
             return self._error(400, "请求内容无效或过长。")
         action = data.get("action")
         rehearsal = target.path == "/api/studio/rehearsal"
+        protagonist_read = (
+            target.path == "/api/studio/protagonist/action"
+            and action == "growth_view"
+        )
         if (permission_path in _READ_ONLY_POST_PATHS
+                or protagonist_read
                 or (rehearsal and action in ("context", "session_get", "actor_reference", "scenes_list", "preset_selection"))):
             return self._proxy(token, raw)
         if not _phone_write_allowed(permission_path, data):

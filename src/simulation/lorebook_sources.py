@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections import deque
 from functools import lru_cache
 
@@ -13,7 +14,7 @@ from src.domain import asset_index
 from src.domain.asset_index import WORLDBOOK_ROLES as _ROLES, iter_dossiers
 from src.domain.dossier.dossier_worldbook import _dossier_entry
 from src.domain.expansion.directives import parse_expansion_directives
-from src.domain.expansion.draft_store import _read_draft
+from src.domain.expansion.draft_store import _read_draft, resolve_entries_for_compile
 from src.domain.expansion.reference_books import _build_reference_index, _match_directive_target
 from src.domain.knowledge_base import SOURCE_LABELS, _worldbook_rows
 from src.domain.protagonist.exports import export_extended_protagonist
@@ -70,9 +71,13 @@ def _source(source_id, name, kind, pairs, *, world="", filename=""):
     return {"id": source_id, "name": name, "kind": kind, "world": world, "filename": filename, "rows": rows}
 
 
-def _books(service, config, paths, selected=None):
+def _books(service, config, paths, selected=None, *, warnings=None):
     def wanted(key):
         return selected is None or key in selected
+
+    def record_warning(source_id, name, exc):
+        if warnings is not None:
+            warnings.append({"sourceId": source_id, "name": name, "reason": str(exc)})
 
     roles = [resolved for role in _ROLES if wanted(resolved := source_role(role, paths))]
     discover = selected is None or any(key.startswith("book:") for key in selected)
@@ -82,21 +87,36 @@ def _books(service, config, paths, selected=None):
         if book.discovered:
             key = "book:" + path.name
             if wanted(key):
-                yield _source(key, path.stem, "discovered", enumerate(book.entries), world=path.stem, filename=path.name)
+                try:
+                    yield _source(key, path.stem, "discovered", enumerate(book.entries), world=path.stem, filename=path.name)
+                except (OSError, ValueError, KeyError, RecursionError) as exc:
+                    if selected is not None:
+                        raise
+                    record_warning(key, path.stem, exc)
         else:
             label = SOURCE_LABELS[role]
             name = label if path.stem == label else f"{label} · {path.stem}"
-            yield _source(role, name, "installed", enumerate(_worldbook_rows(path)), world=path.stem, filename=path.name)
+            try:
+                yield _source(role, name, "installed", enumerate(_worldbook_rows(path)), world=path.stem, filename=path.name)
+            except (OSError, ValueError, KeyError, RecursionError) as exc:
+                if selected is not None:
+                    raise
+                record_warning(role, name, exc)
 
     if wanted("dossiers"):
-        pairs = []
-        for dossier in iter_dossiers(dossiers_dir=service.dossiers.dossiers_dir):
-            directions = {"main": dossier, **(dossier.get("branches") or {})}
-            for branch, direction in directions.items():
-                entry = _dossier_entry(service, dossier, direction)
-                if entry:
-                    pairs.append((f"{dossier['dossier_id']}:{branch}", entry))
-        yield _source("dossiers", "编辑中角色与事件", "dossiers", pairs)
+        try:
+            pairs = []
+            for dossier in iter_dossiers(dossiers_dir=service.dossiers.dossiers_dir):
+                directions = {"main": dossier, **(dossier.get("branches") or {})}
+                for branch, direction in directions.items():
+                    entry = _dossier_entry(service, dossier, direction)
+                    if entry:
+                        pairs.append((f"{dossier['dossier_id']}:{branch}", entry))
+            yield _source("dossiers", "编辑中角色与事件", "dossiers", pairs)
+        except (OSError, ValueError, KeyError, RecursionError) as exc:
+            if selected is not None:
+                raise
+            record_warning("dossiers", "编辑中角色与事件", exc)
 
     if selected is None or any(k.startswith("protagonist:") for k in selected):
         for item in list_protagonists(protagonists_dir=service.protagonists_dir):
@@ -111,17 +131,32 @@ def _books(service, config, paths, selected=None):
                     key += ":" + save_id
                     name += " · " + (binding.get("chat_file") or save_id)
                 if wanted(key):
-                    fmt = "active_save_worldbook" + (":" + save_id if save_id else "")
-                    exported = export_extended_protagonist(service, record, fmt)
-                    yield _source(key, name, "protagonist", _entries(exported["data"]))
+                    try:
+                        fmt = "active_save_worldbook" + (":" + save_id if save_id else "")
+                        exported = export_extended_protagonist(service, record, fmt)
+                        yield _source(key, name, "protagonist", _entries(exported["data"]))
+                    except (OSError, ValueError, KeyError, RecursionError) as exc:
+                        if selected is not None:
+                            raise
+                        record_warning(key, name, exc)
 
-    folder = service.dossiers.dossiers_dir.parent / "expansions"
-    if folder.is_dir() and (selected is None or any(k.startswith("expansion:") for k in selected)):
+    folder = service.dossiers.dossiers_dir.parent.resolve() / "expansions"
+    if folder.is_dir() and not folder.is_symlink() and (selected is None or any(k.startswith("expansion:") for k in selected)):
         for path in asset_index.expansion_files(folder):
+            if path.is_symlink() or not re.fullmatch(r"[0-9a-f]{32}", path.stem):
+                continue
             key = "expansion:" + path.stem
             if wanted(key):
-                draft = _read_draft(folder, path.stem)
-                yield _source(key, draft["name"] + " · 扩展草案", "expansion", _entries(draft))
+                try:
+                    resolved_entries, draft = resolve_entries_for_compile(
+                        None, service, folder=folder, draft_id=path.stem
+                    )
+                    draft_name = (draft or {}).get("name") or path.stem
+                    yield _source(key, draft_name + " · 扩展草案", "expansion", _entries({"entries": resolved_entries}))
+                except (OSError, ValueError, KeyError, RecursionError) as exc:
+                    if selected is not None:
+                        raise
+                    record_warning(key, path.stem, exc)
 
 
 def _chat_files(paths):
@@ -193,7 +228,7 @@ def _apply_replacements(books):
                 hits, _ = _match_directive_target(name, index)
                 for hit in hits:
                     target = targets.get(hit["uid"])
-                    if target is not None and target is not control:
+                    if target is not None and target is not control and target.get("sourceId") != control.get("sourceId"):
                         target["replacementBy"] = control["sourceName"] + " / " + control["title"]
     return rows
 
@@ -333,13 +368,13 @@ def _tavern_mount_labels(config, paths):
     return labels_by_name, labels_by_stem
 
 
-def _source_catalog(service, config, paths):
+def _source_catalog(service, config, paths, *, warnings=None):
     """构建世界书来源清单与默认勾选列表（自动涵盖酒馆真实启用书与全部已装配现装书）。"""
     from src.simulation.lorebook_simulator import count_tokens
 
     labels_by_name, labels_by_stem = _tavern_mount_labels(config, paths)
     sources = []
-    for book in _books(service, config, paths):
+    for book in _books(service, config, paths, warnings=warnings):
         rows = book["rows"]
         fname = (book.get("filename") or "").casefold()
         world = (book.get("world") or "").casefold()

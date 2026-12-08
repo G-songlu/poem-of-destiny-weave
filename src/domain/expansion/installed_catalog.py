@@ -370,6 +370,8 @@ def _collect_books(
             continue
         targets = [target] if isinstance(target, (str, Path)) else list(target)
         for p in targets:
+            if not isinstance(p, (str, Path)):
+                continue
             path = Path(p)
             if path.is_file():
                 collected.append(
@@ -386,6 +388,8 @@ def _collect_books(
     extra_bound = paths_map.get("bound_worldbooks")
     if isinstance(extra_bound, Sequence) and not isinstance(extra_bound, (str, bytes)):
         for p in extra_bound:
+            if not isinstance(p, (str, Path)):
+                continue
             path = Path(p)
             if path.is_file():
                 collected.append(
@@ -434,6 +438,76 @@ def _collect_books(
             pass
 
     return _dedupe_and_load_books(collected)
+
+
+def collect_bound_worldbook_paths(
+    source_paths: Mapping[str, Any] | None = None,
+    *,
+    service: Any = None,
+    config: Mapping[str, Any] | None = None,
+) -> list[Path]:
+    """收集全部已挂载的独立第三方世界书路径（按物理文件去重，排除已登记的官方/canDLC/主 DLC）。"""
+    excluded: set[Path] = set()
+    candidates: list[Path] = []
+
+    def _norm(p: Path) -> Path:
+        try:
+            return p.resolve()
+        except OSError:
+            return p
+
+    if source_paths is not None:
+        for base_role in ("official_worldbook", "candlc_framework", "primary_dlc"):
+            raw = source_paths.get(base_role)
+            if isinstance(raw, (str, Path)):
+                excluded.add(_norm(Path(raw)))
+        for key in ("bound_worldbook", "bound_worldbooks"):
+            raw = source_paths.get(key)
+            if raw is None:
+                continue
+            items = [raw] if isinstance(raw, (str, Path)) else (list(raw) if isinstance(raw, Sequence) else [])
+            for item in items:
+                if isinstance(item, (str, Path)):
+                    p = Path(item)
+                    if p.is_file():
+                        candidates.append(p)
+
+    if service is not None and hasattr(service, "character_books"):
+        try:
+            _, char_books = service.character_books()
+            for role, path, _ in char_books:
+                p = Path(path)
+                if role in {"official_worldbook", "candlc_framework", "primary_dlc"}:
+                    excluded.add(_norm(p))
+                elif role == "bound_worldbook" and p.is_file():
+                    candidates.append(p)
+        except (OSError, ValueError, RuntimeError):
+            pass
+    elif source_paths is None:
+        cfg = config
+        if cfg is None:
+            try:
+                cfg = load_config()
+            except (OSError, ValueError):
+                cfg = None
+        if cfg is not None:
+            try:
+                for p in attached_content_paths(cfg):
+                    path = Path(p)
+                    if path.is_file():
+                        candidates.append(path)
+            except (OSError, ValueError):
+                pass
+
+    seen: set[Path] = set()
+    out: list[Path] = []
+    for p in candidates:
+        key = _norm(p)
+        if key in excluded or key in seen:
+            continue
+        seen.add(key)
+        out.append(p)
+    return out
 
 
 def _dedupe_and_load_books(raw_books: list[dict[str, Any]]) -> list[dict[str, Any]]:

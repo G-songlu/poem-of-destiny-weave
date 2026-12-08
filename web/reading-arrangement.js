@@ -119,7 +119,7 @@
         }
       });
     }
-    if (arrangement.kind === "character") renderSourceNotes(root, arrangement.sourceNotes);
+    if (arrangement.kind === "character" || arrangement.kind === "lore") renderSourceNotes(root, arrangement.sourceNotes);
   }
 
   window.MingdingReadingArrangement = Object.freeze({ mount, renderParts, eventMarkup });

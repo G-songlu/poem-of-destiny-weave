@@ -26,8 +26,34 @@ SOURCE_ROLES = (
 )
 _CONFIG = (PurePosixPath("config") / "sources.toml").as_posix()
 _DATABASES = ("data/index.sqlite", "data/history_archive/catalog.sqlite")
-_WORK_FILES = (_CONFIG, _DATABASES[0], "data/reports/three_way_merge_report.json")
-_WORK_DIRS = ("data/dossiers", "data/patches", "data/snapshots", "data/history_archive", "dist")
+_WORK_FILES = (
+    _CONFIG,
+    _DATABASES[0],
+    "data/reports/three_way_merge_report.json",
+    "data/studio_preferences.json",
+    "data/wo30_preferences.json",
+    "data/wo36_motifs.json",
+    "data/inspiration_drawer.json",
+    "data/lineage_milestones.json",
+    "data/report_block_library.json",
+    "data/lan_remote_config.json",
+)
+_WORK_DIRS = (
+    "data/dossiers",
+    "data/patches",
+    "data/snapshots",
+    "data/history_archive",
+    "dist",
+    "data/protagonists",
+    "data/expansions",
+    "data/opening-archive",
+    "data/era-legacy",
+    "data/rehearsal",
+    "data/submission_drafts",
+    "data/reading-arrangements",
+    "data/condensed-arrangements",
+    "data/benchmark",
+)
 _PROGRAM_FILES = ("LICENSE", "README.md", "start_ui.bat", "启动命定织谱（无黑框）.vbs", "一键创建桌面快捷方式.bat",
                   "integrations/dsh/install.py", "integrations/dsh/dsh_profile.py", "integrations/dsh/README.md",
                   "integrations/dsh/attach_sidebar.py", "integrations/dsh/sidebar/package.json", "integrations/dsh/sidebar/index.js",

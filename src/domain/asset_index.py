@@ -65,11 +65,53 @@ def service_source_paths(service, *, paths=None):
 
 def neighboring_worldbooks(paths):
     """The expansion matrix also compares standalone books next to its configured anthology."""
-    primary = paths.get("primary_dlc")
-    if primary is None:
+    if not isinstance(paths, dict):
         return ()
-    excluded = {p.resolve() for p in paths.values() if isinstance(p, Path)}
-    return tuple(p for p in regular_files(primary.parent, "*.json") if p.resolve() not in excluded)
+    folders, seen_folders = [], set()
+
+    def add_folder(folder):
+        if isinstance(folder, Path):
+            try:
+                resolved = folder.resolve()
+            except OSError:
+                return
+            if resolved not in seen_folders and folder.is_dir():
+                seen_folders.add(resolved)
+                folders.append(folder)
+
+    primary = paths.get("primary_dlc")
+    if isinstance(primary, Path):
+        add_folder(primary.parent)
+    else:
+        for role in ("official_worldbook", "candlc_framework", "char_archive_book",
+                     "database_worldbook", "haewood_db", "summary_worldbook"):
+            candidate = paths.get(role)
+            if isinstance(candidate, Path) and candidate.suffix.lower() == ".json":
+                add_folder(candidate.parent)
+        live_root = paths.get("live_data_root")
+        if isinstance(live_root, Path):
+            add_folder(live_root / "worlds")
+
+    if not folders:
+        return ()
+    excluded = set()
+    for p in paths.values():
+        if isinstance(p, Path):
+            try:
+                excluded.add(p.resolve())
+            except OSError:
+                pass
+    found, seen_files = [], set()
+    for folder in folders:
+        for p in regular_files(folder, "*.json"):
+            try:
+                resolved = p.resolve()
+            except OSError:
+                continue
+            if resolved not in excluded and resolved not in seen_files:
+                seen_files.add(resolved)
+                found.append(p)
+    return tuple(found)
 
 
 def worldbook_rows(path):

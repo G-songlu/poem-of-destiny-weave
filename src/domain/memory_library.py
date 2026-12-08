@@ -14,10 +14,8 @@ from uuid import uuid4
 from src.domain.character.build_fields import battle_style, clean_text
 from src.domain.character.character_panel import _authored_traits, _LABEL, primary_chat_identity
 from src.protocol.combat_guardrail import _effects, _panel_tier, _revision_inputs, _tags
-from src.protocol.dossier_guardrail import _combat_fields
-from src.domain.asset_index import iter_dossiers
 from src.domain.dossier.dossier_store import _atomic_write, _dossier_write_lock
-from src.domain.dossier.dossier_workflow import _catalog_kind, exact_text, view_url
+from src.domain.dossier.dossier_workflow import exact_text, view_url
 from src.domain.entry_reader import _FENCE, _NON_READING, _EJS, reading_view
 from src.domain.knowledge_base import installed_character_shortcuts, worldbook_entry
 from src.domain.preferences_store import _compact, _enabled, _id
@@ -131,7 +129,7 @@ def _profile(name: str, title: str, content: str, draft_json: str, tagline: str 
     return {
         'race': race or clean_text(authored_race)[:120], 'profession': profession or identity,
         'lifeTier': tier or parse_life_tier(panel.get('lifeTier')) or explicit_tier, 'level': level or explicit_level,
-        'styles': [], 'themes': themes, 'writingThemes': [],
+        'themes': themes, 'writingThemes': [],
         'skills': list(skills.values()),
         'hasTextProse': bool(prose_stripped),
         'hasStaticSkills': bool(skills),
@@ -211,26 +209,6 @@ def read_preference_pool(path) -> tuple[bool, list[dict]]:
         row['enabled'] = _enabled(row.get('enabled', True))
     return pool_enabled, rows
 
-_FINALIZED_DOSSIER_STATUSES = {'archived', 'finalized', 'published', 'done'}
-
-
-def _is_finalized_dossier(dossier: dict) -> bool:
-    if not isinstance(dossier, dict):
-        return False
-    if dossier.get('include_in_collection') is True:
-        return True
-    if str(dossier.get('status') or '').strip().lower() in _FINALIZED_DOSSIER_STATUSES:
-        return True
-    branches = dossier.get('branches')
-    if isinstance(branches, dict):
-        main_branch = branches.get('main')
-        if isinstance(main_branch, dict):
-            if main_branch.get('include_in_collection') is True:
-                return True
-            if str(main_branch.get('status') or '').strip().lower() in _FINALIZED_DOSSIER_STATUSES:
-                return True
-    return False
-
 
 class MemoryLibrary:
     def __init__(self, service):
@@ -263,7 +241,7 @@ class MemoryLibrary:
         installed = installed_character_shortcuts(config, books, include_build=True,
                                                   save_relations=relations,
                                                   tier_for_level=lambda level: _panel_tier(level, baseline))
-        foreign_refs = {row['sourceRef'] for row in installed if row['ownership'] != 'original'}
+        # OC 灵感库与防撞车严格仅纳酒馆现装原创角色，排除本地 data/dossiers/ 草稿。
         result = []
         for row in installed:
             if row['ownership'] != 'original':
@@ -275,57 +253,9 @@ class MemoryLibrary:
                 continue
             data = _profile(name, entry.get('comment') or name, entry.get('content') or '', '{}')
             result.append({**data, 'name': name, 'sourceRef': ref, 'dossierId': None,
-                           '_dossierUpdatedAt': '', '_isMotifEligible': True,
                            'lifeTier': data['lifeTier'] or row.get('lifeTier'), 'level': data['level'] or row.get('panelLevel'),
                            'url': _local_url(view_url(port=service.port, sourceRef=ref, panelFrom='entry'))})
 
-        refs = {row['sourceRef']: row for row in result}
-        for dossier in iter_dossiers(dossiers_dir=service.dossiers.dossiers_dir):
-            name, dossier_id = clean_text(dossier.get('name')), dossier['dossier_id']
-            if not name or _catalog_kind(dossier) != 'character':
-                continue
-            binding = (dossier.get('tavern_binding') or {}).get('ref')
-            origin_ref = dossier.get('origin_source_ref')
-            if binding in foreign_refs or (not binding and origin_ref in foreign_refs):
-                continue
-            original = refs.get(binding)
-            content, draft = _combat_fields(dossier)
-            draft_narrative = []
-            if isinstance(draft, dict):
-                profile_obj = draft.get('viewerProfile') if isinstance(draft.get('viewerProfile'), dict) else {}
-                for val in (
-                    draft.get('backgroundInfo'),
-                    draft.get('personality'),
-                    draft.get('mainContent'),
-                    draft.get('foldedContent'),
-                    profile_obj.get('entranceQuote'),
-                ):
-                    cleaned = clean_text(val)
-                    if cleaned and cleaned not in content:
-                        draft_narrative.append(cleaned)
-            data = _profile(name, name, content, json.dumps(draft, ensure_ascii=False),
-                            clean_text(dossier.get('tagline')), tuple(draft_narrative))
-            dossier_updated_at = str(dossier.get('updated_at') or '')
-            finalized = _is_finalized_dossier(dossier)
-            data = {**data, 'name': name, 'sourceRef': None, 'dossierId': dossier_id,
-                    '_dossierUpdatedAt': dossier_updated_at, '_isMotifEligible': finalized,
-                    'url': _local_url(view_url(dossier_id, port=service.port))}
-            if original is not None and original['dossierId'] is None:
-                original.update(dossierId=dossier_id, dossierUrl=data['url'], _dossierUpdatedAt=dossier_updated_at)
-                for field in ('lifeTier', 'level', 'race', 'profession'):
-                    original[field] = original[field] or data[field]
-                for field in ('styles', 'themes', 'writingThemes'):
-                    original[field] = list(dict.fromkeys([*original[field], *data[field]]))
-                names = {card['name'] for card in original['skills']}
-                original['skills'] = original['skills'] + [card for card in data['skills'] if card['name'] not in names]
-                original['hasTextProse'] = original['hasTextProse'] or data['hasTextProse']
-                original['hasStaticSkills'] = bool(original['skills'])
-                original['hasEjsScript'] = original['hasEjsScript'] or data['hasEjsScript']
-                original['_proseLen'] = max(original['_proseLen'], data['_proseLen'])
-                original['_proseDigest'] = sha256_text(original['_proseDigest'] + '\n' + data['_proseDigest'])[:16]
-                original['_evidence'] += ' ' + data['_evidence']
-            else:
-                result.append(data)
         for row in result:
             row['lifeTier'] = row['lifeTier'] or _panel_tier(row['level'], baseline)
             row['hasStaticSkills'] = bool(row['skills'])
@@ -377,12 +307,8 @@ class MemoryLibrary:
         tagged_count = 0
         prose_count = 0
         skipped_portrait_only = 0
-        skipped_drafts = 0
 
         for row in rows:
-            if not row.get('_isMotifEligible', True):
-                skipped_drafts += 1
-                continue
             if row.get('profileState') == 'portrait_only':
                 skipped_portrait_only += 1
                 continue
@@ -394,13 +320,8 @@ class MemoryLibrary:
                 continue
             tagged_count += 1
             recorded_digest = next((digests[key] for key in refs if isinstance(digests.get(key), str) and digests[key]), None)
-            if recorded_digest is not None:
-                if row.get('_proseDigest') != recorded_digest:
-                    changed.append({'name': row['name'], 'ref': primary_ref, 'reason': '正文设定已更新'})
-            elif row.get('dossierId') and last_dt is not None:
-                dossier_dt = _parse_iso_dt(row.get('_dossierUpdatedAt'))
-                if dossier_dt is not None and dossier_dt > last_dt:
-                    changed.append({'name': row['name'], 'ref': primary_ref, 'reason': '本地档案在最近一次归纳后已更新'})
+            if recorded_digest is not None and row.get('_proseDigest') != recorded_digest:
+                changed.append({'name': row['name'], 'ref': primary_ref, 'reason': '正文设定已更新'})
 
         return {
             'lastUpdatedAt': last_updated_at,
@@ -410,7 +331,7 @@ class MemoryLibrary:
             'taggedCount': tagged_count,
             'proseCharacterCount': prose_count,
             'skippedPortraitOnlyCount': skipped_portrait_only,
-            'skippedDraftCount': skipped_drafts,
+            'skippedDraftCount': 0,
         }
 
     def dispatch(self, action, args, *, created_by):
@@ -556,13 +477,13 @@ class MemoryLibrary:
         matches = []
         rows = self._tagged_characters(self._rules(), state)
         for row in rows:
-            for label in [*row['styles'], *row['themes'], *row['writingThemes'], row['profession'],
+            for label in [*row['themes'], *row['writingThemes'], row['profession'],
                           *(skill['name'] for skill in row['skills'])]:
                 key = _key(label)
                 if len(key) >= 2 and key in concept_key:
                     words.setdefault(key, label)
         for row in rows:
-            values = [*row['styles'], *row['themes'], *row['writingThemes'], row['profession']]
+            values = [*row['themes'], *row['writingThemes'], row['profession']]
             values.extend(value for skill in row['skills'] for value in (skill['name'], *skill['tags']))
             labels = {_key(value): value for value in values if value}
             matched = [label for word in words.values() if (label := _keyword_match(word, labels, row['_evidence']))]
@@ -602,12 +523,16 @@ class MemoryLibrary:
         overrides = overrides or {}
         lines = []
         for row in rows:
+            if not row.get("enabled", True):
+                continue
             title = _compact(row["title"], 120)
             if row["id"] in overrides:
                 reason = _compact(overrides[row["id"]], 4000)
                 lines.append(f'- 本项目豁免：{title}' + (f'（{reason}）' if reason else ''))
             else:
                 lines.append(f'- {title}：{_compact(row["content"], 4000)}')
+        if not lines:
+            return ''
         return '\n'.join(['【个人长期偏好与避雷池 · 优先于系统内置通用准则，仅次于单项目豁免】', *lines])
 
     def _preference_view(self, pool_enabled: bool, rows: list[dict]) -> dict:

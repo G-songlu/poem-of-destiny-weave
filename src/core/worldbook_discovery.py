@@ -531,9 +531,43 @@ def active_tavern_worldbooks(config: Mapping[str, Any]) -> dict:
     info = info if isinstance(info, dict) else {}
     chat = _configured_path(config, "chats_dir")
     card, card_name, main = discover_official_character_card(config)
-    names = {n for n in (card.stem if card else "", card_name, chat.name if chat else "") if n}
+    preferred = [n for n in (card.stem if card else "", card_name, chat.name if chat else "") if n]
+    names = set(preferred)
+    card_names = {n for n in (card.stem if card else "", card_name) if n}
     matches = [row for row in info.get("charLore") or [] if isinstance(row, dict) and row.get("name") in names]
-    extra = matches[0].get("extraBooks") if len(matches) == 1 else []
+    extra: list[str] = []
+    if len(matches) == 1:
+        raw_extra = matches[0].get("extraBooks")
+        if isinstance(raw_extra, list):
+            extra = list(raw_extra)
+    elif len(matches) > 1:
+        by_name: dict[str, list[dict]] = {}
+        for row in matches:
+            by_name.setdefault(str(row.get("name") or ""), []).append(row)
+        # 若同一精准名称在 charLore 中出现多条互相冲突的记录，则保持保守不擅自合并扩权
+        if len(by_name) == 1:
+            extra = []
+        else:
+            picked_rows: list[dict] = []
+            for key in preferred:
+                group = by_name.get(key)
+                if not group:
+                    continue
+                if len(group) > 1:
+                    picked_rows = []
+                    break
+                row = group[0]
+                raw_extra = row.get("extraBooks")
+                if key in card_names and isinstance(raw_extra, list) and raw_extra:
+                    picked_rows = [row]
+                    break
+                picked_rows.append(row)
+            for row in picked_rows:
+                raw_extra = row.get("extraBooks")
+                if isinstance(raw_extra, list):
+                    for item in raw_extra:
+                        if isinstance(item, str) and item not in extra:
+                            extra.append(item)
     def paths(values):
         if not root or not isinstance(values, list):
             return ()
@@ -681,7 +715,7 @@ def discover_worldbooks(config: Mapping[str, Any], *, roles: Iterable[str] | Non
         if (book := _bound_book(path, config, selected)) is not None:
             books.append(book)
     if _BOUND in selected:
-        seen = {book.filename for book in books if book.role == _BOUND}
+        seen = {book.filename for book in books}
         for path in bound:
             if path.name in seen or _attached_role(path, config) in ("primary_dlc", "official_worldbook"):
                 continue
@@ -723,7 +757,10 @@ def resolve_worldbook_reference(ref_id: str, config: Mapping[str, Any]) -> tuple
     if len(parts) != 5 or parts[3] != "uid" or not _UID.fullmatch(parts[-1]):
         raise ValueError("请选择检索结果中带明确文件名的世界书条目。")
     role, _, filename, _, uid = parts
-    if role not in {*_NAMES, _BOUND} or not _safe_leaf(filename) or not filename.endswith(".json"):
+    lower_name = filename.casefold()
+    if role not in {*_NAMES, _BOUND} or not _safe_leaf(filename) or not (
+        lower_name.endswith(".json") or (role == "official_worldbook" and lower_name.endswith(".png"))
+    ):
         raise ValueError("请选择检索结果中带明确文件名的世界书条目。")
     configured = _configured_path(config, role)
     bound = next((path for path in _bound_paths(config) if path.name == filename
@@ -738,6 +775,28 @@ def resolve_worldbook_reference(ref_id: str, config: Mapping[str, Any]) -> tuple
             book = _bound_book(bound, config, {role})
     elif role == _BOUND:
         book = None
+    elif role == "official_worldbook" and lower_name.endswith(".png"):
+        discovered_official = discover_official_worldbook_path(config)
+        png_path = None
+        for cand in (configured, discovered_official):
+            if cand is not None and cand.name == filename and file_info(cand):
+                png_path = cand
+                break
+        if png_path is None and (root := _live_root(config)):
+            cand = root / "characters" / filename
+            if file_info(cand):
+                png_path = cand
+        book = None
+        if png_path is not None:
+            entries = _entries(png_path)
+            if entries:
+                card_ver = ""
+                if info := file_info(png_path):
+                    try:
+                        _, card_ver = _png_asset(png_path, _file_stamp(info))
+                    except (OSError, ValueError):
+                        card_ver = ""
+                book = DiscoveredWorldbook(role, png_path.name, card_ver or None, entries)
     else:
         version = _version(role, filename)
         if version is None:

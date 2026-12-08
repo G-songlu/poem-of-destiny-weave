@@ -94,10 +94,17 @@ def _configured_sources(root: Path, card: str, books: dict[str, str], save: str 
 
 
 def detect_data_roots():
+    home = Path.home()
     candidates = []
     if roaming := os.environ.get("APPDATA"):
         candidates.append(Path(roaming) / "com.tauritavern.client/data/default-user")
-    for base in (Path.cwd(), Path.cwd().parent, Path.home(), Path.home() / "Documents"):
+    if xdg_data := os.environ.get("XDG_DATA_HOME"):
+        candidates.append(Path(xdg_data) / "com.tauritavern.client/data/default-user")
+    candidates.extend((
+        home / "Library/Application Support/com.tauritavern.client/data/default-user",
+        home / ".local/share/com.tauritavern.client/data/default-user",
+    ))
+    for base in (Path.cwd(), Path.cwd().parent, home, home / "Documents"):
         candidates.extend((base / "data/default-user", base / "SillyTavern/data/default-user",
                            base / "SillyTavern/public"))
     return list(dict.fromkeys(resolve_local_path(p) for p in candidates if (p / "characters").is_dir()))
@@ -149,7 +156,8 @@ def select_sources() -> bool:
             return False
         card = resolve_local_path(card_path)
         if card.parent.name.casefold() != "characters":
-            raise ValueError("请在酒馆用户目录的 characters 文件夹里选择已安装的角色卡。")
+            messagebox.showerror("未连接酒馆", "请在酒馆用户目录的 characters 文件夹里选择已安装的角色卡。", parent=window)
+            return False
         root = card.parent.parent
         while True:
             book_path = filedialog.askopenfilename(parent=window, initialdir=str(root / "worlds" if (root / "worlds").is_dir() else root),
@@ -158,7 +166,8 @@ def select_sources() -> bool:
             if not book_path:
                 try:
                     create_config(root, card.name, {})
-                except ValueError:
+                except ValueError as exc:
+                    messagebox.showerror("未连接酒馆", str(exc), parent=window)
                     return False
                 return True
             book = resolve_local_path(book_path)

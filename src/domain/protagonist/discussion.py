@@ -9,8 +9,9 @@ from pathlib import Path
 from typing import Any
 from unicodedata import normalize
 
+from src.domain import asset_index
 from src.domain.dossier.dossier_store import DossierConflict, _atomic_write, _dossier_write_lock, _now_iso
-from src.core.safety import assert_writable_path, filesystem_path, get_database_worldbook_path, get_source_paths, load_config
+from src.core.safety import assert_writable_path, filesystem_path, get_database_worldbook_path, get_source_paths, load_config, sha256_text
 
 from .normalization import decision_status, DECISION_STATUSES, _clean_str
 from .store import (
@@ -211,20 +212,36 @@ def tavern_discussion_preview(record: dict, *, config: dict | None = None) -> di
     sources = []
     chats = paths.get("chats_dir")
     if chats:
+        chats_root = filesystem_path(chats)
+        all_chats = asset_index.chat_files(chats)
+        by_save_id = {asset_index.chat_save_id(p, chats): p for p in all_chats}
         for bind in record.get("save_bindings") or []:
-            filename = _clean_str(bind.get("chat_file")) if isinstance(bind, dict) else ""
-            if not filename or "/" in filename or "\\" in filename or not filename.casefold().endswith(".jsonl"):
+            if not isinstance(bind, dict):
                 continue
-            path = filesystem_path(chats / filename)
+            save_id = _clean_str(bind.get("save_id"))
+            filename = _clean_str(bind.get("chat_file"))
+            path = by_save_id.get(save_id) if save_id else None
+            if path is None and filename and "/" not in filename and "\\" not in filename and filename.casefold().endswith(".jsonl"):
+                candidates = [p for p in all_chats if p.name == filename]
+                if save_id:
+                    legacy_sid = "tavern-save-" + sha256_text(filename)[:12]
+                    if save_id == legacy_sid:
+                        path = next((p for p in candidates if filesystem_path(p).parent == chats_root),
+                                    candidates[0] if len(candidates) == 1 else None)
+                elif len(candidates) == 1:
+                    path = candidates[0]
+                elif candidates:
+                    path = next((p for p in candidates if filesystem_path(p).parent == chats_root), None)
+            if path is None:
+                continue
+            disk = filesystem_path(path)
             try:
-                if path.resolve().parent != filesystem_path(chats).resolve():
-                    continue
-                info = path.stat()
-                rows = _discussion_from_chat(path, (info.st_ino, info.st_size, info.st_mtime_ns))
+                info = disk.stat()
+                rows = _discussion_from_chat(disk, (info.st_ino, info.st_size, info.st_mtime_ns))
             except (OSError, ValueError, RecursionError):
                 continue
             if rows is not None:
-                sources.append(("酒馆讨论表", filename, rows))
+                sources.append(("酒馆讨论表", path.name, rows))
     if not sources and (worldbook := get_database_worldbook_path(paths)):
         try:
             rows = _discussion_from_worldbook(worldbook, record.get("name", ""))

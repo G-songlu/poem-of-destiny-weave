@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import re
+from copy import deepcopy
 from datetime import datetime, timezone
 from functools import cache
 from pathlib import Path
@@ -72,6 +74,7 @@ class StudioService:
         patches_dir: Path = PATCHES_DIR, dist_dir: Path = DIST_DIR, source_dlc_path: Path | None = None,
         port: int = 18473, report_blocks_path: Path | None = None,
         protagonists_dir: Path | None = None, opening_archive_dir: Path | None = None,
+        workshop_updates=None,
     ):
         from src.domain.protagonist.opening_archive import default_opening_archive_dir
         from src.domain.protagonist.store import default_protagonists_dir
@@ -86,14 +89,73 @@ class StudioService:
         self.report_blocks_path = report_blocks_path if report_blocks_path is not None else dossiers_dir.parent / "report_block_library.json"
         self.protagonists_dir = protagonists_dir if protagonists_dir is not None else default_protagonists_dir(dossiers_dir)
         self.opening_archive_dir = opening_archive_dir if opening_archive_dir is not None else default_opening_archive_dir(dossiers_dir)
+        self._workshop_updates = workshop_updates
+
+    @staticmethod
+    def _attach_base_snapshot(binding: dict, entry: dict, filename: str, content_sha: str) -> dict:
+        """在 tavern_binding 上留存原件基准快照与工坊身份键，供三方合并与原条停用复燃巡检使用。"""
+        enriched = dict(binding)
+        enriched["base_entry"] = deepcopy(entry)
+        enriched["base_sha256"] = content_sha.lower()
+        enriched["source_file"] = filename
+        extra = entry.get("extra") if isinstance(entry.get("extra"), dict) else {}
+        ext = entry.get("extensions") if isinstance(entry.get("extensions"), dict) else {}
+        cw_project_id = extra.get("cw_project_id") or ext.get("cw_project_id") or entry.get("cw_project_id") or ""
+        cw_entry_key = extra.get("cw_entry_key") or ext.get("cw_entry_key") or entry.get("cw_entry_key") or ""
+        if cw_project_id:
+            enriched["cw_project_id"] = str(cw_project_id)
+        if cw_entry_key:
+            enriched["cw_entry_key"] = str(cw_entry_key)
+        return enriched
+
+    def workshop_updates_instance(self):
+        if self._workshop_updates is not None:
+            return self._workshop_updates
+        from src.core.scanner import DLC_RAW_SNAPSHOT_PATH
+        from src.domain.workshop.workshop_updates import WorkshopUpdates
+
+        live_dlc = self.source_dlc_path
+        if live_dlc is None:
+            try:
+                live_dlc = get_source_paths().get("primary_dlc")
+            except (OSError, ValueError, KeyError):
+                live_dlc = None
+        root = self.dossiers.dossiers_dir.parent / "snapshots" / "workshop-updates"
+        dist_root = self.dist_dir / "workshop-updates"
+        params = inspect.signature(WorkshopUpdates.__init__).parameters
+        kwargs: dict = {"initial_snapshot": DLC_RAW_SNAPSHOT_PATH if self.source_dlc_path is None else None}
+        if "dossiers_dir" in params:
+            kwargs["dossiers_dir"] = self.dossiers.dossiers_dir
+        if "discover_books" in params:
+            kwargs["discover_books"] = self.source_dlc_path is None
+        return WorkshopUpdates(live_dlc, self.patches_dir, root, dist_root, **kwargs)
+
+    def adopt_manual_workshop_edit(self, args: dict) -> dict:
+        workshop = self.workshop_updates_instance()
+        book_key = str(args.get("bookKey") or args.get("book_key") or "").strip()
+        uid = args.get("uid")
+        if not book_key or uid is None or str(uid).strip() == "":
+            raise ValueError("收编旧酒馆手改条目需要指定 bookKey 与 uid。")
+        old_book = args.get("oldOriginalBook") or args.get("payload")
+        if isinstance(old_book, dict) and "oldOriginalBook" in old_book and isinstance(old_book["oldOriginalBook"], dict):
+            old_book = old_book["oldOriginalBook"]
+        return workshop.adopt_manual_edit(
+            book_key,
+            uid,
+            old_original_book=old_book if isinstance(old_book, dict) else None,
+            name=args.get("name"),
+        )
 
     def _with_preferences(self, result: dict, dossier_id: str | None, *, stage_rules: bool = False) -> dict:
+        if not isinstance(result, dict):
+            return result
         text = self.preferences.active_text(dossier_id)
         if text:
             field = "combat_guardrail_card" if result.get("combat_guardrail_card") else (
                 "rules_text" if stage_rules else "creative_guardrails")
             previous = result.get(field)
-            result[field] = f"{previous}\n\n{text}" if previous else text
+            if not (isinstance(previous, str) and text in previous):
+                result[field] = f"{previous}\n\n{text}" if previous else text
         return result
 
     def source_project_state(self, ref_id: str) -> dict:
@@ -204,6 +266,32 @@ class StudioService:
             return set_preference_pool_enabled(self, args["enabled"])
         if action == "view":
             return self.preference_page(args)
+        if action == "source_exception":
+            if not args.get("sourceRef") and not str(args.get("dossierId") or "").startswith("src_"):
+                raise ValueError("请指定酒馆现装角色 sourceRef。")
+            if args.get("confirmed") is not True:
+                raise ValueError("记录或撤销现装角色构筑豁免前，请先取得玩家明确确认。")
+            quote = exact_text(args.get("userQuote"), "玩家确认构筑豁免的原话", 3000)
+            rule_id = args.get("ruleId") or args.get("rule_id")
+            if not isinstance(rule_id, str) or not rule_id.strip():
+                raise ValueError("请指定要豁免或撤销的规则 ruleId。")
+            raw_exc_action = str(args.get("exceptionAction") or "add").strip().lower()
+            exc_action = "add" if raw_exc_action in {"", "add", "accept"} else raw_exc_action
+            exc_body = {
+                "action": exc_action,
+                "rule_id": rule_id.strip(),
+                "reason": str(args.get("reason") or quote).strip(),
+            }
+            if args.get("scope") is not None:
+                exc_body["scope"] = args["scope"]
+            if args.get("topic") is not None:
+                exc_body["topic"] = args["topic"]
+            elif exc_action == "add":
+                exc_body["topic"] = str(args.get("scope") or rule_id).strip()
+            for src_key in ("sourceRef", "dossierId", "saveId", "expectedRevision"):
+                if args.get(src_key) is not None:
+                    exc_body[src_key] = args[src_key]
+            return self.dossier_exception(exc_body)
         if action == "save_override" and args.get("sourceRef"):
             dossier_id = self._source_project(args)["dossierId"]
         if action in {"list_inbox", "upsert_inbox", "delete_inbox", "promote_inbox"}:
@@ -435,13 +523,37 @@ class StudioService:
             context["portrait"] = portrait
             context["gallery"] = gallery
             context["portraitOverride"] = own_override
+        if isinstance(context.get("tavernStatus"), dict) and context["tavernStatus"].get("workshopManaged"):
+            try:
+                dossier_obj, direction_obj = self.dossiers.load_direction(args)
+                inst_obj, _ = current_entry(dossier_obj, direction_obj, self.source_dlc_path)
+                bind_obj = direction_obj.get("tavern_binding") or {}
+                src_book = (inst_obj.filename if inst_obj else None) or bind_obj.get("source_file") or bind_obj.get("filename") or ""
+                src_uid = (inst_obj.entry.get("uid") if inst_obj else None) if inst_obj else bind_obj.get("uid")
+                src_title = (
+                    (inst_obj.entry.get("comment") or inst_obj.entry.get("name")) if inst_obj else None
+                ) or bind_obj.get("title") or context.get("name") or ""
+                src_disabled = bool(inst_obj.entry.get("disable")) if inst_obj else False
+                context["tavernStatus"] = {
+                    **context["tavernStatus"],
+                    "workshopDeliveryMode": "overlay_a",
+                    "workshopSourceBook": src_book,
+                    "workshopSourceUid": src_uid,
+                    "workshopSourceTitle": str(src_title),
+                    "workshopSourceDisabled": src_disabled,
+                }
+            except (OSError, ValueError, KeyError):
+                context["tavernStatus"] = {
+                    **context["tavernStatus"],
+                    "workshopDeliveryMode": "overlay_a",
+                }
         if args.get("stage") == "export":
             try:
-                entry, _, portrait_meta = self._prepare_whole_entry_with_meta(
+                entry, _, export_meta = self._prepare_whole_entry_with_meta(
                     {**args, "expectedRevision": context["revision"]}
                 )
                 context["exportContent"] = entry["content"]
-                context.update(portrait_meta)
+                context.update(export_meta)
             except ValueError as exc:
                 context.update(exportContent=None, exportContentError=str(exc))
         if "lastChangeSummary" not in context and isinstance(context.get("last_change_summary"), dict):
@@ -476,10 +588,17 @@ class StudioService:
         portraits = installed_character_portraits(*self.character_books())
         for target, ov in all_portrait_overrides(self.dossiers.dossiers_dir).items():
             active = ov.get("active") if isinstance(ov, dict) else None
-            if isinstance(active, dict) and active.get("kind") == "url":
+            if not isinstance(active, dict):
+                continue
+            kind = active.get("kind")
+            if kind == "url":
                 url = active.get("url")
                 if isinstance(url, str) and _portrait_url(url) is not None:
                     portraits[target] = url
+            elif kind == "local":
+                pkey = str(active.get("portraitKey") or active.get("key") or "").strip()
+                if re.fullmatch(r"[a-f0-9]{64}", pkey):
+                    portraits[target] = f"http://127.0.0.1:{self.port}/api/studio/portrait?key={pkey}&variant=full"
         return portraits
 
     def installed_gallery_urls(self) -> dict[str, tuple[str, ...]]:
@@ -603,9 +722,7 @@ class StudioService:
         if type(expected_revision) is not int or expected_revision < 0:
             raise ValueError("请提供档案当前的 expectedRevision 以防并发误删。")
         dossier = load_dossier(dossier_id, dossiers_dir=self.dossiers.dossiers_dir, expected_revision=expected_revision)
-        if enforce_protected:
-            for direction in [dossier, *(dossier.get("branches") or {}).values()]:
-                self._require_editable_source(dossier, direction)
+        # 删除本地草稿绝不触碰酒馆只读原件，解除对受保护角色草稿的误拦截（WO-68）
         delete_dossier(
             dossier_id,
             dossiers_dir=self.dossiers.dossiers_dir,
@@ -742,7 +859,7 @@ class StudioService:
 
         if role not in _REFERENCE_ONLY:
             binding, _ = capture_binding(source_ref, content_sha, self.source_dlc_path)
-            dossier["tavern_binding"] = binding
+            dossier["tavern_binding"] = self._attach_base_snapshot(binding, entry, filename, content_sha)
         else:
             dossier["origin_source_ref"] = source_ref
             dossier["origin_source_label"] = f"{SOURCE_LABELS.get(role, '官方世界书')} · {filename}"
@@ -758,6 +875,13 @@ class StudioService:
             first["worldbook_body_literal"] = True
         if "tavern_binding" in dossier:
             first["tavern_binding"] = dict(dossier["tavern_binding"])
+        source_state = self.source_project_state(source_ref)
+        inherited_exceptions = [
+            dict(row) for row in (source_state.get("accepted_exceptions") or []) if isinstance(row, dict)
+        ]
+        if inherited_exceptions:
+            dossier["accepted_exceptions"] = inherited_exceptions
+            first["accepted_exceptions"] = [dict(row) for row in inherited_exceptions]
         compliance = check_dossier_revision(dossier, self.dossiers.protocol_baseline)
         if compliance is not None:
             first["compliance"] = compliance
@@ -810,8 +934,7 @@ class StudioService:
             expected_revision=expected_revision,
         )
         direction = _direction(dossier, branch_id)
-        if enforce_protected:
-            self._require_editable_source(dossier, direction)
+        # 绑定/解绑本地草稿对照来源绝不修改酒馆原件，解除对受保护角色的误拦截（WO-68）
 
         if source_ref:
             paths = (
@@ -819,27 +942,26 @@ class StudioService:
                 if self.source_dlc_path and source_ref.startswith("primary_dlc:uid:")
                 else None
             )
-            role, _, _, entry = worldbook_entry(source_ref, source_paths=paths)
+            role, filename, _, entry = worldbook_entry(source_ref, source_paths=paths)
             if role == "official_worldbook":
                 raise ValueError("官方世界书条目仅供只读参考，不可绑定为原条覆盖目标；如需以官方角色为基底修订，请导出为独立条目或合集。")
             if role in _REFERENCE_ONLY:
                 raise ValueError("只读参考条目不可绑定为原条覆盖目标。")
             content = entry.get("content") if isinstance(entry.get("content"), str) else ""
-            binding, _ = capture_binding(source_ref, sha256_text(content), self.source_dlc_path)
-            if enforce_protected and binding.get("protected"):
-                raise ValueError("受保护角色不能绑定为覆盖目标。")
-            direction["tavern_binding"] = binding
-            direction.pop("origin_source_ref", None)
-            direction.pop("origin_source_label", None)
-            direction.pop("origin_source_name", None)
+            content_sha = sha256_text(content)
+            binding, _ = capture_binding(source_ref, content_sha, self.source_dlc_path)
+            direction["tavern_binding"] = self._attach_base_snapshot(binding, entry, filename, content_sha)
+            for key in ("origin_source_ref", "origin_source_label", "origin_source_name", "origin_content_sha256"):
+                direction.pop(key, None)
+                dossier.pop(key, None)
             _record_version(direction, f"绑定酒馆现装来源「{binding['title']}」", confirmed_by_user=True)
             bound = True
             ref_out = binding["ref"]
         else:
             direction.pop("tavern_binding", None)
-            direction.pop("origin_source_ref", None)
-            direction.pop("origin_source_label", None)
-            direction.pop("origin_source_name", None)
+            for key in ("origin_source_ref", "origin_source_label", "origin_source_name", "origin_content_sha256"):
+                direction.pop(key, None)
+                dossier.pop(key, None)
             _record_version(direction, "解除酒馆现装来源绑定", confirmed_by_user=True)
             bound = False
             ref_out = None
@@ -1005,26 +1127,45 @@ class StudioService:
                             "sourceFile": active_chat.name, "saveLine": snapshot[1],
                             "ownership": "original" if protected else "dlc"}
                 sources[ref] = (identity, "", saved, save_label)
+        from src.core.scanner import extract_life_tier_and_race
+        from src.domain.character.character_panel import _authored_objects
+
         for dossier in iter_dossiers(dossiers_dir=self.dossiers.dossiers_dir):
             for branch, direction in [("main", dossier), *(dossier.get("branches") or {}).items()]:
                 if _catalog_kind(direction) != "character":
                     continue
                 content, draft = _combat_fields(direction)
                 panel = _panel_text(content)
-                tier = (role_tier(draft) or role_tier(direction) or
-                        self._tactics_tier(panel.get("lifeTier"), _panel_level(panel)))
-                if not tier or not (any(panel.get("attributes", {}).values()) or any(panel.get("resources", {}).values()) or
-                                    any(key in draft for key in ("attributes", "属性", "skills", "技能", "resources", "资源"))):
+                authored_profile, authored_skills, _ = _authored_objects(content) if isinstance(content, str) and "<%" in content else ({}, {}, {})
+                has_ejs_combat = bool(
+                    authored_skills
+                    or (isinstance(authored_profile, dict) and (authored_profile.get("attributes") or authored_profile.get("resources")))
+                )
+                tier = (
+                    role_tier(draft)
+                    or role_tier(direction)
+                    or self._tactics_tier(panel.get("lifeTier"), _panel_level(panel))
+                    or (self._tactics_tier(authored_profile.get("lifeTier"), authored_profile.get("level")) if isinstance(authored_profile, dict) else None)
+                    or (extract_life_tier_and_race(content)[0] if has_ejs_combat and isinstance(content, str) else None)
+                )
+                if not tier or not (
+                    any(panel.get("attributes", {}).values())
+                    or any(panel.get("resources", {}).values())
+                    or has_ejs_combat
+                    or any(key in draft for key in ("attributes", "属性", "skills", "技能", "resources", "资源"))
+                ):
                     continue
                 ref = f"dossier:{dossier['dossier_id']}:{branch}"
                 name = dossier["name"]
                 label = f"本地编辑稿 · {direction.get('branch_name') or '主线'}"
-                forms, _ = _profile_forms({}, content)
+                forms, _ = _profile_forms(draft, content)
                 versions = direction.get("versions") or []
+                active_vid = direction.get("active_version_id")
+                active_ver = next((v for v in versions if v.get("version_id") == active_vid), versions[-1] if versions else None)
                 row = {"sourceRef": ref, "name": name, "lifeTier": tier, "forms": list(forms), "sourceLabel": label,
                        "ownership": "original",
-                       "versionId": versions[-1]["version_id"] if versions else None,
-                       "version": versions[-1].get("edit_version") if versions else None}
+                       "versionId": active_ver["version_id"] if active_ver else None,
+                       "version": active_ver.get("edit_version") if active_ver else None}
                 own_ov = overrides.get(f"dossier:{dossier['dossier_id']}")
                 if own_ov and own_ov.get("active"):
                     row["portraitUrl"] = own_ov["active"].get("url")
@@ -1164,7 +1305,10 @@ class StudioService:
             state = self.preferences.change_source_exception(source, body)
             records = (state.get("source_projects", {}).get(source["dossierId"]) or {}).get("accepted_exceptions", [])
             try:
-                board = self.showcase({"view": "build", "sourceRef": source["sourceRef"]})
+                showcase_args = {"view": "build", "sourceRef": source["sourceRef"]}
+                if body.get("saveId") is not None and str(body.get("saveId")).strip():
+                    showcase_args["saveId"] = body["saveId"]
+                board = self.showcase(showcase_args)
             except FileNotFoundError:
                 board = None
             return {"revision": state["revision"], "accepted_exceptions": records,
@@ -1174,7 +1318,7 @@ class StudioService:
         dossier, direction = self.dossiers.load_direction(body)
         if _catalog_kind(direction) != "character":
             raise ValueError("请选择本地角色构筑。")
-        self._require_editable_source(dossier, direction)
+        # 构筑页单条豁免仅记录于本地草稿，不修改酒馆原件（WO-68）
         revision = dossier["revision"]
         expected = body.get("expectedRevision", revision)
         if type(expected) is not int or expected != revision:
@@ -1206,7 +1350,7 @@ class StudioService:
         baseline = baseline_loader()
         page = build_revision_page(title, plan, content, baseline, dossier={**direction, "name": name}, draft=draft)
         for current_plan in page["value"]["plans"]:
-            current_plan["exceptionEditable"] = not self._source_lock_reason(dossier, direction)
+            current_plan["exceptionEditable"] = True
 
         def display(result):
             result["badge"] = direction["showcase_badge"] if "showcase_badge" in direction else showcase_badge(result)
@@ -1223,7 +1367,8 @@ class StudioService:
         if not candidates:
             return display(page)
         baseline_name = "官方原件基线" if installed.reference_only else "酒馆现装"
-        current = build_revision_page(name, baseline_name, original, baseline)
+        source_state = self.source_project_state(installed.ref)
+        current = build_revision_page(name, baseline_name, original, baseline, dossier=source_state)
         if not current["value"]["plans"]:
             return display(page)
 
@@ -1266,10 +1411,11 @@ class StudioService:
             source_state = self.source_project_state(ref)
             page = build_revision_page(character["name"], "酒馆现装", entry.get("content") or "", baseline,
                                        dossier=source_state)
-            if not has_build_abilities(page["value"]):
+            requested_save = args.get("saveId")
+            if not has_build_abilities(page["value"]) or (requested_save is not None and str(requested_save).strip()):
                 panel_args = {"refId": ref}
-                if args.get("saveId") is not None:
-                    panel_args["saveId"] = args.get("saveId")
+                if requested_save is not None and str(requested_save).strip():
+                    panel_args["saveId"] = requested_save
                 panel = read_character_panel(panel_args, source_paths=paths, baseline_loader=lambda: baseline,
                                              installed_build=True, source_state=source_state, service=self)
                 if origin := panel.get("buildFallback"):
@@ -1277,9 +1423,16 @@ class StudioService:
                     from src.protocol.combat_guardrail import check_board
                     review = check_board(saved["build"], baseline, source_state)
                     page = {**build_page(character["name"], saved["build"], review), **origin}
+                elif requested_save is not None and str(requested_save).strip() and isinstance(panel.get("saved"), dict) and panel["saved"].get("build"):
+                    saved = panel["saved"]
+                    from src.protocol.combat_guardrail import check_board
+                    review = check_board(saved["build"], baseline, source_state)
+                    page = {**build_page(character["name"], saved["build"], review), "saveId": requested_save}
             for plan in page["value"]["plans"]:
                 plan["exceptionEditable"] = True
             page.update(sourceRef=ref, projectId=key)
+            if requested_save is not None and str(requested_save).strip():
+                page["saveId"] = requested_save
             return page
         result = read_page(kind, sheet, self.showcase_cache, baseline_loader=self.dossiers.protocol_baseline)
         if kind == "report":
@@ -2156,6 +2309,19 @@ class StudioService:
 
         return resolve_protagonist_asset_path(protagonist_id, filename, protagonists_dir=self.protagonists_dir)
 
+    @staticmethod
+    def _with_protagonist_preferences(fn):
+        def _wrapped(self, args: dict, *, origin: str = "web") -> dict:
+            result = fn(self, args, origin=origin)
+            if origin == "chat" and isinstance(result, dict):
+                pid = args.get("protagonistId") or result.get("protagonistId")
+                if not pid and isinstance(result.get("protagonist"), dict):
+                    pid = result["protagonist"].get("protagonist_id")
+                self._with_preferences(result, pid if isinstance(pid, str) and pid else None)
+            return result
+        return _wrapped
+
+    @_with_protagonist_preferences
     def protagonist_action(self, args: dict, *, origin: str = "web") -> dict:
         import base64
         from src.domain.protagonist.audit import audit_protagonist
@@ -2423,6 +2589,7 @@ class StudioService:
                 "base_archive_id": item["opening_id"],
                 "base_official_name": item.get("base_official_name") or "",
                 "greeting_text": item.get("greeting_text") or "",
+                "companion_hooks": item.get("companion_hooks") or [],
                 "arc_beats": item.get("arc_beats") or [],
             }
             patch: dict = {"opening": opening_patch}
@@ -2670,7 +2837,7 @@ class StudioService:
                 detail.update(readingView={**reading, "sections": sections}, readingLimited=limited, truncated=limited)
                 body = "\n\n".join("\n".join(filter(None, (s["heading"], s["text"]))) for s in sections)[:1800]
             tab = args.get("tab")
-            if tab is not None and tab not in {"persona", "combat", "raw", "evolution", "overview", "flow", "graph"}:
+            if tab is not None and tab not in {"persona", "combat", "raw", "evolution", "overview", "story", "flow", "graph"}:
                 raise ValueError("该来源条目没有所选页签。")
             url = view_url(port=self.port, sourceRef=ref, dossier=did, branch=branch if did else None, stage=args.get("stage"), tab=tab)
             label = "查看来源条目" if reading is not None else "查看来源原文"
@@ -2678,7 +2845,7 @@ class StudioService:
             ctx = self.context(args)
             tab = args.get("tab")
             allowed_dossier_tabs = (
-                {"overview", "flow", "graph", "raw", "evolution"}
+                {"overview", "story", "flow", "graph", "raw", "evolution"}
                 if ctx.get("kind") == "event"
                 else {"persona", "combat", "raw", "evolution"}
             )
@@ -2706,7 +2873,13 @@ class StudioService:
     def graph(self, args: dict) -> dict:
         action = args["action"]
         if action == "extract":
-            return inspect_graph(args["uid"], db_path=self.db_path, port=self.port, source_dlc_path=self.source_dlc_path)
+            return inspect_graph(
+                args.get("uid"),
+                db_path=self.db_path,
+                port=self.port,
+                source_dlc_path=self.source_dlc_path,
+                source_ref=args.get("sourceRef") or args.get("refId"),
+            )
         context = self.optional_context(args)
         if action == "read":
             if not context.get("event_graph"):
@@ -2717,8 +2890,8 @@ class StudioService:
 
     def audit_export(self, args: dict) -> dict:
         fmt = args.get("format", "whole_entry")
-        if "triggerNames" in args and fmt != "voice_worldbook":
-            raise ValueError("triggerNames 只用于配套角色语料世界书。")
+        if fmt == "voice_worldbook" or "triggerNames" in args:
+            raise ValueError("voice_worldbook 已正式下线，请改用 whole_entry 整条替换或 collection 自建合集导出。")
         if fmt == "whole_entry":
             return self._whole_entry(args)
         if fmt == "collection":
@@ -2750,10 +2923,8 @@ class StudioService:
         context = self.context(args)
         if args.get("expectedRevision", context["revision"]) != context["revision"]:
             raise DossierConflict("档案已更新，请重新读取要导出的版本。")
-        if fmt == "voice_worldbook" and context.get("formalContentSHA256"):
-            if args.get("contentSHA256") != context["formalContentSHA256"]:
-                raise DossierConflict("角色语料与当前正式文稿不一致。请核对已采用的正文和校验值后再导出。")
         portrait_meta = {}
+        override = None
         try:
             dossier, direction = self.dossiers.load_direction(args)
             installed, _ = current_entry(dossier, direction, self.source_dlc_path)
@@ -2768,8 +2939,46 @@ class StudioService:
                 }
         except (FileNotFoundError, ValueError, KeyError):
             portrait_meta = {}
+            override = None
         exported = export_dossier(context, fmt, db_path=self.db_path, patches_dir=self.patches_dir,
-            dist_dir=self.dist_dir, port=self.port, trigger_names=args.get("triggerNames"))
+            dist_dir=self.dist_dir, port=self.port)
+        if (
+            fmt == "json"
+            and portrait_meta.get("portraitExternalCount")
+            and not (context.get("combat_enabled") and context.get("structured_draft"))
+            and not context.get("event_graph")
+            and override is not None
+        ):
+            from src.domain.dossier.dossier_worldbook import _inject_external_portraits_into_body, _ordered_external_items
+            from src.protocol.ejs_auditor import static_check
+
+            external_items = _ordered_external_items(override)
+            if external_items and exported.get("path"):
+                art_path = filesystem_path(Path(exported["path"]))
+                wb = json.loads(art_path.read_text(encoding="utf-8"))
+                entries = wb.get("entries") if isinstance(wb, dict) else None
+                if isinstance(entries, dict) and entries:
+                    first_entry = next(iter(entries.values()))
+                    if isinstance(first_entry, dict):
+                        updated_body = _inject_external_portraits_into_body(
+                            str(first_entry.get("content") or ""), context["name"], external_items
+                        )
+                        audit_res = static_check(updated_body)
+                        if audit_res.get("ok"):
+                            first_entry["content"] = updated_body
+                            raw_text = json.dumps(wb, ensure_ascii=False, indent=2)
+                            digest = sha256_text(raw_text)
+                            relative = Path(context["dossier_id"]) / context["branchId"] / digest[:20] / "worldbook.json"
+                            new_path = assert_writable_path(self.dist_dir / "studio" / relative)
+                            raw_bytes = raw_text.encode("utf-8")
+                            if not new_path.exists() or new_path.read_bytes() != raw_bytes:
+                                _atomic_write(new_path, raw_bytes)
+                            exported = {
+                                **exported,
+                                "path": str(new_path),
+                                "sha256": digest,
+                                "downloadURL": view_url(port=self.port, artifact=relative.as_posix()),
+                            }
         return {**exported, **portrait_meta}
 
     def dossier_diff(self, args: dict) -> dict:
@@ -2778,14 +2987,51 @@ class StudioService:
     def dossier_export_artifact(self, fmt: str, digest: str) -> Path:
         return export_artifact(self.dist_dir, fmt, digest)
 
+    @staticmethod
+    def _strip_workshop_overlay_entry(entry: dict) -> tuple[dict, list[str]]:
+        """为绑定第三方工坊条目的方式 A 导出剥离工坊标记与 [WS] 前缀，生成独立覆盖条目。"""
+        from src.domain.character.independent_oc import build_independent_worldbook
+
+        warnings: list[str] = []
+        sig = inspect.signature(build_independent_worldbook).parameters
+        try:
+            kwargs: dict = {"all_workshop_fields": True}
+            if "allow_title_mention" in sig:
+                kwargs["allow_title_mention"] = True
+            built = build_independent_worldbook(entry, **kwargs)
+            entries_map = (built.get("worldbook") or built).get("entries") or {}
+            cleaned = next(iter(entries_map.values()))
+            if isinstance(built.get("warnings"), list):
+                warnings.extend(str(w) for w in built["warnings"] if w)
+            return deepcopy(cleaned), warnings
+        except ValueError as exc:
+            warnings.append(str(exc))
+            cleaned = deepcopy(entry)
+            for container_key in ("extra", "extensions"):
+                box = cleaned.get(container_key)
+                if isinstance(box, dict):
+                    for key in list(box):
+                        if str(key).startswith("cw_") or key in {"workshop", "workshop_id", "workshop_meta"}:
+                            box.pop(key, None)
+            for key in list(cleaned):
+                if str(key).startswith("cw_"):
+                    cleaned.pop(key, None)
+            comment = str(cleaned.get("comment") or "")
+            cleaned["comment"] = re.sub(r"^\s*\[WS\]\s*", "", comment, flags=re.I)
+            content = str(cleaned.get("content") or "")
+            cleaned["content"] = re.sub(
+                r"<!--\s*poem-workshop-meta[\s\S]*?-->\s*", "", content, flags=re.I
+            )
+            cleaned["uid"] = int(sha256_text(f"overlay:{cleaned.get('comment')}:{cleaned.get('uid')}")[:12], 16)
+            return cleaned, warnings
+
     def _prepare_whole_entry_with_meta(self, args: dict):
         dossier, direction = self.dossiers.load_direction(args)
         if args.get("expectedRevision", dossier["revision"]) != dossier["revision"]:
             raise DossierConflict("档案已更新，请重新读取要导出的版本。")
         installed, _ = current_entry(dossier, direction, self.source_dlc_path)
         binding = direction.get("tavern_binding") or {}
-        if binding.get("workshop") or (installed and installed.workshop):
-            raise ValueError("所绑定条目由第三方工坊管理，请从「工坊更新」交付独立兼容版。")
+        is_workshop = bool(binding.get("workshop") or (installed and installed.workshop))
         override = resolve_export_portrait_override(self.dossiers.dossiers_dir, dossier, direction, installed)
         entry = exportable_entry(
             dossier,
@@ -2794,20 +3040,61 @@ class StudioService:
             dossiers_dir=self.dossiers.dossiers_dir,
             portrait_override=override,
         )
-        return entry, installed, portrait_export_summary(override)
+        meta = dict(portrait_export_summary(override))
+        if is_workshop:
+            entry, overlay_warnings = self._strip_workshop_overlay_entry(entry)
+            src_book = (installed.filename if installed else None) or binding.get("source_file") or binding.get("filename") or ""
+            src_uid = (installed.entry.get("uid") if installed else None) if installed else binding.get("uid")
+            src_title = (
+                (installed.entry.get("comment") or installed.entry.get("name")) if installed else None
+            ) or binding.get("title") or dossier.get("name") or ""
+            src_disabled = bool(installed.entry.get("disable")) if installed else False
+            src_ref = (installed.ref if installed else None) or binding.get("ref") or ""
+            checklist = [{
+                "bookName": src_book,
+                "uid": src_uid,
+                "title": str(src_title),
+                "disabled": src_disabled,
+                "relapsed": not src_disabled,
+                "sourceRef": src_ref,
+            }]
+            meta.update(
+                deliveryMode="overlay_a",
+                disableChecklist=checklist,
+                recommendation={
+                    "mode": "overlay_a",
+                    "modeLabel": "方式 A · 独立去标覆盖包",
+                    "hint": "已自动剥离工坊标记生成独立覆盖包（方式 A），请在酒馆原书中停用对应旧条；如同时魔改多条或整本深改，可前往「工坊更新对比」合打覆写包或生成方式 B 整本兼容版。",
+                    "workshopUpdateURL": "/?view=workshop&tab=updates",
+                },
+            )
+            if overlay_warnings:
+                meta["warnings"] = overlay_warnings
+        return entry, installed, meta
 
     def _prepare_whole_entry(self, args: dict):
         entry, installed, _ = self._prepare_whole_entry_with_meta(args)
         return entry, installed
 
     def _whole_entry(self, args: dict) -> dict:
-        entry, installed, portrait_meta = self._prepare_whole_entry_with_meta(args)
+        entry, installed, export_meta = self._prepare_whole_entry_with_meta(args)
         result = publish_worldbook({str(entry["uid"]): entry}, "whole_entry", dist=self.dist_dir, port=self.port)
-        target = {"uid": installed.entry["uid"], "title": installed.entry.get("comment"),
-                  "sourceRef": installed.ref, "sourceFile": installed.filename,
-                  "protected": installed.protected} if installed and not installed.reference_only else None
-        return {**result, "content": entry["content"], "uid": entry["uid"],
-                "sourceRef": installed.ref if installed else None, "replacementTarget": target, **portrait_meta}
+        is_overlay = export_meta.get("deliveryMode") == "overlay_a"
+        target = (
+            {"uid": installed.entry["uid"], "title": installed.entry.get("comment"),
+             "sourceRef": installed.ref, "sourceFile": installed.filename,
+             "protected": installed.protected, "disabled": bool(installed.entry.get("disable"))}
+            if installed and not installed.reference_only
+            else None
+        )
+        return {
+            **result,
+            "content": entry["content"],
+            "uid": entry["uid"],
+            "sourceRef": installed.ref if installed else None,
+            "replacementTarget": None if is_overlay else target,
+            **export_meta,
+        }
 
     def _collection(self) -> dict:
         entries, used = {}, set()
@@ -2857,7 +3144,24 @@ class StudioService:
         from .domain_tools import DOMAIN_TOOLS, call_domain, navigation
 
         if name in DOMAIN_TOOLS:
-            return call_domain(self, name, args)
+            result = call_domain(self, name, args)
+            if isinstance(result, dict):
+                if name == "md_era_legacy":
+                    pid = args.get("protagonist_id") or result.get("protagonist_id")
+                    if not pid and isinstance(result.get("chronicle"), dict):
+                        pid = result["chronicle"].get("protagonist_id")
+                    self._with_preferences(result, pid if isinstance(pid, str) and pid else None)
+                elif name == "md_workshop_pack":
+                    eid = args.get("id") or result.get("id")
+                    if not eid and isinstance(result.get("draft"), dict):
+                        eid = result["draft"].get("id")
+                    proj_id = (
+                        f"exp_{eid}"
+                        if isinstance(eid, str) and eid and not eid.startswith("exp_")
+                        else (eid if isinstance(eid, str) and eid else None)
+                    )
+                    self._with_preferences(result, proj_id)
+            return result
         if name == "md_open_page" and "pageView" in args:
             return navigation(self, args)
         if name == "md_open_page":
@@ -2883,7 +3187,19 @@ class StudioService:
         if name == "md_rehearsal":
             from src.domain.character.rehearsal import rehearsal
 
-            return rehearsal(self, args, origin="chat")
+            result = rehearsal(self, args, origin="chat")
+            if isinstance(result, dict):
+                did = args.get("dossierId")
+                if not did and isinstance(result.get("actor"), dict):
+                    did = result["actor"].get("dossierId")
+                if not did:
+                    ref = args.get("sourceRef") or (
+                        result["actor"].get("sourceRef") if isinstance(result.get("actor"), dict) else None
+                    )
+                    if isinstance(ref, str) and ref.strip():
+                        did = "src_" + sha256_text(ref.strip())[:16]
+                self._with_preferences(result, did if isinstance(did, str) and did else None)
+            return result
         if name in {"md_search_history", "md_inspect_history"}:
             from src.core.history_search import HistorySearch
 

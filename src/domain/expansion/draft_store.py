@@ -97,6 +97,24 @@ def _read_draft(folder: Path, draft_id: Any) -> dict[str, Any]:
     return draft
 
 
+def _normalize_entry_link_fields(row: Any) -> Any:
+    """规范化条目挂载模式：将 `copy` 转为 `independent` 并清理残留引用绑定，防止导出被源档案覆盖。"""
+    if not isinstance(row, dict):
+        return row
+    item = deepcopy(row)
+    link_mode = item.get("linkMode")
+    if link_mode in ("copy", "independent"):
+        item["linkMode"] = "independent"
+        for meta_key in _LINK_META_KEYS:
+            if meta_key != "linkMode":
+                item.pop(meta_key, None)
+    elif link_mode is None and not item.get("linkedDossierId"):
+        for meta_key in _LINK_META_KEYS:
+            if item.get(meta_key) is None:
+                item.pop(meta_key, None)
+    return item
+
+
 def _valid_draft_entry(row: Any) -> bool:
     if not isinstance(row, dict) or type(row.get("uid")) is not int:
         return False
@@ -108,7 +126,7 @@ def _valid_draft_entry(row: Any) -> bool:
     ):
         return False
     link_mode = row.get("linkMode")
-    if link_mode is not None and link_mode not in ("independent", "reference"):
+    if link_mode is not None and link_mode not in ("independent", "copy", "reference"):
         return False
     return True
 
@@ -336,12 +354,15 @@ def _save_draft(
     health_summary: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     name = body.get("name")
-    entries, groups, mapping = body.get("entries", []), body.get("groups", []), body.get("entryGroups", {})
+    raw_entries, groups, mapping = body.get("entries", []), body.get("groups", []), body.get("entryGroups", {})
     if not isinstance(name, str) or not name.strip():
         raise ValueError("请填写扩展包名称。")
     if not isinstance(groups, list) or not all(isinstance(g, str) and g.strip() for g in groups):
         raise ValueError("请填写分组名称。")
-    if not isinstance(entries, list) or not all(_valid_draft_entry(row) for row in entries):
+    if not isinstance(raw_entries, list):
+        raise ValueError("请核对条目的编号、标题、触发词和正文。")
+    entries = [_normalize_entry_link_fields(row) for row in raw_entries]
+    if not all(_valid_draft_entry(row) for row in entries):
         raise ValueError("请核对条目的编号、标题、触发词和正文。")
     uids = {str(r["uid"]) for r in entries}
     if (

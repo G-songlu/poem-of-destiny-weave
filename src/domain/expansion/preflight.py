@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
+import inspect
 from pathlib import Path
 import re
 from typing import Any
@@ -23,6 +24,11 @@ from typing import Any
 from src.domain.expansion.conflict_scanner import scan_expansion_conflicts
 from src.domain.expansion.directives import parse_expansion_directives
 from src.domain.expansion.installed_catalog import is_entry_disabled, strip_ws_prefix
+from src.domain.expansion.reference_books import (
+    _build_reference_index,
+    _match_directive_target,
+    _resolve_reference_books,
+)
 from src.domain.expansion.worldbook_entries import _validate_uid, verify_expansion_entries_ejs
 from src.protocol.entry_audits import audit_mvu_paths
 from src.protocol.mvu_schema import _extract_extension_namespaces_from_rule_entry
@@ -377,14 +383,136 @@ def _validate_single_macro(inner: str, *, line_no: int, title: str, push) -> Non
 
 
 def _book_label(role: str, source_paths: Mapping[str, Any] | None = None) -> str:
-    base = _BOOK_ROLE_LABELS.get(role) or str(role or "参考世界书")
+    raw_role = str(role or "").strip()
+    if raw_role.startswith("bound_worldbook:"):
+        stem = re.sub(r"#\d+$", "", raw_role.split(":", 1)[1].strip())
+        return f"挂载世界书（{stem}）" if stem else "挂载世界书"
+    base = _BOOK_ROLE_LABELS.get(raw_role) or (raw_role or "参考世界书")
     if source_paths:
-        raw = source_paths.get(role)
+        raw = source_paths.get(raw_role)
         if isinstance(raw, (str, Path)):
             stem = Path(raw).stem
             if stem and stem not in base:
                 return f"{base}（{stem}）"
+        elif raw_role == "bound_worldbook" and isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)):
+            path_items = [Path(p) for p in raw if isinstance(p, (str, Path))]
+            if len(path_items) == 1 and path_items[0].stem and path_items[0].stem not in base:
+                return f"{base}（{path_items[0].stem}）"
     return base
+
+
+def _extract_bound_worldbooks(source_paths: Mapping[str, Any] | None) -> list[Any]:
+    """从 source_paths 提取全部独立挂载世界书（兼容 bound_worldbook / bound_worldbooks 单值或列表）。"""
+    if not source_paths:
+        return []
+    excluded: set[Path] = set()
+    for base_role in ("official_worldbook", "candlc_framework", "primary_dlc"):
+        raw = source_paths.get(base_role)
+        if isinstance(raw, (str, Path)):
+            try:
+                excluded.add(Path(raw).resolve())
+            except OSError:
+                excluded.add(Path(raw))
+
+    seen_paths: set[Path] = set()
+    collected: list[Any] = []
+    for key in ("bound_worldbook", "bound_worldbooks"):
+        raw = source_paths.get(key)
+        if raw is None:
+            continue
+        if isinstance(raw, (str, Path, Mapping)):
+            items = [raw]
+        elif isinstance(raw, Sequence):
+            items = list(raw)
+        else:
+            continue
+        for item in items:
+            if item is None:
+                continue
+            if isinstance(item, (str, Path)):
+                p = Path(item)
+                try:
+                    resolved = p.resolve()
+                except OSError:
+                    resolved = p
+                if resolved in excluded or resolved in seen_paths:
+                    continue
+                seen_paths.add(resolved)
+                collected.append(p)
+            else:
+                collected.append(item)
+    return collected
+
+
+def _collect_bound_mvu_prefixes(bound_sources: Sequence[Any]) -> list[str]:
+    """提取独立挂载世界书中声明的合法 MVU 扩展命名空间，避免跨书引用被误报。"""
+    if not bound_sources:
+        return []
+    books, _ = _resolve_reference_books(
+        official_worldbook=[],
+        candlc_framework=[],
+        primary_dlc=[],
+        bound_worldbook=list(bound_sources),
+    )
+    prefixes: list[str] = []
+    seen: set[str] = set()
+    for entries in books.values():
+        for pref in _collect_pack_mvu_prefixes(entries):
+            if pref and pref not in seen:
+                seen.add(pref)
+                prefixes.append(pref)
+    return prefixes
+
+
+def _enrich_verifications_with_bound_books(
+    verifications: list[dict[str, Any]],
+    *,
+    bound_sources: Sequence[Any] | None,
+    expansion_name: str,
+) -> list[dict[str, Any]]:
+    """当上游 scan_expansion_conflicts 尚未透传 bound_worldbook 时，补扫全部挂载世界书的指令目标。"""
+    books, _ = _resolve_reference_books(
+        official_worldbook=[],
+        candlc_framework=[],
+        primary_dlc=[],
+        bound_worldbook=list(bound_sources) if bound_sources is not None else None,
+    )
+    bound_only = {k: v for k, v in books.items() if k == "bound_worldbook" or k.startswith("bound_worldbook:")}
+    if not any(bound_only.values()):
+        return verifications
+    index = _build_reference_index(bound_only, self_expansion_name=expansion_name)
+    enriched: list[dict[str, Any]] = []
+    for raw_ver in verifications:
+        ver = dict(raw_ver)
+        target = str(ver.get("target") or "")
+        kind = str(ver.get("directive_kind") or "")
+        if kind in {"replace", "disable", "require"} and target and ver.get("status") != "resolved_internal":
+            hits, match_mode = _match_directive_target(target, index)
+            if hits:
+                existing_matches = list(ver.get("matched_entries") or [])
+                seen = {(str(m.get("source_book") or ""), str(m.get("uid"))) for m in existing_matches}
+                for h in hits:
+                    sig = (str(h["source_book"]), str(h["uid"]))
+                    if sig in seen:
+                        continue
+                    seen.add(sig)
+                    existing_matches.append(
+                        {
+                            "source_book": h["source_book"],
+                            "uid": h["uid"],
+                            "comment": h["comment"],
+                            "currently_disabled": h["disable"],
+                        }
+                    )
+                ver["matched_entries"] = existing_matches
+                ver["match_count"] = len(existing_matches)
+                if ver.get("status") in {"unresolved", "suspected_typo", "missing_dependency", "external_or_uninstalled"}:
+                    ver["status"] = "resolved"
+                    ver["severity"] = "info"
+                    ver["match_mode"] = match_mode
+                    ver["suggestions"] = []
+        enriched.append(ver)
+    return enriched
 
 
 def _collect_pack_mvu_prefixes(entries: Sequence[Mapping[str, Any]]) -> list[str]:
@@ -501,7 +629,10 @@ def run_expansion_preflight(
     # ------------------------------------------------------------------
     # ② 酒馆宏语法校验 + ③ uid=7 MVU 路径校验 + ⑤ 绿灯条目空触发词
     # ------------------------------------------------------------------
-    pack_mvu_prefixes = _collect_pack_mvu_prefixes(entry_list)
+    bound_sources = _extract_bound_worldbooks(source_paths)
+    pack_mvu_prefixes = list(
+        dict.fromkeys([*_collect_pack_mvu_prefixes(entry_list), *_collect_bound_mvu_prefixes(bound_sources)])
+    )
     wb_path = source_paths.get("official_worldbook") if source_paths else None
     candlc_path = source_paths.get("candlc_framework") if source_paths else None
     dlc_path = source_paths.get("primary_dlc") if source_paths else None
@@ -678,11 +809,14 @@ def run_expansion_preflight(
         parsed["has_directives"] for parsed in parsed_directives_by_index
     )
     if has_any_directive and entry_list:
-        sources = (
+        scanner_params = inspect.signature(scan_expansion_conflicts).parameters
+        supports_bound_arg = "bound_worldbook" in scanner_params
+        sources: dict[str, Any] = (
             {
                 "official_worldbook": source_paths.get("official_worldbook") or [],
                 "candlc_framework": source_paths.get("candlc_framework") or [],
                 "primary_dlc": source_paths.get("primary_dlc") or [],
+                **({"bound_worldbook": bound_sources} if supports_bound_arg else {}),
             }
             if source_paths is not None
             else {}
@@ -693,7 +827,13 @@ def run_expansion_preflight(
             run_ejs_check=False,
             scan_disabled=False,
         )
-        verifications = (scan.get("directives") or {}).get("verifications") or []
+        verifications = list((scan.get("directives") or {}).get("verifications") or [])
+        if not supports_bound_arg and (bound_sources or source_paths is None):
+            verifications = _enrich_verifications_with_bound_books(
+                verifications,
+                bound_sources=bound_sources if source_paths is not None else None,
+                expansion_name=expansion_name,
+            )
         for ver in verifications:
             decl_uid = _validate_uid(ver.get("declared_in_uid"))
             decl_title = strip_ws_prefix(str(ver.get("declared_in_comment") or "")) or (

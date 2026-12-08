@@ -252,23 +252,37 @@ def _life_tier(version, baseline):
     return _panel_tier(level, baseline()) if level is not None else None
 
 
+def _active_version_id(direction: dict) -> str | None:
+    versions = direction.get("versions") or []
+    if not versions:
+        return None
+    active_vid = direction.get("active_version_id")
+    if active_vid and any(v.get("version_id") == active_vid for v in versions if isinstance(v, dict)):
+        return str(active_vid)
+    return versions[-1].get("version_id")
+
+
 def _local_node(dossier, direction, branch, version, label, baseline, *, index: int = 1):
     did, vid = dossier["dossier_id"], version["version_id"]
     grade = _grade(version.get("compliance"))
     rev_num = _revision_number_from_label(label, index)
     display_label = f"修订 #{rev_num}"
     branch_name = direction.get("branch_name") or "主线"
+    active_vid = _active_version_id(direction)
+    parent_vid = version.get("parent_version_id") or (direction.get("version_parents") or {}).get(vid)
     node = {
         "id": _local_id(did, branch, vid), "kind": "dossier", "dossierId": did,
         "branchId": branch, "versionId": vid, "name": dossier["name"], "sourceRef": None,
         "branchName": branch_name, "label": display_label, "versionLabel": display_label,
         "revisionNumber": rev_num,
-        "current": vid == direction["versions"][-1]["version_id"],
+        "current": vid == active_vid,
         "archived": bool(direction.get("archived") or direction.get("status") == "archived"),
         "lifeTier": _life_tier(version, baseline), "review": grade, "grade": grade,
         "createdAt": version.get("created_at") or None,
         "reason": version.get("reason") or "",
     }
+    if parent_vid:
+        node["parentVersionId"] = str(parent_vid)
     if version.get("preflight") is not None:
         node["preflight"] = version["preflight"]
     return node
@@ -433,6 +447,17 @@ def _fallback_tavern_character(service, source: str) -> tuple[dict, str] | None:
     return {"sourceRef": source, "name": name, "lifeTier": tier}, content
 
 
+def _source_exceptions(service, ref: str) -> list[dict]:
+    if not ref or not hasattr(service, "source_project_state"):
+        return []
+    try:
+        state = service.source_project_state(ref)
+    except Exception:
+        return []
+    records = state.get("accepted_exceptions") if isinstance(state, dict) else None
+    return list(records) if isinstance(records, list) else []
+
+
 def _installed_node(service, ref):
     source, requested = ref["sourceRef"], ref.get("versionId")
     canon = _canonical_source_ref(source)
@@ -450,7 +475,11 @@ def _installed_node(service, ref):
         if not requested or requested == digest:
             node = _tavern_node(character, content=content)
             node.update(id=f"tavern-version:{digest}:{matched_ref}", versionId=digest)
-            return node, {"formal_markdown": content, "worldbook_body_literal": True, "structured_draft": {}}
+            exceptions = _source_exceptions(service, matched_ref) or _source_exceptions(service, source)
+            direction = {"formal_markdown": content, "worldbook_body_literal": True, "structured_draft": {}}
+            if exceptions:
+                direction["accepted_exceptions"] = exceptions
+            return node, direction
     else:
         for cand in _ref_variants(source):
             fallback = _fallback_tavern_character(service, cand)
@@ -461,7 +490,11 @@ def _installed_node(service, ref):
             if not requested or requested == digest:
                 node = _tavern_node(character, content=content)
                 node.update(id=f"tavern-version:{digest}:{cand}", versionId=digest)
-                return node, {"formal_markdown": content, "worldbook_body_literal": "<%" in content, "structured_draft": {}}
+                exceptions = _source_exceptions(service, cand) or _source_exceptions(service, source)
+                direction = {"formal_markdown": content, "worldbook_body_literal": "<%" in content, "structured_draft": {}}
+                if exceptions:
+                    direction["accepted_exceptions"] = exceptions
+                return node, direction
     if requested:
         return _frozen(service, f"tavern-version:{requested}:{source}", source_ref=source, version_id=requested)
     try:
@@ -486,12 +519,10 @@ def resolve_node(service, ref):
         vid = ref.get("versionId")
         try:
             dossier, direction = service.dossiers.load_direction({"dossierId": did, "branchId": branch})
-            if _catalog_kind(direction) != "character":
-                raise ValueError("请选择角色档案。")
             versions = direction.get("versions") or []
             if not versions:
                 raise FileNotFoundError("这个方向尚无可选版本。")
-            vid = vid or versions[-1]["version_id"]
+            vid = vid or _active_version_id(direction) or versions[-1]["version_id"]
             snapshot = service.dossiers.version(did, vid, branch)
             node = _local_node(dossier, direction, branch, snapshot, snapshot["edit_version"], service.dossiers.protocol_baseline)
             direction = snapshot
@@ -672,10 +703,15 @@ def register_milestone(service, body):
 
 
 def _branch_parent(direction, parent, branch, did):
+    versions = parent.get("versions") or []
+    explicit_parent_vid = direction.get("parent_version_id") or (
+        (direction.get("versions") or [{}])[0].get("parent_version_id")
+    )
+    if explicit_parent_vid and any(v.get("version_id") == explicit_parent_vid for v in versions if isinstance(v, dict)):
+        return _local_id(did, branch, explicit_parent_vid)
     # Older branches record their creation timestamp and parent direction, but no parent version ID.
     if dossier_version_labels(direction)[0] != "v1.0":
         return None
-    versions = parent.get("versions") or []
     when = direction["versions"][0].get("created_at")
     eligible = [v for v in versions if when and v.get("created_at") and v["created_at"] <= when]
     if not eligible:
@@ -754,10 +790,7 @@ def lineage_tree(service, first=None):
 
     nodes, edges, anchors = {}, [], {}
     baseline = cache(service.dossiers.protocol_baseline)
-    all_dossiers = [
-        dossier for dossier in iter_dossiers(dossiers_dir=service.dossiers.dossiers_dir)
-        if _catalog_kind(dossier) == "character"
-    ]
+    all_dossiers = list(iter_dossiers(dossiers_dir=service.dossiers.dossiers_dir))
     tavern_rows = list(service.tavern_characters(include_build=not scoped)["characters"])
     seen_tavern_canons = {_canonical_source_ref(str(row.get("sourceRef") or "")) for row in tavern_rows}
 
@@ -895,13 +928,14 @@ def lineage_tree(service, first=None):
         branch_endpoints: dict[str, tuple[str, str]] = {}
         for branch, direction in directions.items():
             versions = direction.get("versions") or []
-            if not versions or _catalog_kind(direction) != "character":
+            if not versions:
                 continue
             for idx, (version, label) in enumerate(zip(versions, dossier_version_labels(direction)), 1):
                 node = _local_node(dossier, direction, branch, version, label, baseline, index=idx)
                 nodes[node["id"]] = node
             first_id = _local_id(did, branch, versions[0]["version_id"])
-            last_id = _local_id(did, branch, versions[-1]["version_id"])
+            active_vid = _active_version_id(direction) or versions[-1]["version_id"]
+            last_id = _local_id(did, branch, active_vid)
             branch_endpoints[branch] = (first_id, last_id)
             if branch == "main":
                 main_first_id, main_last_id = first_id, last_id
@@ -1092,8 +1126,13 @@ def lineage_tree(service, first=None):
     for track in tracks.values():
         # Revision numbers survive the store's rolling history window and frozen fork anchors.
         track.sort(key=_local_node_sort_key)
-        edges.extend({"from": old["id"], "to": new["id"], "kind": "version"}
-                     for old, new in zip(track, track[1:]))
+        by_vid = {n["versionId"]: n for n in track if n.get("versionId")}
+        for idx, curr in enumerate(track):
+            pvid = curr.get("parentVersionId")
+            if pvid and pvid in by_vid and pvid != curr.get("versionId"):
+                edges.append({"from": by_vid[pvid]["id"], "to": curr["id"], "kind": "version"})
+            elif idx > 0:
+                edges.append({"from": track[idx - 1]["id"], "to": curr["id"], "kind": "version"})
 
     # Families use dossier identity so pruned historical anchors stay in the same family.
     for node, owner_id, parent_id in _snapshot_entries(service, list(nodes.values())):
@@ -1523,12 +1562,22 @@ def _build_mirror_side(
     green = sum(1 for card in side_cards if (card.get("compliance") or {}).get("level") == "green")
     yellow = sum(1 for card in side_cards if (card.get("compliance") or {}).get("level") == "yellow")
     red = sum(1 for card in side_cards if (card.get("compliance") or {}).get("level") == "red")
+    exempted = sum(
+        1 for card in side_cards
+        if (card.get("compliance") or {}).get("level") == "exempted"
+        or (card.get("compliance") or {}).get("exception") is True
+        or any(
+            isinstance(f, dict) and (f.get("exception") or f.get("level") == "exempted")
+            for f in ((card.get("compliance") or {}).get("findings") or [])
+        )
+    )
     compliance = {
         "green": green,
         "yellow": yellow,
         "red": red,
-        "total": green + yellow + red,
-        "level": "red" if red else ("yellow" if yellow else "green"),
+        "exempted": exempted,
+        "total": green + yellow + red + exempted,
+        "level": "red" if red else ("yellow" if yellow else ("exempted" if exempted and not green else "green")),
     }
 
     active_skills: list[dict] = []

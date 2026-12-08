@@ -382,17 +382,34 @@ def _build_submission_files(ctx: dict[str, Any], *, publication: bool = False) -
 
 def _submission_worldbook(entries):
     result = {}
+    reserved_uids = set()
+    for item in entries:
+        try:
+            uid_val = int(item.get("uid"))
+        except (TypeError, ValueError):
+            continue
+        if uid_val >= 0:
+            reserved_uids.add(uid_val)
+    next_uid = max(reserved_uids, default=-1) + 1
     for item in entries:
         row = _public_entry(item["clean_entry"])
         place = item["placement"]
-        row.update(uid=item["uid"], content=item["clean_content"], comment=item["clean_comment"] or item["display_name"],
+        try:
+            uid_num = int(item.get("uid"))
+        except (TypeError, ValueError):
+            uid_num = next_uid
+            next_uid += 1
+        if uid_num < 0 or str(uid_num) in result:
+            while str(next_uid) in result or next_uid in reserved_uids:
+                next_uid += 1
+            uid_num = next_uid
+            reserved_uids.add(uid_num)
+            next_uid += 1
+        row.update(uid=uid_num, content=item["clean_content"], comment=item["clean_comment"] or item["display_name"],
                    key=item["key"], keysecondary=item["keysecondary"], constant=place["constant"],
                    position=place["position"], depth=place["depth"], order=place["order"], selective=place["selective"],
                    selectiveLogic=place["selective_logic"])
-        uid = str(row["uid"])
-        if uid in result:
-            raise ValueError("世界书中有重复的条目编号，请为每条选用唯一编号。")
-        result[uid] = row
+        result[str(uid_num)] = row
     return {"entries": result}
 
 

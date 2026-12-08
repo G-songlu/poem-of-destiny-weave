@@ -851,10 +851,41 @@ def _resolve_ownership(row: dict, tavern_ownership: dict[str, str] | None = None
     return "dlc"
 
 
-def _local_row(source, baseline, form=None, *, tavern_ownership: dict[str, str] | None = None):
+def _actor_accepted_exceptions(service, source_ref: str) -> list[dict]:
+    if not service or not isinstance(source_ref, str) or not source_ref:
+        return []
+    if source_ref.startswith("dossier:"):
+        parts = source_ref.split(":")
+        if len(parts) >= 2 and parts[1]:
+            did = parts[1]
+            branch = parts[2] if len(parts) >= 3 and parts[2] else "main"
+            try:
+                _, direction = service.dossiers.load_direction({"dossierId": did, "branchId": branch})
+                records = direction.get("accepted_exceptions")
+                if isinstance(records, list):
+                    return list(records)
+            except Exception:
+                return []
+        return []
+    if hasattr(service, "source_project_state"):
+        try:
+            state = service.source_project_state(source_ref)
+            records = state.get("accepted_exceptions") if isinstance(state, dict) else None
+            if isinstance(records, list):
+                return list(records)
+        except Exception:
+            return []
+    return []
+
+
+def _local_row(source, baseline, form=None, *, tavern_ownership: dict[str, str] | None = None,
+               accepted_exceptions: list[dict] | None = None):
     row, content, draft, label = source
+    dossier_ctx = {"lifeTier": row["lifeTier"]}
+    if accepted_exceptions:
+        dossier_ctx["accepted_exceptions"] = list(accepted_exceptions)
     board, review = revision_board(row["name"], label, "" if label.startswith("当前存档") else content,
-                                   baseline, {"lifeTier": row["lifeTier"]}, draft)
+                                   baseline, dossier_ctx, draft)
     if not board.get("plans"):
         return None
     plan = board["plans"][0]
@@ -911,7 +942,8 @@ def load_benchmark_roster(service, tier=None):
         ref = row["sourceRef"]
         if ref not in sources or (tier and row["lifeTier"] != tier):
             continue
-        item = _local_row(sources[ref], baseline, tavern_ownership=tavern_ownership)
+        exceptions = _actor_accepted_exceptions(service, ref)
+        item = _local_row(sources[ref], baseline, tavern_ownership=tavern_ownership, accepted_exceptions=exceptions)
         if item:
             candidates.append(item)
     candidates.sort(key=lambda r: (r["tier"], bool(r["compliance"]["red"]), not r["exactAttributes"],
@@ -950,7 +982,7 @@ def benchmark_actor(service, source_ref, form=None, *, roster=None):
             raise ValueError("常规协议标尺只有一个形态。")
         return _standard_row(int(match[1]), match[2], baseline)
     source = service._tactics_sources().get(source_ref)
-    if source and (row := _local_row(source, baseline, form)):
+    if source and (row := _local_row(source, baseline, form, accepted_exceptions=_actor_accepted_exceptions(service, source_ref))):
         return row
     raise ValueError("角色未进入体系参照库，请核对来源、实际等级、生命与技能面板。")
 

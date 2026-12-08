@@ -37,6 +37,7 @@ from src.domain.workshop.workshop_updates import UpdateChanged, WorkshopUpdates
 
 from .routes.bookmarks import modern_bookmark
 from .routes.legacy_api_routes import LegacyApiRoutes
+from .routes.self_update_routes import SelfUpdateRoutes
 from .routes.studio_routes import StudioRoutes
 from .routes.workshop_update_routes import WorkshopUpdateRoutes
 from .web_assets import PROTAGONIST_SCRIPTS
@@ -158,6 +159,7 @@ class AppContext:
         self.source_dlc_path = source_dlc_path
         self.dist_output_path = dist_output_path
         self.dossiers_dir = DOSSIERS_DIR if dossiers_dir is None else dossiers_dir
+        self.data_dir = self.dossiers_dir.parent
         self.report_blocks_path = report_blocks_path
         self.protagonists_dir = protagonists_dir
         self.opening_archive_dir = opening_archive_dir
@@ -168,18 +170,63 @@ class AppContext:
         self.portrait_cache = PortraitCache(self.dossiers_dir.parent / "cache" / "portraits")
         self._portrait_prewarm_stop = Event()
         self._portrait_prewarm = None
-        live_dlc = source_dlc_path or get_source_paths().get("primary_dlc")
+        self.source_configured = bool(source_dlc_path)
+        self.detected_data_root: Path | None = None
+        self.detected_source_paths: dict[str, Path] = {}
+        self.source_guidance = ""
+        live_dlc = source_dlc_path
+        if live_dlc is None:
+            try:
+                paths = get_source_paths()
+                live_dlc = paths.get("primary_dlc")
+                self.source_configured = True
+            except (ValueError, FileNotFoundError, OSError, KeyError):
+                self.source_configured = False
+                live_dlc = self._probe_unconfigured_sources()
         self._workshop = WorkshopUpdates(
             live_dlc, self.patches_dir,
             workshop_root or PROJECT_ROOT / "data" / "snapshots" / "workshop-updates",
             (dist_output_path.parent if dist_output_path else DIST_DIR) / "workshop-updates",
             initial_snapshot=DLC_RAW_SNAPSHOT_PATH if source_dlc_path is None else None,
-        ) if live_dlc else None
+            dossiers_dir=self.dossiers_dir,
+            discover_books=(source_dlc_path is None),
+        )
         self.web_assets = {
             path.relative_to(WEB_DIR).as_posix(): path.read_bytes()
             for path in (WEB_DIR / "studio.html", *(WEB_DIR / name.lstrip("/") for name in STUDIO_STATIC))
             if path.is_file()
         }
+
+    def _probe_unconfigured_sources(self) -> Path | None:
+        try:
+            from tools.tavern_setup import detect_data_roots
+
+            roots = detect_data_roots()
+        except Exception:
+            roots = []
+        if len(roots) == 1:
+            root = roots[0]
+            self.detected_data_root = root
+            try:
+                self.detected_source_paths = get_source_paths({"tauritavern": {"live_data_root": str(root)}, "sources": {}})
+            except (ValueError, FileNotFoundError, OSError, KeyError):
+                self.detected_source_paths = {"live_data_root": root}
+            self.source_guidance = (
+                f"已自动探测到酒馆目录：{root}（尚未建立酒馆来源配置，当前以零配置探测模式启动；"
+                "如需完整连接，请运行 py -3 -X utf8 -m tools.tavern_setup）。"
+            )
+            return self.detected_source_paths.get("primary_dlc")
+        if len(roots) > 1:
+            self.source_guidance = (
+                f"检测到 {len(roots)} 个酒馆目录，当前以空源模式启动；"
+                "请运行 py -3 -X utf8 -m tools.tavern_setup 指定目标酒馆目录。"
+            )
+            return None
+        self.source_guidance = (
+            "尚未接入本机酒馆，当前以空源模式启动；"
+            "请运行 py -3 -X utf8 -m tools.tavern_setup 完成酒馆连接。"
+        )
+        return None
 
     @staticmethod
     def _file_stamps(paths):
@@ -196,12 +243,15 @@ class AppContext:
         # A page of thumbnails shares one index. File replacements and changed book bindings invalidate it.
         with self._portrait_lock:
             if self._portrait_stamp != self._file_stamps(self._portrait_files):
-                config, books = service.character_books()
-                sources = get_source_paths(config)
+                try:
+                    config, books = service.character_books()
+                except (OSError, ValueError):
+                    config, books = {}, []
+                sources = get_source_paths(config) if config else {}
                 watch = {CONFIG_PATH, *(p for _, p, _ in books), *(p.parent for _, p, _ in books)}
                 persona = None
                 chat_personas = []
-                if not service.source_dlc_path:
+                if not service.source_dlc_path and sources.get("live_data_root"):
                     live_root = sources["live_data_root"]
                     settings = sources.get("settings_file")
                     watch.update({live_root / "settings", live_root / "settings" / "persona-state.json",
@@ -260,7 +310,8 @@ class AppContext:
                              dist_dir=self.dist_output_path.parent if self.dist_output_path else DIST_DIR, port=port,
                              report_blocks_path=self.report_blocks_path,
                              protagonists_dir=self.protagonists_dir,
-                             opening_archive_dir=self.opening_archive_dir)
+                             opening_archive_dir=self.opening_archive_dir,
+                             workshop_updates=self._workshop)
 
     def start_portrait_prewarm(self, port: int) -> None:
         self._portrait_prewarm = Thread(target=self._prewarm_portraits, args=(port,), name="portrait-prewarm", daemon=True)
@@ -300,11 +351,12 @@ class AppContext:
     def preserve_installed_sources(self) -> None:
         if self._workshop is None:
             return
-        preserve_installed_book(self.workshop.live, self.workshop.root / "originals")
+        if self.workshop.live is not None:
+            preserve_installed_book(self.workshop.live, self.workshop.root / "originals")
         self.workshop.remember_baseline()
 
 
-class AuditorRequestHandler(StudioRoutes, WorkshopUpdateRoutes, LegacyApiRoutes, BaseHTTPRequestHandler):
+class AuditorRequestHandler(StudioRoutes, SelfUpdateRoutes, WorkshopUpdateRoutes, LegacyApiRoutes, BaseHTTPRequestHandler):
     timeout = 30
 
     def __init__(self, *args: Any, ctx: AppContext, **kwargs: Any) -> None:
@@ -408,6 +460,9 @@ class AuditorRequestHandler(StudioRoutes, WorkshopUpdateRoutes, LegacyApiRoutes,
                     self.ctx.web_assets[rel] = data
                 self._send_data(data, STUDIO_STATIC[path])
                 return
+            if path.startswith("/api/studio/self-update/"):
+                self._self_update_get(path, qs)
+                return
             if path.startswith("/api/studio/"):
                 self._studio_get(path, qs)
                 return
@@ -445,6 +500,8 @@ class AuditorRequestHandler(StudioRoutes, WorkshopUpdateRoutes, LegacyApiRoutes,
                 finally:
                     self.server.shutdown()
                 return
+            if path.startswith("/api/studio/self-update/"):
+                return self._self_update_post(path)
             if path.startswith("/api/studio/"):
                 return self._studio_post(path)
             if path.startswith("/api/workshop-update/"):
@@ -579,6 +636,8 @@ def serve_ui(
         published = True
         url = studio_url(runtime.port)
         print(f"命定织谱已启动: {url}", flush=True)
+        if server.context is not None and server.context.source_guidance:
+            print(server.context.source_guidance, flush=True)
         print("原文件全程只读；按 Ctrl+C 可关闭服务。", flush=True)
         if open_browser:
             webbrowser.open(url)

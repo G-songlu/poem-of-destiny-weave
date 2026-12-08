@@ -101,7 +101,13 @@ def _without_body_metadata(content: str, *, all_workshop_fields: bool = False) -
     return remaining
 
 
-def _independent_title(title: str, content: str) -> str:
+def _independent_title(
+    title: str,
+    content: str,
+    *,
+    allow_title_mention: bool = False,
+    warnings: list[str] | None = None,
+) -> str:
     for pattern in _REPAIR_TITLES:
         match = pattern.match(title)
         if not match:
@@ -111,12 +117,22 @@ def _independent_title(title: str, content: str) -> str:
         if not tail.strip() or any(pattern.match(cleaned) for pattern in _REPAIR_TITLES):
             raise ValueError("无法从工坊标题头可靠分出角色名称。")
         if title in content:
-            raise ValueError("正文可能引用完整旧条目名。核对这处引用后再导出独立世界书。")
+            if not allow_title_mention:
+                raise ValueError("正文可能引用完整旧条目名。核对这处引用后再导出独立世界书。")
+            if warnings is not None:
+                note = f"条目「{title}」正文可能引用了完整旧条目名，去标后标题已改为「{cleaned}」，请在酒馆中按需核对引用。"
+                if note not in warnings:
+                    warnings.append(note)
         return cleaned
     return title
 
 
-def build_independent_worldbook(entry: dict, *, all_workshop_fields: bool = False) -> dict:
+def build_independent_worldbook(
+    entry: dict,
+    *,
+    all_workshop_fields: bool = False,
+    allow_title_mention: bool = False,
+) -> dict:
     """从原始世界书条目构造另一份只含它的世界书。"""
     if not isinstance(entry, dict) or not isinstance(entry.get("content"), str):
         raise ValueError("原件不是带正文的酒馆世界书条目。")
@@ -128,13 +144,22 @@ def build_independent_worldbook(entry: dict, *, all_workshop_fields: bool = Fals
     independent = deepcopy(entry)
     content = _without_body_metadata(entry["content"], all_workshop_fields=all_workshop_fields)
     independent["content"] = content
+    warnings: list[str] = []
     for field in ("comment", "name"):
         if isinstance(entry.get(field), str):
-            independent[field] = _independent_title(entry[field], content)
+            independent[field] = _independent_title(
+                entry[field],
+                content,
+                allow_title_mention=allow_title_mention,
+                warnings=warnings,
+            )
     for field, owned in (("extra", _EXTRA_FIELDS), ("extensions", {"cw_entry_id"})):
         values = independent.get(field)
         if isinstance(values, dict):
             for key in tuple(values):
                 if key in owned or (all_workshop_fields and key.startswith("cw_")):
                     del values[key]
-    return {"entries": {str(uid): independent}}
+    result: dict = {"entries": {str(uid): independent}}
+    if allow_title_mention:
+        result["warnings"] = warnings
+    return result

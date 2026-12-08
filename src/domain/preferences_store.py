@@ -118,7 +118,7 @@ def _preview(state: dict, dossier_id: str | None, pool: tuple[bool, list[dict]])
 
     exceptions = state["dossier_overrides"].get(dossier_id, {})
     pool_enabled, pool_rules = pool
-    pool_ids = {row["id"] for row in pool_rules}
+    pool_ids = {row["id"] for row in pool_rules if row.get("enabled", True)} if pool_enabled else set()
     lines = []
     for rule in state["constitution"] if state.get("constitution_enabled", True) else ():
         if not rule["enabled"]:

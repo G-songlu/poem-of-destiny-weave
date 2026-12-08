@@ -21,7 +21,7 @@ from src.core.scanner import invoke_node_ejs_parser
 STAIR_TYPES = ("无", "要素", "权能", "法则")
 QUALITY_SET = set(QUALITY_ORDER)
 LAW_PREFIX_RE = re.compile(r"^(?:被动|主动)\s*[·:：]\s*")
-ACTION_COST_HINT_RE = re.compile(r"(动作|反应|免费动作|次要动作|被动|无消耗|^无$)")
+ACTION_COST_HINT_RE = re.compile(r"(攻击|动作|反应|免费动作|次要动作|被动|无消耗|^无$)")
 MACRO_PATTERNS_RE = re.compile(r"\{\{.*?\}\}|<(?:user|char)>", re.IGNORECASE)
 SAFE_IDENT_RE = re.compile(r"[^a-zA-Z0-9_]")
 LIFE_TIER_RE = re.compile(r"(?:第\s*|T\s*)?([1-7一二三四五六七])\s*(?:层级|层|阶)?(?:[\s_（(\[].*)?", re.IGNORECASE)
@@ -65,10 +65,21 @@ def _sanitize_role_var(raw: Any, fallback_seed: str = "") -> str:
     return s[:48]
 
 
+def _default_character_comment(char_name: Any) -> str:
+    clean_name = _strip_macro_delimiters(char_name or "") or "未命名角色"
+    if re.match(r"^(?:\[[^\]\n］]+[\]］]|【[^】\n]+】)*[\[【]角色(?:档案)?[\]】］]", clean_name):
+        return clean_name
+    return f"[角色]{clean_name}"
+
+
 def _normalize_quality(val: Any) -> str:
     q = str(val or "").strip()
+    if q == "唯一" or q.casefold() in {"unique", "only"}:
+        return "唯一"
     if q in QUALITY_SET:
         return q
+    if "唯一" in q:
+        return "唯一"
     for candidate in QUALITY_ORDER:
         if candidate in q:
             return candidate
@@ -953,7 +964,7 @@ def sanitize_ai_character_payload(payload: Any) -> dict[str, Any]:
     result: dict[str, Any] = {
         "name": name,
         "roleVar": role_var,
-        "comment": _strip_macro_delimiters(data.get("comment") or "") or f"人物：{name}",
+        "comment": _strip_macro_delimiters(data.get("comment") or "") or _default_character_comment(name),
         "keys": _normalize_tags(data.get("keys")) or [name],
         "mainContent": str(data.get("mainContent") or "").strip(),
         "foldedContent": str(data.get("foldedContent") or "").strip(),
@@ -1618,7 +1629,8 @@ def quick_audit_character(char: dict[str, Any], rendered_ejs: str | None = None)
             }
         )
 
-    elem_cap = int((baseline.get("ascension_tiers") or {}).get("要素", {}).get("max_slots", 3))
+    elem_tier_info = (baseline.get("ascension_tiers") or {}).get("要素") or {}
+    elem_cap = int(elem_tier_info.get("max_count_at_tier4", elem_tier_info.get("max_slots", 3)))
     asc_elements = [
         a for a in (clean.get("ascensions") or [])
         if isinstance(a, dict)
@@ -1631,10 +1643,11 @@ def quick_audit_character(char: dict[str, Any], rendered_ejs: str | None = None)
                 "severity": "P1",
                 "code": "D-01-ELEMENT-CAP",
                 "title": f"要素数量超过基线建议上限（{elem_cap}个）",
-                "detail": f"当前填写了 {elem_count} 个要素，建议保留不超过 {elem_cap} 个以符合 canDLC 规范。",
+                "detail": f"当前填写了 {elem_count} 个要素，建议保留不超过 {elem_cap} 个以符合战斗协议规范。",
             }
         )
 
+    dmg_cats = "/".join(baseline.get("damage_major_categories") or ["物理", "能量", "精神", "真实"])
     for sk in clean["skills"]:
         sk_cost = str(sk.get("costText") or sk.get("cost") or "")
         sk_desc = str(sk.get("description") or sk.get("desc") or "")
@@ -1644,7 +1657,7 @@ def quick_audit_character(char: dict[str, Any], rendered_ejs: str | None = None)
                     "severity": "P2",
                     "code": "B-01-MISSING-ACTION-TYPE",
                     "title": f"技能「{sk['name']}」缺少行动类型前缀",
-                    "detail": f"当前消耗为「{sk_cost}」，主动技能建议写明「动作:」「反应:」或「免费动作:」等行动经济消耗。",
+                    "detail": f"当前消耗为「{sk_cost}」，主动技能建议写明「攻击:」「动作:」「反应:」或「免费动作:」等行动经济消耗。",
                 }
             )
         blob = json.dumps({"effects": sk["effects"], "desc": sk_desc}, ensure_ascii=False)
@@ -1663,7 +1676,7 @@ def quick_audit_character(char: dict[str, Any], rendered_ejs: str | None = None)
                     "severity": "P2",
                     "code": "D-03-DAMAGE-CATEGORY",
                     "title": f"技能「{sk['name']}」包含非标准伤害细分词",
-                    "detail": "请优先使用物理/元素/神秘/真实等 canDLC 标准伤害大类。",
+                    "detail": f"请优先使用{dmg_cats}等标准伤害大类。",
                 }
             )
 
@@ -1854,7 +1867,7 @@ def extract_character_draft_from_entry(uid: int, db_path: Path | None = None) ->
     draft_raw: dict[str, Any] = {
         "name": guess_name,
         "roleVar": _sanitize_role_var("", fallback_seed=f"{uid}_{guess_name}"),
-        "comment": comment or f"人物：{guess_name}",
+        "comment": comment or _default_character_comment(guess_name),
         "keys": keys or [guess_name],
         "mainContent": main_lore,
         "foldedContent": "\n".join(prose_notes) if prose_notes else "",
@@ -1896,7 +1909,7 @@ def build_standalone_character_worldbook(char: dict[str, Any], rendered_ejs: str
                 "uid": uid_num,
                 "key": entry_keys,
                 "keysecondary": [],
-                "comment": clean.get("comment") or f"人物：{char_name}",
+                "comment": clean.get("comment") or _default_character_comment(char_name),
                 "content": ejs,
                 "constant": False,
                 "vectorized": False,

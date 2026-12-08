@@ -400,7 +400,18 @@
         }
 
         if (tab === "combat") {
-          const attrsObj = snapBoardPlan.attributes || snapStart.attributes || snapshot.attributes || {};
+          let attrsObj = snapBoardPlan.attributes || snapStart.attributes || snapshot.attributes || {};
+          if (!Object.entries(attrsObj).some(([, val]) => val != null && val !== "")) {
+            const bases = snapStart.base_points || snapStart.basePoints || {};
+            const points = snapStart.attribute_points || snapStart.attributePoints || {};
+            const computed = {};
+            for (const key of ["力量", "敏捷", "体质", "智力", "精神"]) {
+              if (bases[key] != null || points[key] != null) {
+                computed[key] = (Number(bases[key]) || 0) + (Number(points[key]) || 0);
+              }
+            }
+            attrsObj = computed;
+          }
           const attrPairs = Object.entries(attrsObj).filter(([, val]) => val != null && val !== "");
           const resObj = snapBoardPlan.resources || snapStart.resources || {};
           const resPairs = Object.entries(resObj)
@@ -450,8 +461,8 @@
         }
 
         if (tab === "opening") {
-          const prompt = cleanText(snapOpening.prompt || snapOpening.context);
-          const firstReply = cleanText(snapOpening.first_reply || snapOpening.greeting);
+          const prompt = cleanText(snapOpening.greeting_text || snapOpening.prompt || snapOpening.context);
+          const firstReply = cleanText(snapOpening.first_ai_reply || snapOpening.first_reply || snapOpening.greeting);
           const beats = asList(snapOpening.arc_beats);
           const partners = asList(snapshot.partners ?? snapStart.partners);
           const causal = asList(snapshot.causal_web);
@@ -472,9 +483,9 @@
               }).join("")}</ul></section>` : ""}
             ${causal.length ? `<section class="pro-snap-block"><h5>关键物与设定来路因果（${causal.length}）</h5>
               <ul class="pro-snap-list">${causal.map(item => {
-                const kind = CAUSAL_KIND_LABEL_MAP[cleanText(item?.kind || item?.category).toLowerCase()] || "来路";
-                const title = cleanText(item?.target || item?.name || item?.title) || "关键设定";
-                const origin = formatRichText(item?.origin || item?.source || item?.reason || item?.summary);
+                const kind = CAUSAL_KIND_LABEL_MAP[cleanText(item?.item_kind || item?.kind || item?.category).toLowerCase()] || "来路";
+                const title = cleanText(item?.item_name || item?.target || item?.name || item?.title) || "关键设定";
+                const origin = formatRichText(item?.origin_cause || item?.origin || item?.source || item?.reason || item?.summary);
                 return `<li><strong>[${esc(kind)}] ${esc(title)}</strong>${origin ? ` — ${esc(origin)}` : ""}</li>`;
               }).join("")}</ul></section>` : ""}
           </div>`;

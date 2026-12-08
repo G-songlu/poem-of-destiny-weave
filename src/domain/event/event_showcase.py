@@ -285,9 +285,25 @@ def _event_graph(direction):
     return value if isinstance(value, dict) else {}
 
 
+def _iter_leaf_gate_conditions(items, depth: int = 0):
+    if depth > 16 or not items:
+        return
+    if isinstance(items, dict):
+        if "not" in items:
+            yield from _iter_leaf_gate_conditions(items.get("not"), depth + 1)
+        elif isinstance(items.get("conditions"), list):
+            yield from _iter_leaf_gate_conditions(items.get("conditions"), depth + 1)
+        else:
+            yield items
+    elif isinstance(items, list):
+        for item in items:
+            yield from _iter_leaf_gate_conditions(item, depth + 1)
+
+
 def event_catalog(dossiers_dir, *, port, source_dlc=None):
     events = []
     installed, names = _installed_events(source_dlc, port)
+    linked_by_ref: dict[str, dict] = {}
     for dossier in iter_dossiers(dossiers_dir=dossiers_dir):
         directions = [("main", dossier), *(dossier.get("branches") or {}).items()]
         for branch_id, direction in directions:
@@ -307,7 +323,7 @@ def event_catalog(dossiers_dir, *, port, source_dlc=None):
             title = graph.get("title") or dossier.get("name") or "未命名事件"
             fields = direction.get("worldbook_fields") or {}
             gate = graph.get("lazy_gate") or {}
-            conditions = [x for x in gate.get("conditions", []) if isinstance(x, dict)] if isinstance(gate, dict) else []
+            conditions = list(_iter_leaf_gate_conditions(gate.get("conditions"))) if isinstance(gate, dict) else []
             keys = _terms([*_terms(fields.get("key")), *_terms(graph.get("keys")), *_terms(graph.get("trigger_keyword")),
                            *(x.get("value") for x in conditions if x.get("kind") == "keyword")])
             locations = _terms(graph.get("trigger_location") or story.get("location"))
@@ -316,12 +332,32 @@ def event_catalog(dossiers_dir, *, port, source_dlc=None):
             actors.extend(x.get("value") for x in conditions if x.get("kind") == "npc_present")
             facets = _facets(keys, title, "", names, locations, actors)
             dlc = _dlc_facet(title, fields, "", "自建事件")
-            events.append({"kind": "dossier", "originKind": "local", **facets, **dlc, "sourceLabel": "我的原创",
-                           "id": dossier["dossier_id"], "branch": branch, "branchId": branch_id, "title": title,
-                           "summary": summary[:120] + ("…" if len(summary) > 120 else ""),
-                           "updatedAt": direction.get("updated_at") or dossier.get("updated_at"),
-                           "nodeCount": len(nodes), "branchCount": branch_count,
-                           "status": compare_entry(dossier, direction, source_dlc)["label"],
-                           "hasGraph": bool(graph), "url": view_url(dossier["dossier_id"], port=port, branch=branch_id,
-                                                                     view="graph" if graph else "manuscript")})
+            preflight = direction.get("latest_preflight")
+            binding_ref = str((direction.get("tavern_binding") or {}).get("ref") or "").strip()
+            origin_ref = str(dossier.get("origin_source_ref") or "").strip()
+            for candidate_ref in (binding_ref, origin_ref):
+                if candidate_ref and candidate_ref not in linked_by_ref:
+                    linked_by_ref[candidate_ref] = {
+                        "dossierId": dossier["dossier_id"],
+                        "branchId": branch_id,
+                        "name": title,
+                        "hasEvolutionTree": True,
+                    }
+            event_row = {"kind": "dossier", "originKind": "local", **facets, **dlc, "sourceLabel": "我的原创",
+                         "id": dossier["dossier_id"], "branch": branch, "branchId": branch_id, "title": title,
+                         "summary": summary[:120] + ("…" if len(summary) > 120 else ""),
+                         "updatedAt": direction.get("updated_at") or dossier.get("updated_at"),
+                         "nodeCount": len(nodes), "branchCount": branch_count,
+                         "status": compare_entry(dossier, direction, source_dlc)["label"],
+                         "hasGraph": bool(graph), "url": view_url(dossier["dossier_id"], port=port, branch=branch_id,
+                                                                   view="graph" if graph else "manuscript")}
+            if isinstance(preflight, dict):
+                event_row["preflight"] = preflight
+            events.append(event_row)
+    if linked_by_ref:
+        for row in installed:
+            ref = str(row.get("sourceRef") or "").strip()
+            if ref and ref in linked_by_ref:
+                row["linkedDossier"] = linked_by_ref[ref]
+                row["hasEvolution"] = True
     return {"events": sorted(events, key=lambda row: str(row["updatedAt"] or ""), reverse=True) + installed}

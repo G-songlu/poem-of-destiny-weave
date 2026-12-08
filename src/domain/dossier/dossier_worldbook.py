@@ -155,8 +155,10 @@ def _merge_gallery_entries(external_items: list[dict], existing_gallery: object)
     return merged
 
 
-def _find_matching_brace(text: str, open_pos: int) -> int:
-    """字符串与注释感知的 JS 对象花括号配对查找（零执行）。"""
+def _find_matching_delimiter(text: str, open_pos: int, open_ch: str, close_ch: str) -> int:
+    """字符串与注释感知的 JS 定界符（{} / []）配对查找（零执行）。"""
+    if open_pos < 0 or open_pos >= len(text) or text[open_pos] != open_ch:
+        return -1
     depth = 0
     i = open_pos
     n = len(text)
@@ -198,14 +200,93 @@ def _find_matching_brace(text: str, open_pos: int) -> int:
             in_str = ch
             i += 1
             continue
-        if ch == "{":
+        if ch == open_ch:
             depth += 1
-        elif ch == "}":
+        elif ch == close_ch:
             depth -= 1
             if depth == 0:
                 return i
         i += 1
     return -1
+
+
+def _find_matching_brace(text: str, open_pos: int) -> int:
+    """字符串与注释感知的 JS 对象花括号配对查找（零执行）。"""
+    return _find_matching_delimiter(text, open_pos, "{", "}")
+
+
+def _find_matching_bracket(text: str, open_pos: int) -> int:
+    """字符串与注释感知的 JS 数组方括号配对查找（零执行）。"""
+    return _find_matching_delimiter(text, open_pos, "[", "]")
+
+
+def _find_top_level_array_prop(obj_text: str, prop_name: str) -> tuple[int, int] | None:
+    """在 JS 对象字面量顶层（depth == 1）查找 `prop_name: [ ... ]` 的方括号起止下标。"""
+    i = 0
+    n = len(obj_text)
+    brace_depth = 0
+    bracket_depth = 0
+    paren_depth = 0
+    in_str: str | None = None
+    in_line_comment = False
+    in_block_comment = False
+    prop_re = re.compile(rf'(?:"{re.escape(prop_name)}"|\'{re.escape(prop_name)}\'|(?<![$\w]){re.escape(prop_name)}(?![$\w]))\s*:\s*\[')
+
+    while i < n:
+        ch = obj_text[i]
+        nxt = obj_text[i + 1] if i + 1 < n else ""
+        if in_line_comment:
+            if ch == "\n":
+                in_line_comment = False
+            i += 1
+            continue
+        if in_block_comment:
+            if ch == "*" and nxt == "/":
+                in_block_comment = False
+                i += 2
+                continue
+            i += 1
+            continue
+        if in_str is not None:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == in_str:
+                in_str = None
+            i += 1
+            continue
+        if ch == "/" and nxt == "/":
+            in_line_comment = True
+            i += 2
+            continue
+        if ch == "/" and nxt == "*":
+            in_block_comment = True
+            i += 2
+            continue
+        if brace_depth == 1 and bracket_depth == 0 and paren_depth == 0:
+            if m := prop_re.match(obj_text, i):
+                bracket_start = m.end() - 1
+                bracket_end = _find_matching_bracket(obj_text, bracket_start)
+                if bracket_end != -1:
+                    return bracket_start, bracket_end
+        if ch in ('"', "'", "`"):
+            in_str = ch
+            i += 1
+            continue
+        if ch == "{":
+            brace_depth += 1
+        elif ch == "}":
+            brace_depth -= 1
+        elif ch == "[":
+            bracket_depth += 1
+        elif ch == "]":
+            bracket_depth -= 1
+        elif ch == "(":
+            paren_depth += 1
+        elif ch == ")":
+            paren_depth -= 1
+        i += 1
+    return None
 
 
 def _inject_external_portraits_into_body(body: str, char_name: str, external_items: list[dict]) -> str:
@@ -236,16 +317,19 @@ def _inject_external_portraits_into_body(body: str, char_name: str, external_ite
             # JS 对象字面量含非标准 JSON 写法时，保守更新/注入 coverUrl、avatarUrl 与 gallery
             updated_obj = raw_obj
             cover_lit = _safe_json_for_script(cover_url)
-            gallery_lit = _safe_json_for_script(_gallery_entries_from_external(external_items), indent=2)
+            raw_gallery_lit = _safe_json_for_script(_gallery_entries_from_external(external_items), indent=2)
+            gal_lines = raw_gallery_lit.splitlines()
+            gallery_lit = "\n".join([gal_lines[0], *(base_indent + "  " + line for line in gal_lines[1:])])
             for key in ("coverUrl", "avatarUrl"):
                 prop_re = re.compile(rf'(["\']?{key}["\']?\s*:\s*)(?:"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\')')
                 if prop_re.search(updated_obj):
-                    updated_obj = prop_re.sub(rf"\g<1>{cover_lit}", updated_obj, count=1)
+                    updated_obj = prop_re.sub(lambda m, lit=cover_lit: m.group(1) + lit, updated_obj, count=1)
                 else:
                     updated_obj = updated_obj[0] + f'\n{base_indent}  "{key}": {cover_lit},' + updated_obj[1:]
-            gal_re = re.compile(r'(["\']?gallery["\']?\s*:\s*)\[[\s\S]*?\]')
-            if gal_re.search(updated_obj):
-                updated_obj = gal_re.sub(rf"\g<1>{gallery_lit}", updated_obj, count=1)
+            gal_span = _find_top_level_array_prop(updated_obj, "gallery")
+            if gal_span is not None:
+                b_start, b_end = gal_span
+                updated_obj = updated_obj[:b_start] + gallery_lit + updated_obj[b_end + 1 :]
             else:
                 updated_obj = updated_obj[0] + f'\n{base_indent}  "gallery": {gallery_lit},' + updated_obj[1:]
             return body[:brace_start] + updated_obj + body[brace_end + 1 :]
@@ -584,6 +668,10 @@ def synthesize_entry_skeleton(dossier: dict, direction: dict) -> str:
                 lines.append(f"    品质: {q}")
             if st := str(sk.get("type") or sk.get("类型") or "").strip():
                 lines.append(f"    类型: {st}")
+            raw_power = sk.get("power") if sk.get("power") is not None else sk.get("威力")
+            if raw_power is not None and not isinstance(raw_power, bool) and str(raw_power).strip() != "":
+                power_str = str(int(raw_power)) if isinstance(raw_power, float) and raw_power.is_integer() else str(raw_power).strip()
+                lines.append(f"    威力: {power_str}")
             cost = str(sk.get("costText") or sk.get("cost") or sk.get("消耗") or "").strip()
             if cost:
                 lines.append(f"    消耗: {cost}")
@@ -612,6 +700,14 @@ def synthesize_entry_skeleton(dossier: dict, direction: dict) -> str:
                 lines.append(f"    品质: {q}")
             if gt := str(gr.get("type") or gr.get("类型") or "").strip():
                 lines.append(f"    类型: {gt}")
+            raw_atk = gr.get("attack") if gr.get("attack") is not None else gr.get("攻击")
+            if raw_atk is not None and not isinstance(raw_atk, bool) and str(raw_atk).strip() != "":
+                atk_str = str(int(raw_atk)) if isinstance(raw_atk, float) and raw_atk.is_integer() else str(raw_atk).strip()
+                lines.append(f"    攻击: {atk_str}")
+            raw_def = gr.get("defense") if gr.get("defense") is not None else gr.get("防御")
+            if raw_def is not None and not isinstance(raw_def, bool) and str(raw_def).strip() != "":
+                def_str = str(int(raw_def)) if isinstance(raw_def, float) and raw_def.is_integer() else str(raw_def).strip()
+                lines.append(f"    防御: {def_str}")
             tags_str = _format_tags_bracket(gr.get("tags") or gr.get("标签"))
             if tags_str:
                 lines.append(f"    标签: {tags_str}")

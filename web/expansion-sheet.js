@@ -53,6 +53,7 @@
     keyword: "触发词与扫描设置",
     budget: "常驻上下文预算",
     token: "常驻上下文预算",
+    token_budget: "常驻上下文预算",
     link: "引用同步状态",
     general: "条目体检提醒",
   });
@@ -165,32 +166,49 @@
     return false;
   }
 
-  function parseDirectiveTargets(entry) {
+  function parseDirectiveTargets(entry, overrideTargetsByUid = null) {
     const out = [];
-    if (Array.isArray(entry?.overrideTargets)) {
-      for (const t of entry.overrideTargets) {
-        if (!t) continue;
-        if (typeof t === "string") {
-          out.push({ kind: "replace", name: t, book: "酒馆现装世界书" });
-        } else if (typeof t === "object") {
-          out.push({
-            kind: t.kind || t.type || "replace",
-            name: String(t.entryName || t.name || t.title || t.target || "").trim(),
-            book: String(t.book || t.sourceBook || t.worldbook || "").trim(),
-          });
-        }
+    const uidKey = entry?.uid != null ? String(entry.uid) : "";
+    const rawTargets = Array.isArray(entry?.overrideTargets) && entry.overrideTargets.length
+      ? entry.overrideTargets
+      : (uidKey && Array.isArray(overrideTargetsByUid?.[uidKey]) ? overrideTargetsByUid[uidKey] : []);
+
+    for (const t of rawTargets) {
+      if (!t) continue;
+      if (typeof t === "string") {
+        out.push({ kind: "replace", name: t, book: "", status: "" });
+      } else if (typeof t === "object") {
+        const matches = Array.isArray(t.matches) ? t.matches : [];
+        const matchBooks = [...new Set(
+          matches
+            .map(m => String(m?.sourceBookLabel || m?.sourceBook || m?.book || "").trim())
+            .filter(Boolean)
+        )];
+        const book = matchBooks.join(" / ")
+          || String(t.sourceBookLabel || t.book || t.sourceBook || t.worldbook || "").trim();
+        out.push({
+          kind: String(t.kind || t.type || "replace").trim() || "replace",
+          name: String(t.entryName || t.name || t.title || t.target || "").trim(),
+          book,
+          status: String(t.status || "").trim(),
+        });
       }
     }
+
     const comment = String(entry?.comment || entry?.name || "");
-    const re = /[\[［]([!！>＞])([^\]］]+)[\]］]/gu;
+    const re = /[\[［]([!！>＞<＜])([^\]］]+)[\]］]/gu;
     let m;
     while ((m = re.exec(comment)) !== null) {
       const sym = m[1];
       const name = String(m[2] || "").trim();
       if (!name) continue;
-      const kind = sym === "!" || sym === "！" ? "disable" : "replace";
+      const kind = (sym === "!" || sym === "！")
+        ? "disable"
+        : (sym === "<" || sym === "＜")
+          ? "require"
+          : "replace";
       if (!out.some(item => item.kind === kind && item.name === name)) {
-        out.push({ kind, name, book: "" });
+        out.push({ kind, name, book: "", status: "" });
       }
     }
     return out.filter(item => item.name);
@@ -229,12 +247,17 @@
       body: JSON.stringify(body),
     });
     if (!res.ok) {
-      let errMsg = "导出独立世界书失败，请稍后重试。";
+      let rawErr = "";
+      let errJson = null;
       try {
-        const j = await res.json();
-        if (j?.error) errMsg = j.error;
+        errJson = await res.json();
+        if (errJson?.error) rawErr = String(errJson.error);
       } catch { /* ignore */ }
-      throw new Error(pretty(errMsg));
+      const err = new Error(pretty(rawErr || "导出独立世界书失败，请稍后重试。"));
+      err.rawError = rawErr;
+      err.status = res.status;
+      err.payload = errJson;
+      throw err;
     }
     const blob = await res.blob();
     const disp = res.headers.get("Content-Disposition") || "";
@@ -302,8 +325,8 @@
     const yellowCount = Number.isFinite(Number(rawHealth.yellowCount ?? rawHealth.warningCount))
       ? Number(rawHealth.yellowCount ?? rawHealth.warningCount)
       : dedup.filter(x => x.level === "yellow").length;
-    const total = Number.isFinite(Number(rawHealth.total))
-      ? Number(rawHealth.total)
+    const total = Number.isFinite(Number(rawHealth.total ?? rawHealth.totalCount))
+      ? Number(rawHealth.total ?? rawHealth.totalCount)
       : (redCount + yellowCount || dedup.length);
 
     const declaredLevel = String(rawHealth.level || rawHealth.status || "").toLowerCase();
@@ -322,9 +345,9 @@
     }
 
     let label = "";
-    if (redCount > 0 && yellowCount > 0) label = `越界 ${redCount} · 提醒 ${yellowCount}`;
-    else if (redCount > 0) label = `越界 ${redCount}`;
-    else label = `提醒 ${yellowCount || total}`;
+    if (redCount > 0 && yellowCount > 0) label = `体检 · ${redCount} 越界 · ${yellowCount} 提醒`;
+    else if (redCount > 0) label = `体检 · ${redCount} 项越界`;
+    else label = `体检 · ${yellowCount || total} 项提醒`;
 
     return {
       level,
@@ -334,8 +357,12 @@
       label,
       issues: dedup,
       byUid,
-      constantTokens: Number(rawHealth.constantTokens ?? rawHealth.constant_tokens ?? 0) || 0,
-      budgetTokens: Number(rawHealth.budgetTokens ?? rawHealth.budget_tokens ?? 0) || 0,
+      constantTokens: Number(
+        rawHealth.totalConstantTokens ?? rawHealth.constantTokens ?? rawHealth.constant_tokens ?? 0
+      ) || 0,
+      budgetTokens: Number(
+        rawHealth.constantTokenBudget ?? rawHealth.budgetTokens ?? rawHealth.budget_tokens ?? 0
+      ) || 0,
     };
   }
 
@@ -480,13 +507,32 @@
           statusEl.textContent = "正在创建扩展包…";
           statusEl.dataset.level = "";
           try {
+            const packType = normalizePackType(readSelectValue(form, "type", initialType));
+            const regionName = String(form.elements.region_name.value || "").trim();
+            const summary = String(form.elements.summary.value || "").trim();
+            let initialEntries = [];
+            if (packType !== "blank") {
+              statusEl.textContent = "正在按所选模板生成起步条目…";
+              const scaffold = await apiRequest("expansion/scaffold", {
+                body: {
+                  name,
+                  type: packType,
+                  region_name: regionName,
+                  summary,
+                },
+              });
+              if (Array.isArray(scaffold?.entries)) {
+                initialEntries = scaffold.entries;
+              }
+            }
+            statusEl.textContent = "正在保存扩展包…";
             const saved = await withSyncWrite(() => apiRequest("expansion/draft", {
               body: {
                 name,
-                type: normalizePackType(readSelectValue(form, "type", initialType)),
-                region_name: String(form.elements.region_name.value || "").trim(),
-                summary: String(form.elements.summary.value || "").trim(),
-                entries: [],
+                type: packType,
+                region_name: regionName,
+                summary,
+                entries: initialEntries,
                 groups: [],
                 entryGroups: {},
               },
@@ -507,25 +553,101 @@
     });
   }
 
+  function normalizeLinkedRecord(rawItem, entry = null) {
+    if (!rawItem || typeof rawItem !== "object") return null;
+    const meta = rawItem.linkMeta || rawItem.sourceLink || {};
+    const rawMode = String(rawItem.linkMode || rawItem.mode || meta.linkMode || meta.mode || "").trim();
+    const dossierId = String(
+      rawItem.linkedDossierId || rawItem.dossierId || meta.linkedDossierId || meta.dossierId || ""
+    ).trim();
+    const branchId = String(
+      rawItem.linkedBranchId || rawItem.branchId || meta.linkedBranchId || meta.branchId || "main"
+    ).trim() || "main";
+    const mode = rawMode === "reference"
+      ? "reference"
+      : (rawMode === "independent" || rawMode === "copy")
+        ? "copy"
+        : (dossierId ? "reference" : "copy");
+    const kind = String(
+      rawItem.kind || rawItem.dossierKind || rawItem.linkedKind || meta.kind || "character"
+    ).trim() || "character";
+    const title = String(
+      rawItem.title
+      || rawItem.dossierName
+      || rawItem.linkedTitle
+      || rawItem.linkedDossierName
+      || meta.title
+      || meta.dossierName
+      || (entry ? cleanEntryTitle(entry) : "")
+      || dossierId
+    ).trim();
+    return {
+      uid: rawItem.uid ?? entry?.uid ?? null,
+      mode,
+      linkMode: mode,
+      dossierId,
+      linkedDossierId: dossierId,
+      branchId,
+      linkedBranchId: branchId,
+      dossierName: title,
+      title,
+      dossierKind: kind,
+      kind,
+      linkedRevision: rawItem.linkedRevision ?? meta.linkedRevision ?? null,
+      currentRevision: rawItem.currentRevision ?? rawItem.currentSourceRevision ?? meta.currentRevision ?? null,
+      stale: Boolean(rawItem.stale ?? meta.stale),
+      missing: Boolean(rawItem.missing ?? meta.missing),
+    };
+  }
+
+  function buildDossierHref(info) {
+    const did = String(info?.dossierId || info?.linkedDossierId || "").trim();
+    if (!did) return "";
+    const branch = String(info?.branchId || info?.linkedBranchId || "main").trim() || "main";
+    const params = new URLSearchParams();
+    const kind = String(info?.kind || info?.dossierKind || "").trim();
+    if (kind === "event" || kind === "事件") params.set("view", "events");
+    params.set("dossier", did);
+    params.set("branch", branch);
+    return "/?" + params.toString();
+  }
+
   /* -------------------------------------------------------------------
      规范化扩展包状态（统一草稿与酒馆现装扩展模型）
      ------------------------------------------------------------------- */
   function normalizePackState(kind, raw) {
     const isDraft = kind === "draft";
-    const entries = Array.isArray(raw?.entries) ? raw.entries.map((row, idx) => ({
-      ...row,
-      uid: row?.uid != null ? row.uid : (idx + 1),
-      comment: String(row?.comment || row?.name || row?.title || `未命名条目 ${idx + 1}`),
-      content: String(row?.content || ""),
-      key: splitKeys(row?.key || row?.keys || []),
-      keysecondary: splitKeys(row?.keysecondary || row?.secondaryKeys || []),
-      constant: isEntryConstant(row),
-      disable: isEntryDisabled(row),
-      order: Number.isFinite(Number(row?.order)) ? Number(row.order) : (100 + idx),
-      depth: Number.isFinite(Number(row?.depth)) ? Number(row.depth) : 4,
-      position: row?.position ?? 0,
-      book: String(row?.book || raw?.books?.[0] || ""),
-    })) : [];
+    const rawHealth = raw?.healthSummary || raw?.health_summary || raw?.preflight || null;
+    const overrideTargetsByUid = (
+      rawHealth?.overrideTargetsByUid && typeof rawHealth.overrideTargetsByUid === "object"
+        ? rawHealth.overrideTargetsByUid
+        : (rawHealth?.override_targets_by_uid && typeof rawHealth.override_targets_by_uid === "object"
+          ? rawHealth.override_targets_by_uid
+          : {})
+    );
+
+    const entries = Array.isArray(raw?.entries) ? raw.entries.map((row, idx) => {
+      const uid = row?.uid != null ? row.uid : (idx + 1);
+      const uidKey = String(uid);
+      const overrideTargets = Array.isArray(row?.overrideTargets) && row.overrideTargets.length
+        ? row.overrideTargets
+        : (Array.isArray(overrideTargetsByUid[uidKey]) ? overrideTargetsByUid[uidKey] : []);
+      return {
+        ...row,
+        uid,
+        comment: String(row?.comment || row?.name || row?.title || `未命名条目 ${idx + 1}`),
+        content: String(row?.content || ""),
+        key: splitKeys(row?.key || row?.keys || []),
+        keysecondary: splitKeys(row?.keysecondary || row?.secondaryKeys || []),
+        constant: isEntryConstant(row),
+        disable: isEntryDisabled(row),
+        order: Number.isFinite(Number(row?.order)) ? Number(row.order) : (100 + idx),
+        depth: Number.isFinite(Number(row?.depth)) ? Number(row.depth) : 4,
+        position: row?.position ?? 0,
+        book: String(row?.book || raw?.books?.[0] || ""),
+        overrideTargets,
+      };
+    }) : [];
 
     const groups = Array.isArray(raw?.groups) ? [...new Set(raw.groups.filter(Boolean))] : [];
     const entryGroups = raw?.entryGroups && typeof raw.entryGroups === "object"
@@ -543,37 +665,35 @@
       }
     }
 
+    const entryByUid = new Map(entries.map(r => [String(r.uid), r]));
     const linkedStatusRaw = raw?.linkedStatus || raw?.linked_status || {};
     const linkedMap = new Map();
     if (Array.isArray(linkedStatusRaw)) {
       for (const item of linkedStatusRaw) {
-        if (item?.uid != null) linkedMap.set(String(item.uid), item);
+        if (item?.uid != null) {
+          const uidKey = String(item.uid);
+          const normalized = normalizeLinkedRecord(item, entryByUid.get(uidKey) || null);
+          if (normalized) linkedMap.set(uidKey, normalized);
+        }
       }
     } else if (linkedStatusRaw && typeof linkedStatusRaw === "object") {
       for (const [k, v] of Object.entries(linkedStatusRaw)) {
-        if (v && typeof v === "object") linkedMap.set(String(k), v);
+        if (v && typeof v === "object") {
+          const uidKey = String(k);
+          const normalized = normalizeLinkedRecord({ uid: k, ...v }, entryByUid.get(uidKey) || null);
+          if (normalized) linkedMap.set(uidKey, normalized);
+        }
       }
     }
     for (const r of entries) {
       const uidKey = String(r.uid);
       if (!linkedMap.has(uidKey) && (r.linkedDossierId || r.linkMeta || r.sourceLink)) {
-        const meta = r.linkMeta || r.sourceLink || {};
-        linkedMap.set(uidKey, {
-          uid: r.uid,
-          mode: r.linkMode || meta.mode || (r.linkedDossierId ? "reference" : "copy"),
-          dossierId: r.linkedDossierId || meta.dossierId || "",
-          branchId: r.linkedBranchId || meta.branchId || "main",
-          dossierName: r.linkedDossierName || meta.dossierName || meta.title || cleanEntryTitle(r),
-          dossierKind: r.linkedDossierKind || meta.kind || "character",
-          linkedRevision: r.linkedRevision ?? meta.linkedRevision ?? null,
-          currentRevision: r.currentSourceRevision ?? meta.currentRevision ?? null,
-          stale: Boolean(r.stale ?? meta.stale),
-          missing: Boolean(r.missing ?? meta.missing),
-        });
+        const normalized = normalizeLinkedRecord(r, r);
+        if (normalized) linkedMap.set(uidKey, normalized);
       }
     }
 
-    const health = buildHealthSummary(raw?.healthSummary || raw?.health_summary || raw?.preflight);
+    const health = buildHealthSummary(rawHealth);
 
     const revision = Number.isFinite(Number(raw?.revision)) ? Number(raw.revision) : 1;
     const rawActiveRev = raw?.activeRevision ?? raw?.active_revision;
@@ -606,6 +726,7 @@
       groups,
       entryGroups,
       linkedMap,
+      overrideTargetsByUid,
       relatedCharacters: Array.isArray(raw?.relatedCharacters) ? raw.relatedCharacters : [],
       relatedEvents: Array.isArray(raw?.relatedEvents) ? raw.relatedEvents : [],
       health,
@@ -796,7 +917,7 @@
           label: "送去工坊投稿打包",
           description: "带入工坊投稿台核验分类与标签",
           onClick: () => {
-            const url = `/?view=workshop&tab=submission`;
+            const url = `/?view=workshop&tab=submission&draft=${encodeURIComponent(pack.id)}`;
             if (window.CodexSheet?.isOpen?.()) window.CodexSheet.close({ restoreUrl: false });
             window.location.href = url;
           },
@@ -1009,16 +1130,53 @@
       });
     }
 
-    async function handleExportJson() {
+    function isCandlcGuardError(err) {
+      const raw = `${err?.rawError || ""}\n${err?.message || ""}`;
+      return /allow_candlc_override|canDLC[\s\S]{0,24}(?:核心协议|战斗协议|协议冲突)|独立战斗扩展/i.test(raw);
+    }
+
+    async function handleExportJson(allowCandlcOverride = false) {
       if (!state.pack) return;
       try {
-        setBannerStatus("正在生成独立世界书 (.json)…", "");
+        setBannerStatus(allowCandlcOverride ? "正在放行战斗协议保护并导出 (.json)…" : "正在生成独立世界书 (.json)…", "");
+        const disableTargets = splitKeys(state.pack.disable_targets);
+        const replaceTargets = splitKeys(state.pack.replace_targets);
         const body = state.pack.isDraft
-          ? { id: state.pack.id, name: state.pack.name, entries: state.pack.entries, preserve_directory: true }
-          : { name: state.pack.name, entries: state.pack.entries, preserve_directory: true };
+          ? {
+              id: state.pack.id,
+              name: state.pack.name,
+              entries: state.pack.raw?.entries || state.pack.entries,
+              preserve_directory: true,
+              disable_targets: disableTargets,
+              replace_targets: replaceTargets,
+              ...(allowCandlcOverride ? { allow_candlc_override: true } : {}),
+            }
+          : {
+              name: state.pack.name,
+              entries: state.pack.entries,
+              preserve_directory: true,
+              disable_targets: disableTargets,
+              replace_targets: replaceTargets,
+              ...(allowCandlcOverride ? { allow_candlc_override: true } : {}),
+            };
         const filename = await downloadJsonExport(body, `${state.pack.name}.json`);
         setBannerStatus(`已导出「${filename}」。`, "green");
       } catch (err) {
+        if (!allowCandlcOverride && isCandlcGuardError(err)) {
+          const confirmed = await confirmSubDialog({
+            title: "确认放行 canDLC 核心战斗协议保护",
+            description: "当前扩展包触及了 canDLC 战斗协议的核心规则条目。如果本扩展包确实用于替换或改造战斗协议，可点击下方按钮放行并导出；否则建议先取消并核对条目标题与替换指令。",
+            confirmLabel: "确认放行并导出",
+            danger: true,
+            iconName: "castle",
+          });
+          if (confirmed) {
+            await handleExportJson(true);
+            return;
+          }
+          setBannerStatus("已取消导出，你可以先检查扩展包内涉及战斗协议的条目。", "yellow");
+          return;
+        }
         setBannerStatus(pretty(err.message), "red");
       }
     }
@@ -1157,10 +1315,10 @@
 
     function openGroupManagerDialog() {
       if (!state.pack?.isDraft) return;
-      const pack = state.pack;
-      const localGroups = [...pack.groups];
-      const localMapping = { ...pack.entryGroups };
+      let localGroups = [...state.pack.groups];
+      let localMapping = { ...state.pack.entryGroups };
       let changed = false;
+      let saving = false;
 
       openSubDialog({
         title: "管理分组",
@@ -1170,22 +1328,26 @@
         onMount: (dlg, { body }) => {
           const host = body.querySelector("[data-group-mgr]");
 
-          async function persistGroups() {
+          async function persistGroups(nextGroups, nextMapping) {
+            const current = state.pack;
+            if (!current?.isDraft) throw new Error("当前扩展包状态已失效，请重新打开。");
             const payload = {
-              id: pack.id,
-              revision: pack.revision,
-              name: pack.name,
-              type: pack.type,
-              region_name: pack.region_name,
-              summary: pack.summary,
-              disable_targets: pack.disable_targets,
-              replace_targets: pack.replace_targets,
-              entries: pack.raw?.entries || pack.entries,
-              groups: localGroups,
-              entryGroups: localMapping,
+              id: current.id,
+              revision: current.revision,
+              name: current.name,
+              type: current.type,
+              region_name: current.region_name,
+              summary: current.summary,
+              disable_targets: current.disable_targets,
+              replace_targets: current.replace_targets,
+              entries: current.raw?.entries || current.entries,
+              groups: nextGroups,
+              entryGroups: nextMapping,
             };
             const saved = await withSyncWrite(() => apiRequest("expansion/draft", { body: payload }));
             state.pack = normalizePackState("draft", saved);
+            localGroups = [...state.pack.groups];
+            localMapping = { ...state.pack.entryGroups };
             state.versionsData = null;
             state.versionSnapshotCache.clear();
             changed = true;
@@ -1194,17 +1356,18 @@
           }
 
           function paintMgr(errMsg = "") {
+            const currentEntries = state.pack?.entries || [];
             const rowsHtml = localGroups.length
               ? localGroups.map((g, idx) => {
-                  const count = state.pack.entries.filter(r => localMapping[String(r.uid)] === g).length;
+                  const count = currentEntries.filter(r => localMapping[String(r.uid)] === g).length;
                   return `<form class="exp-group-row" data-rename-group="${idx}">
                     <div class="exp-group-row-input">
                       <input name="groupName" value="${esc(g)}" aria-label="分组名称">
                       <small>${count} 条</small>
                     </div>
                     <div class="exp-group-row-btns">
-                      <button type="submit" class="studio-action">改名</button>
-                      <button type="button" class="studio-action exp-btn-danger" data-del-group="${idx}">删除</button>
+                      <button type="submit" class="studio-action"${saving ? " disabled" : ""}>改名</button>
+                      <button type="button" class="studio-action exp-btn-danger" data-del-group="${idx}"${saving ? " disabled" : ""}>删除</button>
                     </div>
                   </form>`;
                 }).join("")
@@ -1213,7 +1376,7 @@
             host.innerHTML = `
               <form class="exp-group-add" data-add-group>
                 <input name="newGroup" placeholder="输入新分组名称（如：地理风物、组织势力、核心机制）" autocomplete="off">
-                <button type="submit" class="studio-action exp-btn-primary">${icon("plus", 14)}<span>新增分组</span></button>
+                <button type="submit" class="studio-action exp-btn-primary"${saving ? " disabled" : ""}>${icon("plus", 14)}<span>新增分组</span></button>
               </form>
               ${errMsg ? `<p class="exp-form-status" data-level="red">${esc(errMsg)}</p>` : ""}
               <div class="exp-group-list">${rowsHtml}</div>
@@ -1222,17 +1385,25 @@
 
           host.addEventListener("submit", async ev => {
             ev.preventDefault();
+            if (saving) return;
             const form = ev.target;
             if (form.hasAttribute("data-add-group")) {
               const name = String(form.elements.newGroup.value || "").trim();
               if (!name) return paintMgr("请填写分组名称。");
               if (localGroups.includes(name)) return paintMgr("已经有同名分组，请换一个名称。");
-              localGroups.push(name);
+              const prevGroups = [...localGroups];
+              const prevMapping = { ...localMapping };
+              const nextGroups = [...localGroups, name];
+              const nextMapping = { ...localMapping };
+              saving = true;
               try {
-                await persistGroups();
+                await persistGroups(nextGroups, nextMapping);
+                saving = false;
                 paintMgr("");
               } catch (err) {
-                localGroups.pop();
+                localGroups = prevGroups;
+                localMapping = prevMapping;
+                saving = false;
                 paintMgr(pretty(err.message));
               }
               return;
@@ -1244,33 +1415,51 @@
               if (!next) return paintMgr("分组名称不能为空。");
               if (next === prev) return;
               if (localGroups.includes(next)) return paintMgr("已经有同名分组，请换一个名称。");
-              localGroups[idx] = next;
-              for (const [uid, grp] of Object.entries(localMapping)) {
-                if (grp === prev) localMapping[uid] = next;
+              const prevGroups = [...localGroups];
+              const prevMapping = { ...localMapping };
+              const nextGroups = [...localGroups];
+              nextGroups[idx] = next;
+              const nextMapping = { ...localMapping };
+              for (const [uid, grp] of Object.entries(nextMapping)) {
+                if (grp === prev) nextMapping[uid] = next;
               }
+              saving = true;
               try {
-                await persistGroups();
+                await persistGroups(nextGroups, nextMapping);
+                saving = false;
                 paintMgr("");
               } catch (err) {
+                localGroups = prevGroups;
+                localMapping = prevMapping;
+                saving = false;
                 paintMgr(pretty(err.message));
               }
             }
           });
 
           host.addEventListener("click", async ev => {
+            if (saving) return;
             const delBtn = ev.target.closest("[data-del-group]");
             if (!delBtn) return;
             const idx = Number(delBtn.dataset.delGroup);
             const name = localGroups[idx];
             if (!name) return;
-            localGroups.splice(idx, 1);
-            for (const [uid, grp] of Object.entries(localMapping)) {
-              if (grp === name) delete localMapping[uid];
+            const prevGroups = [...localGroups];
+            const prevMapping = { ...localMapping };
+            const nextGroups = localGroups.filter((_, i) => i !== idx);
+            const nextMapping = { ...localMapping };
+            for (const [uid, grp] of Object.entries(nextMapping)) {
+              if (grp === name) delete nextMapping[uid];
             }
+            saving = true;
             try {
-              await persistGroups();
+              await persistGroups(nextGroups, nextMapping);
+              saving = false;
               paintMgr("");
             } catch (err) {
+              localGroups = prevGroups;
+              localMapping = prevMapping;
+              saving = false;
               paintMgr(pretty(err.message));
             }
           });
@@ -1443,6 +1632,7 @@
       const issueLevel = pack.health?.byUid?.get(uidStr) || "";
       const linkInfo = pack.linkedMap.get(uidStr);
       const isStale = Boolean(linkInfo?.stale);
+      const isMissing = Boolean(linkInfo?.missing);
 
       return `<button type="button" class="exp-tree-item${selected || editing ? " is-selected" : ""}${disabled ? " is-disabled" : ""}"
         data-tree-uid="${esc(uidStr)}" aria-current="${selected || editing ? "true" : "false"}" title="${esc(row.comment)}">
@@ -1452,7 +1642,7 @@
           <span class="exp-tree-item-meta">
             <span>~${tokens}t</span>
             ${disabled ? '<span class="exp-tree-off">停用</span>' : ""}
-            ${linkInfo?.mode === "reference" ? `<span class="exp-tree-ref${isStale ? " is-stale" : ""}">${isStale ? "源稿已更新" : "引用"}</span>` : ""}
+            ${linkInfo?.mode === "reference" ? `<span class="exp-tree-ref${isStale || isMissing ? " is-stale" : ""}">${isMissing ? "源稿缺失" : (isStale ? "源稿已更新" : "引用")}</span>` : ""}
           </span>
         </span>
         ${issueLevel ? `<span class="exp-tree-issue-dot" data-level="${esc(issueLevel)}" title="${issueLevel === "red" ? "本条有越界项" : "本条有体检提醒"}"></span>` : ""}
@@ -1468,6 +1658,15 @@
       ];
       const isConst = Boolean(entry.constant);
       const isEnabled = !entry.disable;
+      const linkInfo = !isNew ? pack.linkedMap.get(String(entry.uid)) : null;
+      const refDetachNoticeHtml = linkInfo?.mode === "reference"
+        ? `<div class="exp-link-banner is-stale">
+            <div class="exp-link-banner-copy">
+              ${icon("linkCheck", 15)}
+              <span>本条当前为「引用挂载」（关联「${esc(linkInfo.dossierName || linkInfo.dossierId || "源档案")}」）。在扩展包内保存微调后，将自动解除引用并转为「独立维护」，避免导出时被源档案覆盖本次改动。</span>
+            </div>
+          </div>`
+        : "";
 
       return `<div class="exp-editor-wrap" data-codex-dirty="true">
         <div class="exp-editor-head">
@@ -1477,6 +1676,7 @@
           </div>
           <button type="button" class="studio-action" data-cancel-entry-edit>取消</button>
         </div>
+        ${refDetachNoticeHtml}
         <form class="exp-form exp-entry-form" data-entry-edit-form>
           <div class="exp-form-grid">
             <label class="exp-field exp-field--wide">
@@ -1558,7 +1758,7 @@
       const uidStr = String(entry.uid);
       const groupName = pack.entryGroups[uidStr] || "未分组";
       const tokens = estimateTokens(entry.content);
-      const directives = parseDirectiveTargets(entry);
+      const directives = parseDirectiveTargets(entry, pack.overrideTargetsByUid);
       const linkInfo = pack.linkedMap.get(uidStr);
       const entryIssues = (pack.health?.issues || []).filter(it => String(it.uid || "") === uidStr);
 
@@ -1569,21 +1769,33 @@
         ? `<div class="exp-meta-row"><span class="exp-meta-k">次触发词</span><div class="exp-meta-v exp-kw-list">${entry.keysecondary.map(k => `<span class="exp-kw-tag is-secondary">${esc(k)}</span>`).join("")}</div></div>`
         : "";
       const overrideHtml = directives.length
-        ? `<div class="exp-meta-row"><span class="exp-meta-k">覆写与停用目标</span><div class="exp-meta-v exp-directive-list">${directives.map(d =>
-            `<span class="exp-directive-item">${d.kind === "disable" ? "停用" : "替换"}「<strong>${esc(d.name)}</strong>」${d.book ? `<em> · ${esc(d.book)}</em>` : "<em> · 来源世界书</em>"}</span>`
-          ).join("")}</div></div>`
+        ? `<div class="exp-meta-row"><span class="exp-meta-k">覆写与停用目标</span><div class="exp-meta-v exp-directive-list">${directives.map(d => {
+            const kindLabel = d.kind === "disable" ? "停用" : (d.kind === "require" ? "依赖" : "替换");
+            const bookText = d.book
+              ? d.book
+              : (d.status === "resolved_internal"
+                ? "本扩展包内"
+                : (d.status === "unresolved" || d.status === "missing_dependency" || d.status === "suspected_typo"
+                  ? "未在已连接世界书中找到"
+                  : "未命中已连接世界书"));
+            return `<span class="exp-directive-item">${kindLabel}「<strong>${esc(d.name)}</strong>」<em> · ${esc(bookText)}</em></span>`;
+          }).join("")}</div></div>`
         : "";
 
+      const linkHref = linkInfo ? buildDossierHref(linkInfo) : "";
+      const linkTargetLabel = linkInfo ? (linkInfo.dossierName || linkInfo.dossierId || "源档案") : "";
       const linkBannerHtml = linkInfo
-        ? `<div class="exp-link-banner${linkInfo.stale ? " is-stale" : ""}">
+        ? `<div class="exp-link-banner${linkInfo.stale || linkInfo.missing ? " is-stale" : ""}">
             <div class="exp-link-banner-copy">
               ${icon("linkCheck", 15)}
               <span>${linkInfo.mode === "reference" ? "引用挂载自" : "独立拷贝自"}本地档案
-                <a class="exp-inline-dossier-link" href="/?dossier=${encodeURIComponent(linkInfo.dossierId)}&amp;branch=${encodeURIComponent(linkInfo.branchId || "main")}" target="_blank" rel="noopener">${esc(linkInfo.dossierName || linkInfo.dossierId)}</a>
+                ${linkHref && !linkInfo.missing
+                  ? `<a class="exp-inline-dossier-link" style="text-decoration:none;font-weight:600" href="${esc(linkHref)}" target="_blank" rel="noopener">${esc(linkTargetLabel)}</a>`
+                  : `<strong>${esc(linkTargetLabel)}</strong>`}
                 ${linkInfo.linkedRevision ? `（同步版次 #${esc(linkInfo.linkedRevision)}）` : ""}
               </span>
             </div>
-            ${linkInfo.mode === "reference" && linkInfo.stale && pack.isDraft
+            ${linkInfo.mode === "reference" && linkInfo.stale && !linkInfo.missing && pack.isDraft
               ? `<button type="button" class="studio-action exp-btn-primary exp-btn-compact" data-sync-uid="${esc(uidStr)}">${icon("refresh", 14)}<span>源稿已更新 · 一键同步</span></button>`
               : `<span class="exp-link-state">${linkInfo.mode === "reference" ? (linkInfo.missing ? "源档案已移出" : "已同步最新") : "独立维护"}</span>`}
           </div>`
@@ -1773,9 +1985,25 @@
         const nextUid = isNew
           ? (state.pack.entries.reduce((max, r) => Math.max(max, Number(r.uid) || 0), 0) + 1)
           : editingEntry.uid;
+        const linkInfo = !isNew ? state.pack.linkedMap.get(String(editingEntry.uid)) : null;
+        const rawExisting = isNew
+          ? {}
+          : (state.pack.raw?.entries?.find(r => String(r.uid) === String(editingEntry.uid)) || {});
+        const isDetachingReference = !isNew && (
+          linkInfo?.mode === "reference" || rawExisting.linkMode === "reference"
+        );
+        if (isDetachingReference) {
+          const confirmed = await confirmSubDialog({
+            title: "保存微调并转为独立维护",
+            description: `本条当前为「引用挂载」（关联「${linkInfo?.dossierName || rawExisting.linkedTitle || "源档案"}」）。保存原地微调后，将自动解除引用并转为扩展包内的「独立维护」条目，以避免后续导出时被源档案覆盖本次修改。`,
+            confirmLabel: "确认保存并转为独立维护",
+            iconName: "castle",
+          });
+          if (!confirmed) return;
+        }
         const constant = form.elements.strategy.value === "constant";
         const entryPayload = {
-          ...(isNew ? {} : (state.pack.raw?.entries?.find(r => String(r.uid) === String(editingEntry.uid)) || {})),
+          ...rawExisting,
           uid: nextUid,
           comment,
           key: splitKeys(form.elements.key.value),
@@ -1785,6 +2013,17 @@
           order: Number.isFinite(Number(form.elements.order.value)) ? Number(form.elements.order.value) : 100,
           depth: Number.isFinite(Number(form.elements.depth.value)) ? Number(form.elements.depth.value) : 4,
           content: String(form.elements.content.value || ""),
+          ...(isDetachingReference
+            ? {
+                linkMode: "copy",
+                linkedDossierId: null,
+                linkedBranchId: null,
+                linkedRevision: null,
+                sourceSha: null,
+                linkedKind: null,
+                linkedTitle: null,
+              }
+            : {}),
         };
         const group = readSelectValue(form, "group", "").trim();
         const changeSummary = String(form.elements.changeSummary.value || "").trim();
@@ -1810,7 +2049,14 @@
           syncShellChrome();
           notifyChanged();
           renderCurrentTab();
-          setBannerStatus(isNew ? `已新增条目「${cleanEntryTitle(entryPayload)}」。` : `已保存「${cleanEntryTitle(entryPayload)}」，修订号已更新。`, "green");
+          setBannerStatus(
+            isNew
+              ? `已新增条目「${cleanEntryTitle(entryPayload)}」。`
+              : (isDetachingReference
+                ? `已保存「${cleanEntryTitle(entryPayload)}」，并已自动转为独立维护条目。`
+                : `已保存「${cleanEntryTitle(entryPayload)}」，修订号已更新。`),
+            "green",
+          );
         } catch (err) {
           statusEl.textContent = pretty(err.message);
           statusEl.dataset.level = "red";
@@ -1905,7 +2151,9 @@
           entry: pack.entries.find(r => String(r.uid) === String(uid)),
           info,
         })).filter(x => x.entry);
-        const staleUids = linkedEntries.filter(x => x.info.mode === "reference" && x.info.stale).map(x => x.entry.uid);
+        const staleUids = linkedEntries
+          .filter(x => x.info.mode === "reference" && x.info.stale && !x.info.missing)
+          .map(x => x.entry.uid);
 
         linkedSectionHtml = `<section class="exp-overview-section">
           <div class="exp-section-head">
@@ -1919,27 +2167,34 @@
             </div>
           </div>
           ${linkedEntries.length
-            ? `<div class="exp-linked-list">${linkedEntries.map(({ uid, entry, info }) => `
-                <div class="exp-linked-row${info.stale ? " is-stale" : ""}">
+            ? `<div class="exp-linked-list">${linkedEntries.map(({ uid, entry, info }) => {
+                const sourceHref = buildDossierHref(info);
+                return `
+                <div class="exp-linked-row${info.stale || info.missing ? " is-stale" : ""}">
                   <div class="exp-linked-row-main">
                     <div class="exp-linked-row-top">
                       <span class="exp-mode-tag ${info.mode === "reference" ? "is-ref" : "is-copy"}">${info.mode === "reference" ? "引用挂载" : "独立拷贝"}</span>
                       <button type="button" class="exp-jump-entry-btn" data-jump-entry="${esc(uid)}">${esc(cleanEntryTitle(entry))}</button>
                     </div>
                     <div class="exp-linked-row-meta">
-                      <span>来源：${esc(info.dossierName || info.dossierId)}</span>
+                      <span>来源：${esc(info.dossierName || info.dossierId || "本地档案")}</span>
                       ${info.linkedRevision ? `<span>· 同步于修订 #${esc(info.linkedRevision)}</span>` : ""}
-                      ${info.stale ? `<span class="exp-stale-note">· 源稿已更新</span>` : ""}
+                      ${info.missing
+                        ? `<span class="exp-stale-note">· 源档案已移出</span>`
+                        : (info.stale ? `<span class="exp-stale-note">· 源稿已更新</span>` : "")}
                     </div>
                   </div>
                   <div class="exp-linked-row-actions">
-                    ${info.mode === "reference" && info.stale
+                    ${info.mode === "reference" && info.stale && !info.missing
                       ? `<button type="button" class="studio-action exp-btn-primary exp-btn-compact" data-sync-uid="${esc(uid)}">${icon("refresh", 13)}<span>一键同步</span></button>`
                       : ""}
-                    <a class="studio-action exp-btn-quiet exp-btn-compact" href="/?dossier=${encodeURIComponent(info.dossierId)}&amp;branch=${encodeURIComponent(info.branchId || "main")}" target="_blank" rel="noopener">查看源档案</a>
+                    ${sourceHref && !info.missing
+                      ? `<a class="studio-action exp-btn-quiet exp-btn-compact" href="${esc(sourceHref)}" target="_blank" rel="noopener">查看源档案</a>`
+                      : ""}
                   </div>
                 </div>
-              `).join("")}</div>`
+              `;
+              }).join("")}</div>`
             : `<p class="exp-empty-note">尚未收编本地角色或事件档案。点击右上角「收编本地档案」，可将已打磨好的角色或事件挂载进本扩展包。</p>`}
         </section>`;
       } else {
@@ -2715,6 +2970,8 @@
         kind: "expansion",
         kindLabel: "扩展",
         icon: "castle",
+        objectKey: `expansion:${state.kind}:${state.id}`,
+        lastChangeSummary: state.pack?.lastChangeSummary || null,
         title: state.pack?.name || "正在载入扩展包…",
         subtitle: buildHeaderSubtitle(),
         version: state.pack?.isDraft ? `修订 #${state.pack.revision}` : (state.pack?.originLabel || ""),
@@ -2803,7 +3060,42 @@
     });
 
     const spec = ctrl.buildShellSpec();
-    return window.CodexFocusFrame?.mount?.(spec, opts) || null;
+    let syncStop = null;
+    const prevUnmount = spec.onUnmount;
+    spec.onUnmount = () => {
+      syncStop?.stop?.();
+      syncStop = null;
+      prevUnmount?.();
+    };
+    const mounted = window.CodexFocusFrame?.mount?.(spec, opts) || null;
+    if (mounted && window.StudioSync?.watch) {
+      syncStop = window.StudioSync.watch({
+        scopes: ["expansions", "dossiers", "preferences"],
+        id: resolvedKind === "draft" ? resolvedId : undefined,
+        isDirty: () => Boolean(ctrl.state.editingEntryUid !== null || ctrl.state.editingOverview),
+        async onRefresh(sync) {
+          if (sync && !sync.canCommit()) return false;
+          const prevRev = ctrl.state.pack?.revision;
+          await ctrl.loadPackData({ preserveSelection: true });
+          const nextSummary = ctrl.state.pack?.lastChangeSummary || null;
+          if (ctrl.state.pack?.revision !== prevRev && nextSummary) {
+            window.CodexFocusFrame?.refreshCurrent?.({
+              title: ctrl.state.pack?.name,
+              version: ctrl.state.pack?.isDraft ? `修订 #${ctrl.state.pack.revision}` : (ctrl.state.pack?.originLabel || ""),
+              justUpdated: Boolean(nextSummary?.summary),
+              lastChangeSummary: nextSummary,
+            });
+            return true;
+          }
+          ctrl.syncShellChrome();
+          if (ctrl.state.shellCtx?.bodyHost) {
+            spec.onRefresh?.(ctrl.state.shellCtx);
+          }
+          return true;
+        },
+      });
+    }
+    return mounted;
   }
 
   window.ExpansionSheet = Object.freeze({
@@ -2811,6 +3103,8 @@
     mountExpansionInFocusFrame,
     createNewDraftModal,
     buildHealthSummary,
+    parseDirectiveTargets,
+    normalizePackState,
     estimateTokens,
     PACK_TYPES,
     ORIGIN_LABELS,

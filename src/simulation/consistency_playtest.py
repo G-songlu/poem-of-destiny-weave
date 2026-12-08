@@ -32,7 +32,7 @@ from src.domain.protagonist.tavern_saves import _read_latest_stat_data, discover
 from src.core.scanner import parse_life_tier
 from src.domain.protagonist.store import list_protagonists, load_protagonist
 from src.core.safety import PROJECT_ROOT, filesystem_path, get_source_paths
-from src.domain.expansion.draft_store import _list_drafts, _read_draft
+from src.domain.expansion.draft_store import _list_drafts, _read_draft, resolve_entries_for_compile
 from src.domain.asset_index import service_source_paths as _source_paths
 from src.protocol.workshop_identity import _markers
 
@@ -55,8 +55,15 @@ class _LoreEntity:
     emits: set = field(default_factory=set)
     waits: set = field(default_factory=set)
     selective: bool = True
+    selective_logic: int = 0
     expansion_name: str = ""
     readonly_baseline: bool = False
+    dossier_id: str = ""
+    bound_refs: set = field(default_factory=set)
+    bound_file_uids: set = field(default_factory=set)
+    source_file: str = ""
+    uid: str = ""
+    has_workshop_project: bool = False
 
 
 _EJS_BLOCK_SCAN_RE = re.compile(r"<%[\s\S]*?%>")
@@ -88,19 +95,22 @@ def _extract_local_string_consts(body):
 def _extract_signal_list_vars(body, local_consts):
     """静态找出绑定到 stat_data.事件.信号 的局部变量名。"""
     signal_lists = set(re.findall(
-        r"""\b(?:const|let|var)\s+([\w$]+)\s*=\s*(?:getMessageVar|readVar|getvar)\(\s*['"]stat_data\.事件\.信号['"]""",
+        r"""\b(?:const|let|var)\s+([\w$]+)\s*=\s*(?:getMessageVar|readVar|getvar|getVar)\(\s*['"]stat_data\.事件\.信号['"]""",
         body,
     ))
     path_vars = {name for name, val in local_consts.items() if val == "stat_data.事件.信号"}
     for path_var in path_vars:
         signal_lists.update(re.findall(
-            rf"""\b(?:const|let|var)\s+([\w$]+)\s*=\s*(?:getMessageVar|readVar|getvar)\(\s*{re.escape(path_var)}\b""",
+            rf"""\b(?:const|let|var)\s+([\w$]+)\s*=\s*(?:getMessageVar|readVar|getvar|getVar)\(\s*{re.escape(path_var)}\b""",
             body,
         ))
     return signal_lists, path_vars
 
 
 _LORE_PLACE = re.compile(r"(?:城市|地区|王庭|王国|帝国|公国|群岛|领地|学院|山脉|森林|修道院|海峡|营地|广场|港|城|堡|镇|村|岛|谷|省|湾|河|街|殿|站)$")
+_LORE_ORG_OR_PLACE = re.compile(
+    r"(?:大学|学院|教会|公会|行会|协会|商会|议会|据点|树海|王庭|神殿|修道院|学派|宿舍|食堂|餐厅|书店|剧院|市集|广场|图书馆|教室|冰原|平原|山谷|河谷|海岸|港口|都市|王国|帝国|领地|地区)$"
+)
 _LORE_NOISE = _GENERIC_KEYWORDS | {"角色扮演", "入口", "本体", "启用替换", "已完成", "主角", "无名", "无", "暂无", "未知",
                                   "自然", "星辰", "希望", "混沌", "光明", "黑暗", "生命", "死亡", "时间", "空间", "命运"}
 
@@ -128,13 +138,90 @@ def _lore_group(raw, parsed, book):
         extra = {}
     for obj in (raw, extra, *_markers(raw.get("content") or "")):
         if project := obj.get("cw_project_id"):
-            return f"{book}/{project}"
+            return f"{book}/{project}", True
     if parsed["category"] == "扩展" and parsed["expansion_name"]:
-        return f"{book}/{parsed['expansion_name']}"
-    return book
+        return f"{book}/{parsed['expansion_name']}", True
+    return book, False
 
 
-def _lore_entry(ref, raw, book, character=None, draft=False):
+def _safe_selective_logic(value):
+    try:
+        return int(value) if value is not None and not isinstance(value, bool) else 0
+    except (TypeError, ValueError):
+        return 0
+
+
+def _entity_name_tokens(row):
+    tokens = set()
+    for raw in (row.name, *row.aliases):
+        clean = str(raw or "").strip()
+        if len(clean) >= 2:
+            tokens.add(clean.casefold())
+        for part in re.split(r"[·・－\-\s/（）()【】]+", clean):
+            piece = part.strip()
+            if len(piece) >= 2:
+                tokens.add(piece.casefold())
+    return tokens
+
+
+def _solo_effective_triggers(row):
+    """提取在酒馆里仅提及该词即可直接激活本条目的有效主触发词（兼顾 selective / selectiveLogic / 次词）。"""
+    if not row.triggerable:
+        return []
+    secs = [s.strip().casefold() for s in row.secondary if isinstance(s, str) and s.strip()]
+    guarded = bool(row.selective and secs)
+    logic = row.selective_logic
+    out, seen = [], set()
+    for raw in row.primary:
+        clean = str(raw or "").strip()
+        if len(clean) < 2 or len(clean) > 80:
+            continue
+        if clean in _LORE_NOISE or clean in _GENERIC_KEYWORDS:
+            continue
+        if len(clean) >= 3 and clean.startswith("/") and "/" in clean[1:]:
+            continue
+        cf = clean.casefold()
+        if cf in seen:
+            continue
+        if not guarded:
+            solo = True
+        elif logic == 0:
+            solo = any(s in cf for s in secs)
+        elif logic == 3:
+            solo = all(s in cf for s in secs)
+        elif logic == 1:
+            solo = not all(s in cf for s in secs)
+        elif logic == 2:
+            solo = not any(s in cf for s in secs)
+        else:
+            solo = any(s in cf for s in secs)
+        if solo:
+            seen.add(cf)
+            out.append((cf, clean))
+    return out
+
+
+def _same_logical_entity(a, b, names_by_ref, replacement_pairs):
+    if a.id == b.id:
+        return True
+    if a.dossier_id and a.dossier_id == b.dossier_id:
+        return True
+    if (a.id, b.id) in replacement_pairs or (b.id, a.id) in replacement_pairs:
+        return True
+    for ref in a.bound_refs:
+        if ref == b.id or names_by_ref.get(ref) == b.id:
+            return True
+    for ref in b.bound_refs:
+        if ref == a.id or names_by_ref.get(ref) == a.id:
+            return True
+    if b.source_file and b.uid and (b.source_file, b.uid) in a.bound_file_uids:
+        return True
+    if a.source_file and a.uid and (a.source_file, a.uid) in b.bound_file_uids:
+        return True
+    return False
+
+
+def _lore_entry(ref, raw, book, character=None, draft=False, *, source_file="", uid=""):
     title, body = str(raw.get("comment") or ""), str(raw.get("content") or "")
     desc = _extract_entry_descriptor(raw, book)
     parsed, name = desc["parsed"], desc["base_title"]
@@ -163,9 +250,13 @@ def _lore_entry(ref, raw, book, character=None, draft=False):
         for match in re.finditer(r"(?m)^\s*(?:[-*]\s*)?(?:外号|绰号)\s*[:：]\s*([^\n。；;]+)", prose):
             aliases.update(_lore_words(match[1]))
     selective = raw.get("selective", True) is not False
+    group_key, has_project = _lore_group(raw, parsed, book)
     row = _LoreEntity(ref, name, kind, book, prose, set(_lore_words(aliases)),
-                      primary, secondary, not raw.get("constant"), _lore_group(raw, parsed, book),
-                      selective=selective, expansion_name=parsed["expansion_name"] or "")
+                      primary, secondary, not raw.get("constant"), group_key,
+                      selective=selective, selective_logic=_safe_selective_logic(raw.get("selectiveLogic", 0)),
+                      expansion_name=parsed["expansion_name"] or "",
+                      source_file=source_file, uid=str(uid) if uid != "" else "",
+                      has_workshop_project=has_project)
     for key, marker in (("disable_targets", "!"), ("replace_targets", ">"), ("require_targets", "<")):
         row.references.extend((target, f"[{marker}{target}]", "条目") for target in parsed[key])
     row.old_names.update(_lore_words(raw.get("former_names")))
@@ -244,9 +335,26 @@ def _lore_actors(row, actors):
 def _lore_collect(service):
     entities, targets, norm_targets, names_by_ref = {}, defaultdict(set), defaultdict(set), {}
     config, books = service.character_books()
+    books = list(books)
     paths = get_source_paths(config)
+    seen_books = set()
+    for role, p, _ in books:
+        if p and filesystem_path(p).is_file():
+            try:
+                seen_books.add((role, filesystem_path(p).resolve()))
+            except OSError:
+                pass
     for role in ("official_worldbook", "candlc_framework"):
-        books = [*books, *((role, p, p != paths.get(role)) for p in current_source_books(role, None, config, None))]
+        for p in current_source_books(role, None, config, None):
+            if not p or not filesystem_path(p).is_file():
+                continue
+            try:
+                key = (role, filesystem_path(p).resolve())
+            except OSError:
+                continue
+            if key not in seen_books:
+                seen_books.add(key)
+                books.append((role, p, p != paths.get(role)))
 
     def register_targets(ref, desc):
         tokens = set(desc["target_names"]) | {desc["comment"]} | set(desc["specific_keys"])
@@ -269,8 +377,8 @@ def _lore_collect(service):
             if norm:
                 norm_targets[norm].add(ref)
 
-    def add_entry(ref, raw, book, character=None, draft=False, readonly_baseline=False):
-        row, desc = _lore_entry(ref, raw, book, character, draft)
+    def add_entry(ref, raw, book, character=None, draft=False, readonly_baseline=False, *, source_file="", uid=""):
+        row, desc = _lore_entry(ref, raw, book, character, draft, source_file=source_file, uid=uid)
         row.readonly_baseline = readonly_baseline
         entities[ref] = row
         register_targets(ref, desc)
@@ -283,7 +391,7 @@ def _lore_collect(service):
         is_readonly_baseline = role in ("official_worldbook", "candlc_framework")
         raw_rows = _worldbook_rows(path)
         people = {}
-        if role in ("primary_dlc", "char_archive_book", "official_worldbook"):
+        if role in ("primary_dlc", "char_archive_book", "official_worldbook", "bound_worldbook"):
             indexed = _indexed_character_book(role, path)
             people = {c.uid: c for c in _catalog_rows(role, path.name, prefix, raw_rows, indexed) if c.aliases}
         for offset, raw in enumerate(raw_rows):
@@ -301,8 +409,11 @@ def _lore_collect(service):
                 path.stem,
                 people.get(int(uid)) if str(uid).isdigit() else None,
                 readonly_baseline=is_readonly_baseline,
+                source_file=path.name,
+                uid=str(uid),
             )
             names_by_ref[f"{role}:file:{path.name}:uid:{uid}"] = ref
+            names_by_ref.setdefault(f"{role}:uid:{uid}", ref)
 
     # Standalone expansions can live beside the configured anthology. Reuse the
     # same source inventory as the conflict matrix and exclude already-read books.
@@ -318,12 +429,21 @@ def _lore_collect(service):
             if raw.get("disable"):
                 register_targets(ref, _extract_entry_descriptor(raw, filename))
                 continue
-            add_entry(ref, raw, filename, people.get(int(uid)) if str(uid).isdigit() else None)
+            add_entry(
+                ref,
+                raw,
+                filename,
+                people.get(int(uid)) if str(uid).isdigit() else None,
+                source_file=filename,
+                uid=str(uid),
+            )
 
     for dossier in iter_dossiers(dossiers_dir=service.dossiers.dossiers_dir):
         for branch, direction in [("main", dossier), *(dossier.get("branches") or {}).items()]:
             graph = _event_graph(direction)
-            fields = direction.get("worldbook_fields") or (direction.get("tavern_binding") or {}).get("fields") or {}
+            binding = direction.get("tavern_binding") if isinstance(direction.get("tavern_binding"), dict) else {}
+            root_binding = dossier.get("tavern_binding") if isinstance(dossier.get("tavern_binding"), dict) else {}
+            fields = direction.get("worldbook_fields") or binding.get("fields") or {}
             kind = "事件" if _catalog_kind(direction) == "event" else "角色"
             ref = f"dossier:{dossier['dossier_id']}:{branch}"
             name = graph.get("title") or dossier["name"]
@@ -342,10 +462,27 @@ def _lore_collect(service):
             text = _lore_text([direction.get("formal_markdown"), draft_prose, direction.get("tagline"),
                                fields.get("content"), story_prose, passages])
             selective = fields.get("selective", True) is not False
+            bound_refs = set()
+            bound_file_uids = set()
+            for candidate_ref in (
+                direction.get("origin_source_ref"),
+                dossier.get("origin_source_ref"),
+                binding.get("source_ref"),
+                root_binding.get("source_ref"),
+            ):
+                if isinstance(candidate_ref, str) and candidate_ref.strip():
+                    bound_refs.add(candidate_ref.strip())
+            for binfo in (binding, root_binding):
+                bfile = binfo.get("filename")
+                buid = binfo.get("uid")
+                if bfile and buid is not None and str(buid) != "":
+                    bound_file_uids.add((str(bfile), str(buid)))
             row = entities[ref] = _LoreEntity(ref, name, kind, "本地编辑稿", text,
                 set(_lore_words(direction.get("aliases"))) | set(_declared_aliases(text)),
                 _terms(fields.get("key") or graph.get("keys")), _terms(fields.get("keysecondary")),
-                not fields.get("constant"), f"本地编辑稿/{dossier['dossier_id']}", selective=selective)
+                not fields.get("constant") and not fields.get("disable"), f"本地编辑稿/{dossier['dossier_id']}",
+                selective=selective, selective_logic=_safe_selective_logic(fields.get("selectiveLogic", 0)),
+                dossier_id=str(dossier["dossier_id"]), bound_refs=bound_refs, bound_file_uids=bound_file_uids)
             row.old_names.update(_lore_words(direction.get("former_names")))
             _lore_actors(row, (graph.get("story_meta") or {}).get("actors"))
             _lore_signals(row, graph)
@@ -383,21 +520,33 @@ def _lore_collect(service):
 
     folder = service.dossiers.dossiers_dir.parent.resolve() / "expansions"
     for brief in _list_drafts(folder)["drafts"]:
-        pack = _read_draft(folder, brief["id"])
+        resolved_entries, pack = resolve_entries_for_compile(None, service, folder=folder, draft_id=brief["id"])
+        raw_links = {}
+        for raw_orig in (pack or {}).get("entries", []):
+            if isinstance(raw_orig, dict) and raw_orig.get("linkMode") == "reference" and raw_orig.get("linkedDossierId"):
+                linked_branch = str(raw_orig.get("linkedBranchId") or "main")
+                raw_links[str(raw_orig.get("uid"))] = f"dossier:{raw_orig['linkedDossierId']}:{linked_branch}"
         ref = f"draft:{pack['id']}"
         row = entities[ref] = _LoreEntity(ref, pack["name"], "扩展草案", "扩展工坊", _lore_text(pack.get("summary")),
                                           expansion_name=pack["name"])
         for key, marker in (("disable_targets", "!"), ("replace_targets", ">")):
             row.references.extend((v, f"[{marker}{v}]", "条目") for v in _terms(pack.get(key)))
-        for raw in pack.get("entries", []):
+        for raw in resolved_entries:
             item_ref = f"{ref}:uid:{raw['uid']}"
             if raw.get("disable"):
                 register_targets(item_ref, _extract_entry_descriptor(raw, pack["name"]))
                 continue
-            item = add_entry(item_ref, raw, pack["name"], draft=True)
+            item = add_entry(item_ref, raw, pack["name"], draft=True, uid=str(raw["uid"]))
             item.book = ref
             if not item.expansion_name:
                 item.expansion_name = pack["name"]
+            if linked_ref := raw_links.get(str(raw["uid"])):
+                item.bound_refs.add(linked_ref)
+                if linked_entity := entities.get(linked_ref):
+                    if linked_entity.dossier_id:
+                        item.dossier_id = linked_entity.dossier_id
+                    item.bound_refs.update(linked_entity.bound_refs)
+                    item.bound_file_uids.update(linked_entity.bound_file_uids)
             row.references.append((item.id, f"收录条目 · {item.name}", "编号"))
     return entities, targets, norm_targets, names_by_ref
 
@@ -417,6 +566,7 @@ def consistency_scan(service, *, scope="editable"):
     aliases, old_names, primary, producers = (defaultdict(set) for _ in range(4))
     outgoing, incoming, alerts = (defaultdict(dict) for _ in range(3))
     long_proper_names = set()
+    replacement_pairs = set()
     for row in entities.values():
         if row.kind != "条目":
             for term in _lore_words([row.name, *row.aliases]):
@@ -439,9 +589,9 @@ def consistency_scan(service, *, scope="editable"):
         for term in row.emits:
             producers[term].add(row.id)
 
-    def alert(row, category, title, detail):
+    def alert(row, category, title, detail, **extra):
         alerts[row.id][category, title] = dict(type=category, title=title, detail=detail,
-                                               entity_id=row.id, entity_name=row.name)
+                                               entity_id=row.id, entity_name=row.name, **extra)
 
     def link(row, target, evidence):
         if row.id == target.id:
@@ -460,6 +610,7 @@ def consistency_scan(service, *, scope="editable"):
     }
     terms = sorted(lookup_terms | shield_terms, key=lambda s: (-len(s), s))
     pattern = re.compile("|".join(map(re.escape, terms)), re.I) if terms else None
+    replacement_pairs = set()
     for row in entities.values():
         mentions = defaultdict(list)
         for match in pattern.finditer(row.text) if pattern else ():
@@ -522,6 +673,8 @@ def consistency_scan(service, *, scope="editable"):
                         continue
                     target = entities[key]
                     link(row, target, evidence)
+                    if evidence.startswith(("[!", "[>")):
+                        replacement_pairs.add((row.id, target.id))
                     stated = row.referenced_names.get(value)
                     if stated and target.kind in ("角色", "主控") and stated not in {target.name, *target.aliases}:
                         alert(row, "stale_rename", f"来源中的名字已是「{target.name}」",
@@ -543,8 +696,64 @@ def consistency_scan(service, *, scope="editable"):
             alert(row, "unprotected_broad_keyword", f"无次词保护的跨书过宽主词「{term}」",
                   f"本条未启用次要触发词过滤，另有 {len(others)} 个无次词保护的跨书同词条目，例如{'、'.join(others[:3])}。可换成专名或启用次要触发词保护。")
 
+    # 真「别名/主触发词撞车」检测：不同独立角色/实体共用同一有效主触发词或简称（酒馆一提同时拉出两人）
+    place_names = {r.name.casefold() for r in entities.values() if r.kind == "地点"}
+    name_tokens = {r.id: _entity_name_tokens(r) for r in entities.values()}
+    solo_by_kw = defaultdict(list)
+    for row in entities.values():
+        for cf, display_kw in _solo_effective_triggers(row):
+            solo_by_kw[cf].append((row, display_kw))
+
+    for cf, items in sorted(solo_by_kw.items()):
+        if len(items) < 2:
+            continue
+        display_kw = items[0][1]
+        is_place_or_org = bool(_LORE_PLACE.search(display_kw) or _LORE_ORG_OR_PLACE.search(display_kw) or cf in place_names)
+        collisions_for = defaultdict(list)
+        for i in range(len(items)):
+            a, _ = items[i]
+            for j in range(i + 1, len(items)):
+                b, _ = items[j]
+                if _same_logical_entity(a, b, names_by_ref, replacement_pairs):
+                    continue
+                if a.readonly_baseline and b.readonly_baseline:
+                    continue
+                a_char, b_char = a.kind in ("角色", "主控"), b.kind in ("角色", "主控")
+                a_named, b_named = cf in name_tokens[a.id], cf in name_tokens[b.id]
+                is_name_match = a_named or b_named
+                if a_char and b_char:
+                    if is_place_or_org and not is_name_match:
+                        continue
+                    if a.has_workshop_project and b.has_workshop_project and a.book == b.book and not is_name_match:
+                        continue
+                elif a_char or b_char:
+                    other = b if a_char else a
+                    if other.readonly_baseline and other.kind == "条目":
+                        continue
+                    if a.book == b.book or not is_name_match or is_place_or_org:
+                        continue
+                else:
+                    if a.kind != b.kind or a.book == b.book or not (a_named and b_named) or is_place_or_org:
+                        continue
+                collisions_for[a.id].append(b)
+                collisions_for[b.id].append(a)
+        for entity_id, peers in sorted(collisions_for.items()):
+            row = entities[entity_id]
+            unique_peers = list({p.id: p for p in sorted(peers, key=lambda p: (p.source, p.name, p.id))}.values())
+            peer_labels = [f"《{p.source}》· {p.name}" for p in unique_peers]
+            tail = f"等 {len(peer_labels)} 个独立条目" if len(peer_labels) > 3 else ""
+            alert(
+                row,
+                "trigger_alias_collision",
+                f"主触发词/简称「{display_kw}」与其他条目撞车",
+                f"对话提及「{display_kw}」时，酒馆会同时拉出本条（《{row.source}》· {row.name}）与{'、'.join(peer_labels[:3])}{tail}。请改用更具体的专名、区分简称或启用次要触发词保护。",
+                keyword=display_kw,
+                peers=[{"id": p.id, "name": p.name, "source": p.source, "kind": p.kind} for p in unique_peers],
+            )
+
     suppressed_baseline = sum(len(alerts[row.id]) for row in entities.values() if row.readonly_baseline)
     rows, findings = [], []
+    replacement_pairs = set()
     for row in entities.values():
         raw_issues = list(alerts[row.id].values())
         ins, outs = list(incoming[row.id].values()), list(outgoing[row.id].values())
@@ -580,7 +789,7 @@ def consistency_scan(service, *, scope="editable"):
     # Present actionable author-owned records before reference-only worldbook entries.
     order = ["角色", "事件", "主控", "风闻", "扩展草案", "地点", "扩展条目", "条目"]
     rows.sort(key=lambda r: (r["readonlyBaseline"], order.index(r["kind"]), not r["findings"], -len(r["incoming"]), r["name"], r["id"]))
-    alert_types = ("broken_directive", "dangling_signal", "unprotected_broad_keyword", "stale_rename")
+    alert_types = ("broken_directive", "dangling_signal", "trigger_alias_collision", "unprotected_broad_keyword", "stale_rename")
     counts = {t: sum(f["type"] == t for f in findings) for t in alert_types}
     suppressed_count = suppressed_baseline if scope == "editable" else 0
     counts.update(
@@ -680,8 +889,9 @@ def _matrix_sources(service, paths):
         for path in expansion_files(drafts):
             if path.is_symlink() or not re.fullmatch(r"[0-9a-f]{32}", path.stem):
                 continue
-            draft = _read_draft(drafts, path.stem)
-            add("draft:" + path.stem, draft["name"], "扩展草案", [*draft.get("entries", []), *_matrix_pending_directives(draft)])
+            resolved_entries, draft = resolve_entries_for_compile(None, service, folder=drafts, draft_id=path.stem)
+            resolved_draft = {**draft, "entries": resolved_entries}
+            add("draft:" + path.stem, draft["name"], "扩展草案", [*resolved_entries, *_matrix_pending_directives(resolved_draft)])
 
     # 2. 其次：玩家酒馆已安装扩展包
     # 合集中的项目以工坊项目编号分开；无工坊标记时，沿用扩展标签。
@@ -858,6 +1068,19 @@ def expansion_matrix(service, args):
                 for h in hits:
                     conflicts.extend(peer_hits[(h["source_book"], h["uid"])])
                 active_collision = any(not row["disabled"] for row in conflicts) and not entry.get("disable")
+                hits_core_rule = any(
+                    h["source_book"] == "candlc_framework"
+                    or (
+                        h["source_book"] == "official_worldbook"
+                        and (
+                            h["uid"] in {7, 42, 45, 60, 62}
+                            or str(h.get("comment") or "").endswith(
+                                ("变量更新规则", "角色生成", "战斗协议", "世界规则", "生命层级与社会阶级")
+                            )
+                        )
+                    )
+                    for h in hits
+                )
                 if not matches:
                     if symbol == ">":
                         level, status = "red", "找不到要替换的原版条目（可能缺少前置或名称写错）"
@@ -867,11 +1090,10 @@ def expansion_matrix(service, args):
                         level, status = "yellow", "声明停用的目标本机未安装（若为旧版兼容可忽略，否则核对拼写）"
                 elif active_collision:
                     level, status = "red", "多个扩展同时争夺此原版条目"
-                elif any(h["source_book"] == "candlc_framework" or (h["uid"] in {7, 42, 45, 60, 62} or h["comment"].endswith(
-                        ("变量更新规则", "角色生成", "战斗协议", "世界规则", "生命层级与社会阶级"))) for h in hits) or symbol == "!" and hits:
-                    level, status = "red", "停用或替换原版条目"
+                elif hits_core_rule:
+                    level, status = "red", "停用或替换原版核心规则条目"
                 elif symbol == "!":
-                    level, status = "yellow", "停用已装条目"
+                    level, status = "yellow", "停用原版普通条目" if hits else "停用已装条目"
                 else:
                     level, status = "green", "已找到挂接点"
                 append(entry, "声明停用旧条" if symbol == "!" else "声明替换原版", target, f"[{symbol}{target}]",
@@ -1154,7 +1376,10 @@ def playtest_catalog(service):
         candidates = []
         for row in chains:
             if row["kind"] == "tavern":
-                g = _pt_graph(service, {"chainId": row["id"]})
+                try:
+                    g = _pt_graph(service, {"chainId": row["id"]})
+                except (ValueError, FileNotFoundError, OSError):
+                    continue
                 edges = g.get("edges") or []
                 verified = sum(1 for e in edges if "unverified" not in json.dumps(e.get("conditions") or [], ensure_ascii=False))
                 candidates.append((verified, len(edges), row["id"]))
@@ -1208,7 +1433,7 @@ def _pt_graph(service, args):
             return deepcopy(graph)
         body = direction.get("formal_markdown") or direction.get("manuscript") or (direction.get("worldbook_fields") or {}).get("content") or ""
         return _pt_installed(dossier.get("name") or "本地事件", str(body))
-    if not cid.startswith(("primary_dlc:", "official_worldbook:")):
+    if not cid.startswith(("primary_dlc:", "official_worldbook:", "bound_worldbook:", "char_archive_book:")):
         raise ValueError("请先选择事件链或主控风闻。")
     entry = _pt_entry(service,cid)
     return _pt_installed(entry.get("comment") or cid, entry.get("content") or "")
@@ -1404,10 +1629,17 @@ def _pt_expr(text):
         return _pt_expr(text[1:-1])
     if text.startswith("!"):
         return {"not":_pt_expr(text[1:])}
-    sig = re.fullmatch(r"(?:eventSignals|signals)\.includes\(\s*(['\"])(.+?)\1\s*\)|(?:signal|信号)[:：]\s*(.+)",text)
+    text = re.sub(
+        r"(?:Number\(|String\()?(?:getMessageVar|getvar|getVar|readVar)\(\s*(['\"])([\w.·-]+)\1\s*(?:,\s*(?:\{\s*defaults:\s*(?:-?\d+(?:\.\d+)?|true|false|null|''|\"\"|\[\]|\{\})\s*\}|(?:-?\d+(?:\.\d+)?|true|false|null|''|\"\"|\[\]|\{\})))?\s*\)\)?",
+        r"\2",
+        text,
+    )
+    sig = re.fullmatch(r"(?:eventSignals|signals|stat_data\.事件\.信号)\.includes\(\s*(['\"])(.+?)\1\s*\)|(?:signal|信号)[:：]\s*(.+)",text)
     if sig:
         return _pt_signal(sig[2] or sig[3])
-    text = re.sub(r"(?:Number\(|String\()?getMessageVar\(\s*(['\"])([\w.·-]+)\1\s*(?:,\s*\{\s*defaults:\s*(?:-?\d+|true|false|''|\"\")\s*\})?\)\)?",r"\2",text)
+    inc = re.fullmatch(r"([\w.·-]+)\.includes\(\s*(['\"])(.+?)\2\s*\)", text)
+    if inc:
+        return {"path": inc[1], "operator": "includes", "value": inc[3]}
     parts = re.fullmatch(r"([\w.·-]+)\s*(===|!==|>=|<=|==|!=|=|>|<)\s*(.+)",text)
     if parts:
         val = parts[3].strip()
@@ -2079,7 +2311,7 @@ def _pt_js_path(expr, aliases, trail=()):
         if res:
             return res[0], fallback if fallback is not _PT_MISSING else res[1]
         return None
-    get_m = re.fullmatch(r"getMessageVar\(([\s\S]+)\)", expr)
+    get_m = re.fullmatch(r"(?:getMessageVar|getvar|getVar|readVar)\(([\s\S]+)\)", expr)
     if get_m:
         args_list = _pt_js_parts(get_m[1].strip(), ",")
         if not args_list:
@@ -2087,9 +2319,10 @@ def _pt_js_path(expr, aliases, trail=()):
         ok_p, resolved_path = _pt_resolve_literal(args_list[0], aliases, (*trail, expr))
         if ok_p and isinstance(resolved_path, str) and resolved_path.strip():
             if len(args_list) >= 2 and fallback is _PT_MISSING:
-                def_m = re.search(r"defaults\s*:\s*([\s\S]+?)\s*\}$", args_list[1].strip())
-                if def_m:
-                    raw_def = def_m[1].strip()
+                arg2 = args_list[1].strip()
+                def_m = re.search(r"defaults\s*:\s*([\s\S]+?)\s*\}$", arg2)
+                raw_def = def_m[1].strip() if def_m else (arg2 if (not arg2.startswith("{") or arg2 == "{}") else "")
+                if raw_def:
                     ok_d, def_val = _pt_resolve_literal(raw_def, aliases, (*trail, expr))
                     if ok_d:
                         fallback = def_val
@@ -2099,6 +2332,7 @@ def _pt_js_path(expr, aliases, trail=()):
                         except (ValueError, SyntaxError):
                             pass
             return (resolved_path.strip(), fallback)
+    expr = re.sub(r"\?\.\s*", ".", expr)
     expr = re.sub(r"""\[\s*(['"])([\w·-]+)\1\s*\]""", r".\2", expr)
     match = re.fullmatch(r"([A-Za-z_$][\w$]*)((?:\.[\w·-]+)*)", expr)
     if not match or match[1] not in aliases or match[1] in trail or aliases[match[1]] == _PT_DYNAMIC_MARKER:
@@ -2382,7 +2616,10 @@ def _pt_groups(service, rows):
     for row in rows:
         if row.get("kind")!="tavern":
             continue
-        entry = _pt_entry(service,row["id"])
+        try:
+            entry = _pt_entry(service,row["id"])
+        except (ValueError, FileNotFoundError, OSError):
+            continue
         title = entry.get("comment") or ""
         match = re.search(r"\[事件(?:链)?\]\[([^\[\]<>!]+)\]",title)
         if not match:
@@ -2405,7 +2642,7 @@ def _pt_groups(service, rows):
         if not inputs or not bodies:
             continue
         writes = { _pt_path(p) for s in inputs for p in re.findall(r'"path"\s*:\s*"(/事件/[^"]+)"',s) }
-        reads = {p for s in bodies for p in re.findall(r"""getMessageVar\(\s*['"](stat_data\.事件\.[^'"]+)['"]""",s)}
+        reads = {p for s in bodies for p in re.findall(r"""(?:getMessageVar|getvar|getVar|readVar)\(\s*['"](stat_data\.事件\.[^'"]+)['"]""",s)}
         shared = writes.intersection(reads)-{_PT_ALIASES["signals"]}
         if not shared:
             sends = set()

@@ -7,7 +7,8 @@ import re
 from contextlib import closing
 from pathlib import Path
 
-from src.protocol.auditor import POWER_TAG_RE, _effective_quality_cap
+from src.protocol.auditor import DRAWBACK_P3_RE, POWER_TAG_RE, _effective_quality_cap
+from src.protocol.combat_guardrail import _accepted_exception
 from src.domain.character.character_builder import (
     build_standalone_character_worldbook, generate_safe_character_ejs,
     quick_audit_character, sanitize_ai_character_payload,
@@ -19,7 +20,7 @@ from src.domain.dossier.dossier_store import DEFAULT_CHARACTER_DRAFT_NAME, _atom
 from src.domain.dossier.dossier_workflow import exact_text, view_url
 from src.domain.dossier.dossier_worldbook import synthesize_entry_skeleton
 from src.domain.event.event_builder import (
-    audit_event_graph, build_standalone_event_worldbook, extract_event_graph_from_entry,
+    audit_event_graph, build_standalone_event_worldbook, extract_event_graph, extract_event_graph_from_entry,
     generate_safe_event_ejs, sanitize_event_graph_ir, simulate_event_states,
 )
 from src.domain.entry_reader import signed_profile_author
@@ -28,12 +29,6 @@ from src.protocol.rules_baseline import extract_rules_baseline
 from src.core.safety import ProtectedEntryLockedError, assert_writable_path, character_author, entry_name, is_protected_oc, load_config, sha256_text
 from src.core.scanner import extract_character_name, invoke_node_ejs_parser
 from src.protocol.workshop_identity import source_identity
-
-
-_VOICE_SOURCE_MARKER = re.compile(
-    r"<%|<\s*/?\s*script\b|^[ \t]{0,3}(?:`{3,}|~{3,})[ \t]*(?:ejs|js|javascript|ts|typescript|html)\b",
-    re.IGNORECASE | re.MULTILINE,
-)
 
 
 def read_entry(uid: int, db_path: Path = DEFAULT_DB_PATH, *, source_dlc_path: Path | None = None) -> dict:
@@ -123,11 +118,26 @@ def _parse_power_number(value: object) -> float | None:
     return None
 
 
+def _has_skill_power_exception(context: dict, supplied: dict, skill_name: str) -> bool:
+    records = [
+        *(context.get("accepted_exceptions") or []),
+        *(supplied.get("accepted_exceptions") or []),
+    ]
+    if not records or not skill_name:
+        return False
+    merged = {"accepted_exceptions": records}
+    for rule_id in ("A-02-SKILL-POWER", "SKILL-POWER"):
+        if _accepted_exception(merged, rule_id, "skill", skill_name):
+            return True
+    return False
+
+
 def _character_preview(context: dict, supplied: dict) -> tuple[dict, str, dict]:
     draft, ejs = _character_script(context, supplied)
     audit = quick_audit_character(draft, ejs)
     baseline = extract_rules_baseline()
     limits = baseline["quality_limits"]
+    overlimit_mult = float((baseline.get("hard_caps") or {}).get("overlimit_multiplier", 1) or 1)
     for skill in draft["skills"]:
         quality, _ = _effective_quality_cap(skill.get("quality"), draft.get("lifeTier"), baseline, cap_by_tier=True)
         cap = limits.get(quality, {})
@@ -140,6 +150,25 @@ def _character_preview(context: dict, supplied: dict) -> tuple[dict, str, dict]:
         if match:
             powers.append(float(match.group(1)))
         if upper and powers and max(powers) > upper[1]:
+            max_power = max(powers)
+            skill_name = str(skill.get("name") or "").strip()
+            if _has_skill_power_exception(context, supplied, skill_name):
+                continue
+            skill_text = "\n".join(filter(None, [
+                " ".join(str(t) for t in (skill.get("tags") or [])),
+                str(skill.get("costText") or skill.get("cost") or ""),
+                str(skill.get("description") or skill.get("desc") or ""),
+                json.dumps(skill.get("effects") or {}, ensure_ascii=False),
+            ]))
+            if overlimit_mult > 1 and DRAWBACK_P3_RE.search(skill_text) and max_power <= upper[1] * overlimit_mult:
+                audit["warnings"].append({
+                    "severity": "P1",
+                    "code": "A-02-SKILL-POWER",
+                    "title": f"「{skill['name']}」威力 {max_power:g} 超出 {quality} 常规上限 {upper[1]:g}，因带代价补偿处于 {overlimit_mult:g} 倍区间内",
+                })
+                audit["counts"]["p1"] = audit["counts"].get("p1", 0) + 1
+                audit["counts"]["total"] += 1
+                continue
             audit["warnings"].append({"severity": "P0", "code": "SKILL-POWER", "title": f"「{skill['name']}」威力超出 {quality} 上限 {upper[1]:g}"})
             audit["counts"]["p0"] += 1
             audit["counts"]["total"] += 1
@@ -147,16 +176,34 @@ def _character_preview(context: dict, supplied: dict) -> tuple[dict, str, dict]:
     return draft, ejs, audit
 
 
+def _has_effective_gate_condition(cond: object, depth: int = 0) -> bool:
+    """递归检查门控条件（含 not / AND / OR 嵌套复合结构）是否包含至少一条有效叶子条件。"""
+    if depth > 16 or cond is None:
+        return False
+    if isinstance(cond, str):
+        return bool(cond.strip())
+    if not isinstance(cond, dict):
+        return False
+    if "not" in cond:
+        return _has_effective_gate_condition(cond.get("not"), depth + 1)
+    if "conditions" in cond and isinstance(cond.get("conditions"), list):
+        return any(_has_effective_gate_condition(sub, depth + 1) for sub in cond["conditions"])
+    return bool(
+        str(cond.get("kind") or "").strip()
+        or str(cond.get("target_path") or cond.get("path") or "").strip()
+        or str(cond.get("raw_expr") or "").strip()
+    )
+
+
 def event_preview(supplied: dict, *, combat_enabled: bool = False) -> dict:
     if not isinstance(supplied, dict) or not isinstance(supplied.get("nodes"), list) or not supplied["nodes"]:
         raise ValueError("请提供带有场景节点的事件草稿。")
     draft = sanitize_event_graph_ir(supplied)
     gate = draft["lazy_gate"]
-    if not combat_enabled and any(c["kind"] == "stat_expr" for c in gate["conditions"]):
-        raise ValueError("战斗属性触发仅在开启战斗能力建档后使用。")
+    has_gate_conditions = any(_has_effective_gate_condition(c) for c in (gate.get("conditions") or []))
     ejs = generate_safe_event_ejs(draft)
     audit = audit_event_graph(draft, ejs)
-    if not gate["enabled"] or not gate["conditions"]:
+    if not gate["enabled"] or not has_gate_conditions:
         audit["warnings"].append({"severity": "P0", "code": "EVENT-LAZY-GATE", "title": "请设定事件开始条件，避免每轮触发"})
         audit["counts"]["p0"] += 1
         audit["counts"]["total"] += 1
@@ -236,44 +283,58 @@ def make_ejs_draft(
     return {**receipt, "replacementSHA256": sha256_text(updated)}
 
 
-def inspect_graph(uid: int, *, db_path: Path, port: int, source_dlc_path: Path | None = None) -> dict:
+def inspect_graph(
+    uid: int | None = None,
+    *,
+    db_path: Path,
+    port: int,
+    source_dlc_path: Path | None = None,
+    source_ref: str | None = None,
+) -> dict:
+    clean_ref = str(source_ref or "").strip()
+    if clean_ref:
+        from src.domain.knowledge_base import worldbook_entry
+
+        paths = (
+            {"primary_dlc": source_dlc_path}
+            if source_dlc_path is not None and clean_ref.startswith("primary_dlc:uid:")
+            else None
+        )
+        role, filename, _rows, entry = worldbook_entry(clean_ref, source_paths=paths)
+        if role in {"primary_chat", "candlc_framework"}:
+            raise ValueError("请指定世界书中的事件条目 sourceRef。")
+        raw_uid = entry.get("uid")
+        if raw_uid is None or isinstance(raw_uid, bool):
+            tail = clean_ref.rsplit(":uid:", 1)[-1] if ":uid:" in clean_ref else ""
+            resolved_uid = int(tail) if tail.isdigit() else (int(uid) if uid is not None else 0)
+        else:
+            resolved_uid = int(raw_uid)
+        comment = str(entry.get("comment") or entry.get("name") or f"条目 #{resolved_uid}")
+        keys = [*(entry.get("key") or []), *(entry.get("keysecondary") or [])]
+        content = str(entry.get("content") or "")
+        graph = extract_event_graph(resolved_uid, comment, keys, content)
+        return {
+            "draft": graph,
+            "sourceRef": clean_ref,
+            "sourceFile": filename,
+            "viewURL": view_url(port=port, view="events", sourceRef=clean_ref),
+            "source": "read-only",
+        }
+    if uid is None:
+        raise ValueError("提取现装事件图请提供 uid 或 sourceRef。")
     graph = extract_event_graph_from_entry(uid, db_path=db_path, source_dlc_path=source_dlc_path)
-    source_ref = resolve_entry_source_ref(uid, db_path=db_path, source_dlc_path=source_dlc_path)
-    return {"draft": graph, "viewURL": view_url(port=port, view="events", sourceRef=source_ref), "source": "read-only"}
-
-
-def _prepare_voice_worldbook(context: dict, trigger_names: list[str] | None) -> tuple[str, str, dict]:
-    text = context.get("formal_markdown")
-    if not isinstance(text, str) or not text.strip():
-        raise ValueError("这个方向还没有正式语料文稿，请先采用完整稿。")
-    if _VOICE_SOURCE_MARKER.search(text):
-        raise ValueError("正式文稿含脚本源码。请先采用纯文字语料，再导出配套世界书。")
-    if not isinstance(trigger_names, list) or not trigger_names:
-        raise ValueError("请用 triggerNames 指定至少一个在酒馆实际使用的角色称名。")
-    keys = []
-    for value in trigger_names:
-        name = exact_text(value, "触发称名", 160).strip()
-        if re.search(r"[\x00-\x1f\x7f]|<%|%>|\{\{|\}\}", name) or re.fullmatch(r"/.+/[a-z]*", name, re.I):
-            raise ValueError("触发称名须为角色的实际称名。")
-        if name not in keys:
-            keys.append(name)
-    title = f"配套语料：{context['name']}"
-    worldbook = build_standalone_character_worldbook({"name": context["name"], "comment": title}, text)
-    entry = worldbook["entries"]["0"]
-    identity = f"voice_worldbook:{context['dossier_id']}:{context['branchId']}"
-    uid = 1_000_000 + int(sha256_text(identity)[:7], 16)
-    entry.update(uid=uid, key=keys, matchWholeWords=False)
-    worldbook["entries"] = {str(uid): entry}
-    return "voice-worldbook.json", json.dumps(worldbook, ensure_ascii=False, indent=2), {
-        "ok": True, "kind": "voice_text", "triggerNames": keys, "contentSHA256": sha256_text(text),
+    resolved_ref = resolve_entry_source_ref(uid, db_path=db_path, source_dlc_path=source_dlc_path)
+    return {
+        "draft": graph,
+        "sourceRef": resolved_ref,
+        "viewURL": view_url(port=port, view="events", sourceRef=resolved_ref),
+        "source": "read-only",
     }
 
 
-def prepare_export(context: dict, fmt: str, *, trigger_names: list[str] | None = None) -> tuple[str, str, dict]:
+def prepare_export(context: dict, fmt: str) -> tuple[str, str, dict]:
     if context.get("manuscript_needs_review"):
         raise ValueError("这份文稿还有刚撤回或已修改的设定。请先采用修订后的完整稿。")
-    if fmt == "voice_worldbook":
-        return _prepare_voice_worldbook(context, trigger_names)
     text = str(context.get("formal_markdown") or "")
     if not text.strip() and context.get("structured_draft"):
         text = synthesize_entry_skeleton(context, context)
@@ -287,7 +348,18 @@ def prepare_export(context: dict, fmt: str, *, trigger_names: list[str] | None =
     if event:
         prepared = event_preview(event, combat_enabled=bool(context.get("combat_enabled")))
         ejs, audit = prepared["rendered_ejs"], prepared["audit"]
-        worldbook = build_standalone_event_worldbook(prepared["draft"], ejs)
+        merged_fields: dict = {}
+        binding_fields = (context.get("tavern_binding") or {}).get("fields")
+        if isinstance(binding_fields, dict):
+            merged_fields.update(binding_fields)
+        wb_fields = context.get("worldbook_fields")
+        if isinstance(wb_fields, dict):
+            merged_fields.update(wb_fields)
+        worldbook = build_standalone_event_worldbook(
+            prepared["draft"],
+            ejs,
+            worldbook_fields=merged_fields or None,
+        )
     elif context.get("combat_enabled") and context.get("structured_draft"):
         draft, ejs, audit = _character_preview(context, {**context["structured_draft"], "mainContent": text})
         worldbook = build_standalone_character_worldbook(draft, ejs)
@@ -307,13 +379,12 @@ def prepare_export(context: dict, fmt: str, *, trigger_names: list[str] | None =
 
 def export_dossier(
     context: dict, fmt: str, *, db_path: Path, patches_dir: Path, dist_dir: Path = DIST_DIR, port: int = 18473,
-    trigger_names: list[str] | None = None,
 ) -> dict:
-    if fmt not in {"md", "txt", "ejs", "json", "patch", "voice_worldbook"}:
+    if fmt not in {"md", "txt", "ejs", "json", "patch"}:
         raise ValueError("无法识别这个导出格式。")
-    filename, content, audit = prepare_export(context, fmt, trigger_names=trigger_names)
+    filename, content, audit = prepare_export(context, fmt)
     if fmt == "patch":
-        entry = json.loads(content)["entries"]["0"]
+        entry = next(iter(json.loads(content)["entries"].values()))
         path = create_new_entry_patch(comment=entry["comment"], content=entry["content"], keys=entry["key"],
             entry_type="事件" if context.get("event_graph") else "角色/NPC", preserve_existing=True,
             db_path=db_path, patches_dir=patches_dir, proposed_by="mingding_chat")

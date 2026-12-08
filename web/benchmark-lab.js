@@ -20,7 +20,11 @@
   const empty = message => `<p class="bench-empty">${message}</p>`;
 
   function lights(row) {
-    return `<span class="bench-lights" aria-label="协议审阅">${[["red","红"],["yellow","黄"],["green","绿"]].map(([key, label]) =>
+    const items = [["red", "越界"], ["yellow", "提醒"], ["green", "通过"]];
+    if (Number(row.compliance?.exempted) > 0) {
+      items.splice(2, 0, ["exempted", "豁免"]);
+    }
+    return `<span class="bench-lights" aria-label="协议审阅">${items.map(([key, label]) =>
       `<span class="bench-light-${key}"><i></i>${esc(row.compliance?.[key] ?? "—")} ${label}</span>`).join("")}</span>`;
   }
 

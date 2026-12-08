@@ -86,31 +86,88 @@ function normalizeChangedStorySet(lastChangeSummary) {
   return set;
 }
 
-function buildEventHealthPill(dossier, item) {
-  const preflight = dossier?.preflight || item?.preflight || null;
+function normalizeEventTab(rawTab) {
+  const key = String(rawTab || "").trim().toLowerCase();
+  if (!key) return null;
+  if (key === "flow" || key === "graph") return "flow";
+  if (key === "story" || key === "overview") return "story";
+  if (key === "raw") return "raw";
+  if (key === "evolution") return "evolution";
+  return null;
+}
+
+function buildEventHealthPill(dossier, item, options = {}) {
+  const preflight = dossier?.preflight || dossier?.latest_preflight || item?.preflight || null;
   if (!preflight || typeof preflight !== "object") return null;
+
+  const normalizeIssue = (entry, fallbackLevel) => {
+    if (typeof entry === "string") {
+      const text = entry.trim();
+      return text ? { level: fallbackLevel, title: text, message: text } : null;
+    }
+    if (!entry || typeof entry !== "object") return null;
+    const rawLvl = String(entry.level || entry.severity || fallbackLevel || "").trim().toLowerCase();
+    const level = (rawLvl === "red" || rawLvl === "error" || rawLvl === "p0")
+      ? "red"
+      : (rawLvl === "yellow" || rawLvl === "warn" || rawLvl === "warning" || rawLvl === "p1")
+        ? "yellow"
+        : (rawLvl === "info" || rawLvl === "p2")
+          ? "info"
+          : (fallbackLevel || "yellow");
+    return { ...entry, level };
+  };
+
   const rawIssues = [
-    ...(Array.isArray(preflight.errors) ? preflight.errors.map(x => ({ level: "red", ...(typeof x === "string" ? { message: x } : x) })) : []),
-    ...(Array.isArray(preflight.warnings) ? preflight.warnings.map(x => ({ level: "yellow", ...(typeof x === "string" ? { message: x } : x) })) : []),
-    ...(Array.isArray(preflight.issues) ? preflight.issues.map(x => (typeof x === "string" ? { level: "yellow", message: x } : x)) : []),
-  ];
-  const redCount = Number.isFinite(Number(preflight.errorCount))
-    ? Number(preflight.errorCount)
-    : rawIssues.filter(i => i.level === "red" || i.severity === "error" || i.severity === "red").length;
-  const yellowCount = Number.isFinite(Number(preflight.warningCount))
-    ? Number(preflight.warningCount)
-    : rawIssues.filter(i => i.level === "yellow" || i.severity === "warn" || i.severity === "warning" || i.severity === "yellow").length;
-  const total = (redCount + yellowCount) || rawIssues.length;
-  const declaredLevel = String(preflight.level || "").toLowerCase();
-  if (!total || declaredLevel === "green" || declaredLevel === "ok") return null;
-  const level = (redCount > 0 || declaredLevel === "red" || declaredLevel === "error") ? "red" : "yellow";
+    ...(Array.isArray(preflight.findings) ? preflight.findings.map(x => normalizeIssue(x, "yellow")) : []),
+    ...(Array.isArray(preflight.errors) ? preflight.errors.map(x => normalizeIssue(x, "red")) : []),
+    ...(Array.isArray(preflight.warnings) ? preflight.warnings.map(x => normalizeIssue(x, "yellow")) : []),
+    ...(Array.isArray(preflight.issues) ? preflight.issues.map(x => normalizeIssue(x, "yellow")) : []),
+  ].filter(Boolean);
+
+  const parseCount = (...values) => {
+    for (const val of values) {
+      if (val !== null && val !== undefined && val !== "" && Number.isFinite(Number(val))) {
+        return Math.max(0, Math.floor(Number(val)));
+      }
+    }
+    return null;
+  };
+
+  const issueRed = rawIssues.filter(i => i.level === "red").length;
+  const issueYellow = rawIssues.filter(i => i.level === "yellow").length;
+  const explicitRed = parseCount(preflight.redCount, preflight.errorCount);
+  const explicitYellow = parseCount(preflight.yellowCount, preflight.warningCount);
+  const redCount = explicitRed !== null ? Math.max(explicitRed, issueRed) : issueRed;
+  const fallbackWarn = Math.max(
+    0,
+    (parseCount(preflight.consistencyCount) || 0) + (parseCount(preflight.conflictCount) || 0) - redCount,
+  );
+  const yellowCount = explicitYellow !== null
+    ? Math.max(explicitYellow, issueYellow)
+    : (issueYellow || fallbackWarn);
+
+  const declaredStatus = String(preflight.status || preflight.level || "").trim().toLowerCase();
+  const total = redCount + yellowCount;
+  const isCleanStatus = declaredStatus === "ok" || declaredStatus === "green" || declaredStatus === "clean";
+  const isFlaggedStatus = ["error", "red", "warn", "warning", "yellow"].includes(declaredStatus);
+  if ((!total && !isFlaggedStatus) || (isCleanStatus && !total)) return null;
+
+  const displayTotal = total || rawIssues.filter(i => i.level === "red" || i.level === "yellow").length || rawIssues.length || 1;
+  const level = (redCount > 0 || declaredStatus === "error" || declaredStatus === "red") ? "red" : "yellow";
+  const label = redCount > 0
+    ? `体检 · ${redCount} 越界${yellowCount > 0 ? ` · ${yellowCount} 提醒` : ""}`
+    : (level === "red" ? `体检 · ${displayTotal} 越界` : `体检 · ${displayTotal} 项提醒`);
+
   return {
     level,
-    count: total,
+    count: displayTotal,
     redCount,
     yellowCount,
-    label: level === "red" ? `排雷 ${total} 项异常` : `排雷 ${total} 项提醒`,
+    label,
+    title: `点击查看事件体检明细（共 ${displayTotal} 项）`,
     issues: rawIssues,
+    findings: rawIssues,
+    ...(typeof options.onClick === "function" ? { onClick: options.onClick } : {}),
   };
 }
 
@@ -1860,15 +1917,50 @@ async function mountEventDetail(ctx, item, options = {}) {
   const lastChangeSummary = options.lastChangeSummary || dossier?.lastChangeSummary || item?.lastChangeSummary || null;
   const changedNodes = normalizeChangedNodeSet(lastChangeSummary);
   const changedSections = normalizeChangedStorySet(lastChangeSummary);
-  const healthPill = buildEventHealthPill(dossier, item);
-  setHealthPill?.(healthPill);
 
   const graph = !isTavern ? dossierEventGraph(isSample ? sampleFreeEvent : dossier?.event_graph) : null;
   const title = item?.title || graph?.title || dossier?.name || "事件档案";
   setTitle?.(title);
 
+  let tabsCtrl = null;
+  const openEventHealthDrawer = () => {
+    const preflight = dossier?.preflight || dossier?.latest_preflight || item?.preflight || null;
+    if (window.DossierEdition?.openHealthDrawer) {
+      const healthDossier = dossier
+        ? { ...dossier, name: dossier.name || title, preflight: preflight || dossier.preflight }
+        : { dossier_id: item?.id || "", branchId: item?.branchId || "main", name: title, preflight };
+      window.DossierEdition.openHealthDrawer(healthDossier, null, {
+        signal,
+        onLocate(detail) {
+          const mapped = normalizeEventTab(detail?.tab) || (detail?.tab === "persona" ? "story" : "raw");
+          if (mapped && tabsCtrl) {
+            tabsCtrl.activate(mapped);
+          }
+        },
+      });
+      return;
+    }
+    tabsCtrl?.activate("raw");
+  };
+
+  const healthPill = buildEventHealthPill(dossier, item, { onClick: openEventHealthDrawer });
+  setHealthPill?.(healthPill);
+
   const tabs = getEventTabs(item, dossier);
-  const requestedTab = options.initialTab || (isFocus && changedNodes.size ? "flow" : null);
+  let urlTab = null;
+  if (!options.initialTab && !options.tab && typeof location !== "undefined") {
+    const sp = new URLSearchParams(location.search);
+    const currentId = String(item?.id || dossier?.dossier_id || "");
+    const sameTarget = (!isTavern && currentId && (sp.get("dossier") === currentId || sp.get("event") === currentId))
+      || (isTavern && refId && (sp.get("sourceRef") === refId || sp.get("event") === refId));
+    if (sameTarget) urlTab = sp.get("tab");
+  }
+  const rawRequestedTab = options.initialTab
+    || options.tab
+    || (isCtxObject ? (ctx.initialTab || ctx.tab || ctx.spec?.activeTab) : null)
+    || urlTab
+    || (isFocus && changedNodes.size ? "flow" : null);
+  const requestedTab = normalizeEventTab(rawRequestedTab);
   const defaultTab = requestedTab && tabs.some(t => t.key === requestedTab)
     ? requestedTab
     : (!isTavern && !graph ? "story" : isTavern && !item?.hasGraph ? "story" : "flow");
@@ -2233,8 +2325,15 @@ async function mountEventDetail(ctx, item, options = {}) {
 
   async function loadEvolutionPanel(panel) {
     if (!panel || evolutionLoaded) return;
-    const targetDossierId = !isTavern ? item?.id : (item?.linkedDossier?.dossierId || item?.evolutionDossierId || dossier?.linkedDossier?.dossierId);
-    const targetBranchId = !isTavern ? (item?.branchId || "main") : (item?.linkedDossier?.branchId || "main");
+    const targetDossierId = !isTavern
+      ? (item?.id || dossier?.dossier_id)
+      : (item?.linkedDossier?.dossierId || item?.evolutionDossierId || dossier?.linkedDossier?.dossierId);
+    const targetBranchId = !isTavern
+      ? (item?.branchId || dossier?.branchId || "main")
+      : (item?.linkedDossier?.branchId || "main");
+    const targetVersionId = options.versionId
+      || (typeof location !== "undefined" ? new URLSearchParams(location.search).get("version") : "")
+      || undefined;
     if (!targetDossierId) {
       panel.innerHTML = '<p class="empty">当前事件暂无关联的版本与演化记录。</p>';
       evolutionLoaded = true;
@@ -2248,6 +2347,7 @@ async function mountEventDetail(ctx, item, options = {}) {
           dossier: !isTavern ? dossier : undefined,
           dossierId: targetDossierId,
           branchId: targetBranchId,
+          versionId: targetVersionId,
           sourceRef: isTavern ? refId : (dossier?.tavernStatus?.sourceRef || undefined),
           characterName: title,
           linkedDossier: item?.linkedDossier,
@@ -2275,7 +2375,7 @@ async function mountEventDetail(ctx, item, options = {}) {
     }
   }
 
-  const tabsCtrl = bindEventSheetTabs(mainEl, signal, {
+  tabsCtrl = bindEventSheetTabs(mainEl, signal, {
     tablistRoot: tabsHostEl || mainEl,
     scrollHost,
     async onSelect(key, panel) {
@@ -2314,9 +2414,11 @@ function openEventSheet(item, options = {}) {
   const url = eventUrl(item);
   const title = item.title ? cleanEventCardTitle(item.title, item) : "事件档案";
   const statusBadge = item.kind === "dossier" ? (item.status || "编辑中") : (item.dlcGroup || "酒馆现装");
+  const initialTab = normalizeEventTab(options.initialTab || options.tab);
+  const normalizedOptions = initialTab ? { ...options, initialTab } : options;
 
   if (typeof options.openWithSheet === "function") {
-    return options.openWithSheet(item, options);
+    return options.openWithSheet(item, normalizedOptions);
   }
   if (window.CodexSheet?.open) {
     return window.CodexSheet.open({
@@ -2327,8 +2429,9 @@ function openEventSheet(item, options = {}) {
       statusBadge,
       url,
       tabs: getEventTabs(item),
+      ...(initialTab ? { activeTab: initialTab } : {}),
       healthPill: buildEventHealthPill(null, item),
-      mount: ctx => mountEventDetail(ctx, item, options),
+      mount: ctx => mountEventDetail(ctx, item, normalizedOptions),
     });
   }
 
@@ -2345,7 +2448,7 @@ function openEventSheet(item, options = {}) {
       <div class="event-fallback-title-wrap">
         <h2 data-ev-title>${esc(title)}</h2>
         ${statusBadge ? `<span class="event-fallback-badge">${esc(statusBadge)}</span>` : ""}
-        <span class="event-fallback-health" data-ev-health hidden></span>
+        <button type="button" class="event-fallback-health" data-ev-health hidden></button>
       </div>
       <div class="event-fallback-actions">
         <div class="event-fallback-more-wrap" data-ev-more-wrap hidden>
@@ -2413,14 +2516,22 @@ function openEventSheet(item, options = {}) {
       if (titleEl && nextTitle) titleEl.textContent = nextTitle;
     },
     setHealthPill(pill) {
-      if (!healthEl) return;
+      const currentHealth = dialog.querySelector("[data-ev-health]");
+      if (!currentHealth) return;
+      const freshHealth = currentHealth.cloneNode(false);
+      currentHealth.replaceWith(freshHealth);
       if (!pill) {
-        healthEl.hidden = true;
-        healthEl.textContent = "";
+        freshHealth.hidden = true;
+        freshHealth.textContent = "";
+        freshHealth.removeAttribute("data-level");
       } else {
-        healthEl.hidden = false;
-        healthEl.dataset.level = pill.level;
-        healthEl.textContent = pill.label;
+        freshHealth.hidden = false;
+        freshHealth.dataset.level = pill.level;
+        freshHealth.textContent = pill.label;
+        freshHealth.title = pill.title || pill.label;
+        if (typeof pill.onClick === "function") {
+          freshHealth.addEventListener("click", ev => pill.onClick(ev), { signal: controller.signal });
+        }
       }
     },
     setMoreItems(itemsList) {
@@ -2447,7 +2558,7 @@ function openEventSheet(item, options = {}) {
         moreMenu.append(btn);
       }
     },
-  }, item, options);
+  }, item, normalizedOptions);
 
   return dialog;
 }
@@ -2829,13 +2940,18 @@ async function renderEventDirectory(container, { sync = null, onOpenEvent = null
 
   refreshSections();
 
-  // Support direct link opening (`?view=events&sourceRef=...` / `?view=events&dossier=...` / `?view=events&event=...`).
+  // Support direct link opening (`?view=events&sourceRef=...&tab=...` / `?view=events&dossier=...&tab=...` / `?view=events&event=...&tab=...`).
   if (!skipAutoOpen && typeof location !== "undefined") {
     const params = new URLSearchParams(location.search);
     const paramRef = params.get("sourceRef");
     const paramDossier = params.get("dossier");
     const paramBranch = params.get("branch") || "main";
     const paramEvent = params.get("event");
+    const paramTab = normalizeEventTab(params.get("tab"));
+    const paramVersion = params.get("version") || "";
+    const openOpts = {};
+    if (paramTab) openOpts.initialTab = paramTab;
+    if (paramVersion) openOpts.versionId = paramVersion;
     let matched = null;
     if (paramDossier) {
       matched = allItems.find(it => it.kind === "dossier" && it.id === paramDossier && (it.branchId || "main") === paramBranch)
@@ -2848,8 +2964,8 @@ async function renderEventDirectory(container, { sync = null, onOpenEvent = null
       matched = allItems.find(it => it.id === paramEvent || it.sourceRef === paramEvent || it.title === paramEvent);
     }
     if (matched) {
-      if (typeof onOpenEvent === "function") onOpenEvent(matched, {});
-      else openEventSheet(matched, {});
+      if (typeof onOpenEvent === "function") onOpenEvent(matched, openOpts);
+      else openEventSheet(matched, openOpts);
     }
   }
 
@@ -2872,6 +2988,7 @@ window.EventShowcase = Object.freeze({
   openEventSheet,
   mountEventDetail,
   getEventTabs,
+  normalizeEventTab,
   buildEventHealthPill,
   eventUrl,
   sampleFreeEvent,

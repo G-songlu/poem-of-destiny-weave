@@ -367,7 +367,7 @@
       const visible = selectedMotif ? members(selectedMotif) : characters;
       roster.innerHTML = visible.map(c => {
         const stateInfo = stateBadges[c.profileState];
-        const summary = [c.race, c.profession, ...(c.styles || [])].filter(Boolean).join(" · ");
+        const summary = [c.race, c.profession].filter(Boolean).join(" · ");
         return `<article class="rm-roster-card" data-profile-state="${esc(c.profileState || "complete")}">
           <div class="rm-roster-head"><h3>${esc(c.name)}</h3></div>
           ${stateInfo ? `<span class="rm-profile-pill" data-state="${esc(stateInfo[1])}">${esc(stateInfo[0])}</span>` : ""}
@@ -511,9 +511,12 @@
     function paintPrefs() {
       toggle.setAttribute("aria-checked", String(state.poolEnabled));
       root.querySelector("[data-rm-pool-label]").textContent = state.poolEnabled ? "已生效" : "已暂停";
-      prefList.innerHTML = state.preferences.map(pref => `<article data-rm-pref="${esc(pref.id)}" class="rm-pref">
-        <div><h3>${esc(pref.title)}</h3><p>${esc(pref.content)}</p></div>
-        ${canEdit ? `<div class="rm-pref-tools">${action("edit","编辑")}${action("delete","删除")}</div>` : ""}</article>`).join("")
+      prefList.innerHTML = state.preferences.map(pref => {
+        const isEnabled = pref.enabled !== false;
+        return `<article data-rm-pref="${esc(pref.id)}" data-enabled="${isEnabled}" class="rm-pref">
+        <div><div style="display:flex;align-items:center;gap:.55rem;flex-wrap:wrap"><h3>${esc(pref.title)}</h3><span class="rm-badge${isEnabled ? " on" : ""}" data-rm-pref-state><i></i>${isEnabled ? "已启用" : "已停用"}</span></div><p>${esc(pref.content)}</p></div>
+        ${canEdit ? `<div class="rm-pref-tools"><button type="button" class="rm-switch" data-rm-action="toggle-item" role="switch" aria-label="启用「${esc(pref.title)}」" aria-checked="${isEnabled}"><i></i></button>${action("edit","编辑")}${action("delete","删除")}</div>` : ""}</article>`;
+      }).join("")
         || '<p class="rm-empty">把希望长期沿用的写作习惯或避雷事项记在这里。</p>';
       root.querySelector("[data-rm-summary]").innerHTML = state.summary
         ? StudioPrompt.button("复制生效偏好摘要", state.summary) : "";
@@ -531,6 +534,7 @@
       dialog.innerHTML = `<form><header class="rm-heading"><h2 id="rm-editor-title">${pref ? "编辑偏好" : "添加偏好"}</h2><button type="button" data-close>关闭</button></header>
         <label class="rm-field">标题<input name="title" required maxlength="120" value="${esc(pref?.title || "")}"></label>
         <label class="rm-field">偏好或避雷事项<textarea name="content" rows="4" required maxlength="4000">${esc(pref?.content || "")}</textarea></label>
+        <label style="display:flex;align-items:center;gap:.5rem;margin-top:.7rem;font-size:.86rem;color:var(--destiny-text)"><input type="checkbox" name="enabled" ${pref?.enabled === false ? "" : "checked"}> 启用本条偏好（停用后暂不写入助手上下文）</label>
         <div class="rm-editor-actions"><button class="primary" type="submit">保存偏好</button></div>
         <p role="status"></p></form>`;
       document.body.append(dialog);
@@ -541,7 +545,11 @@
       editForm.onsubmit = async event => {
         event.preventDefault();
         if (editForm.inert) return;
-        const fields = Object.fromEntries(new FormData(editForm));
+        const fields = {
+          title: editForm.elements.title.value,
+          content: editForm.elements.content.value,
+          enabled: Boolean(editForm.elements.enabled?.checked),
+        };
         editForm.inert = true;
         try {
           await save("memory/preference", {...fields, ...(pref && {id:pref.id})});
@@ -568,6 +576,10 @@
         if (key === "delete") {
           await save("memory/preference/delete", {id});
           message("偏好已删除。");
+        } else if (key === "toggle-item" && pref) {
+          const nextEnabled = pref.enabled === false;
+          await save("memory/preference", {id: pref.id, enabled: nextEnabled});
+          message(nextEnabled ? `已启用「${pref.title}」。` : `已停用「${pref.title}」。`);
         } else if (key === "toggle-pool") {
           await save("memory/preference/toggle", {poolEnabled:!state.poolEnabled});
           message(state.poolEnabled ? "偏好池已开启。" : "偏好池已暂停。");
@@ -581,7 +593,8 @@
   const readerHosts = new WeakSet();
   function reader({main,route,view,dossierId,esc,cabinetIcon:icon}) {
     const cabinet = ["events","build"].includes(view);
-    if (!(cabinet || view === "protagonist" || route.has("sourceRef") || dossierId)) return;
+    const sheetViews = ["characters","events","build","expansions","protagonist","home","report"];
+    if (!(cabinet || sheetViews.includes(view) || route.has("sourceRef") || dossierId)) return;
     if (readerHosts.has(main)) return;
     readerHosts.add(main);
     const narrow = matchMedia("(max-width: 767px)");
@@ -602,10 +615,18 @@
     function sync() {
       let target = null;
       if (narrow.matches && !document.documentElement.classList.contains("codex-focus-mode")) {
-        if (cabinet) target = main.querySelector('.cabinet-sheet[open]:not(:has(.cabinet-sheet-main[aria-busy="true"]))');
-        else if (view === "protagonist") target = document.querySelector(".pro-dialog[open]:has(.pro-preview-reader)") || main;
-        else if (route.has("sourceRef")) target = main.querySelector(".source-reader") ? main : null;
-        else if (["manuscript","combat","graph"].includes(view)) target = main;
+        const currentRoute = typeof location === "object" ? new URLSearchParams(location.search || "") : route;
+        const currentView = currentRoute.get("view") || view;
+        const hasSourceRef = currentRoute.has("sourceRef") || route.has("sourceRef");
+        const isCabinet = ["events","build"].includes(currentView);
+        const proReader = document.querySelector(".pro-dialog[open]:has(.pro-preview-reader)");
+        const codexSheet = document.querySelector('.codex-sheet-dialog[open]:not(:has([data-sheet-body][aria-busy="true"]))');
+        if (proReader) target = proReader;
+        else if (codexSheet) target = codexSheet;
+        else if (isCabinet) target = main.querySelector('.cabinet-sheet[open]:not(:has(.cabinet-sheet-main[aria-busy="true"]))');
+        else if (currentView === "protagonist") target = main;
+        else if (hasSourceRef) target = main.querySelector(".source-reader") ? main : null;
+        else if (["manuscript","combat","graph"].includes(currentView)) target = main;
       }
       if (scope!==target) {
         if (dialog.open) dialog.close();
@@ -624,7 +645,7 @@
     observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:["open","aria-busy"]});
     sync();
     btn.onclick=()=>{
-      const area=scope.querySelector(".cabinet-sheet-main") || scope;
+      const area=scope.querySelector(".cabinet-sheet-main, [data-sheet-body]") || scope;
       headings=[...area.querySelectorAll("h2,h3,h4,h5,h6")].filter(el=>el.getClientRects().length && !el.closest(".rm-reader-tools,nav,dialog:not([open])") && el.textContent.trim());
       dialog.querySelector(".rm-chapters").innerHTML=headings.length ? headings.map((h,i)=>`<button type="button" data-rm-jump="${i}">${esc(h.textContent.trim())}<span aria-hidden="true">›</span></button>`).join("") : '<p class="rm-empty">本页仅有一个章节。</p>';
       dialog.showModal();StudioControls.enhanceSelects(dialog);btn.setAttribute("aria-expanded","true");
@@ -654,7 +675,7 @@
         }
         target.tabIndex=-1; target.focus({preventScroll:true});target.scrollIntoView({block:"start"});
       } else if (scope.matches("dialog")) {
-        for(const area of [scope,...scope.querySelectorAll(".cabinet-sheet-main,.cabinet-sheet-body,.pro-dialog-body")]) area.scrollTop=0;
+        for(const area of [scope,...scope.querySelectorAll(".cabinet-sheet-main,.cabinet-sheet-body,.codex-sheet-scroll,.pro-dialog-body")]) area.scrollTop=0;
       } else window.scrollTo(0,0);
     });
   }

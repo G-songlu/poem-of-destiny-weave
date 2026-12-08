@@ -1282,48 +1282,67 @@ def audit_event_graph(ir_in: Any, rendered_ejs: str | None = None) -> dict[str, 
     }
 
 
-def build_standalone_event_worldbook(ir_in: Any, rendered_ejs: str | None = None) -> dict[str, Any]:
+def build_standalone_event_worldbook(
+    ir_in: Any,
+    rendered_ejs: str | None = None,
+    *,
+    worldbook_fields: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """构建可直接导入酒馆的独立单条目事件世界书 JSON。"""
     ir = sanitize_event_graph_ir(ir_in)
     ejs = rendered_ejs if rendered_ejs is not None else generate_safe_event_ejs(ir)
     uid_num = 100000 + (int(sha256_text(f"event:{ir['title']}:{ir['slug']}")[:8], 16) % 899999)
     entry_keys = ir.get("keys") or [ir["title"]]
 
+    entry: dict[str, Any] = {
+        "uid": uid_num,
+        "key": entry_keys,
+        "keysecondary": [],
+        "comment": ir.get("comment") or f"事件：{ir['title']}",
+        "content": ejs,
+        "constant": False,
+        "vectorized": False,
+        "selective": True,
+        "selectiveLogic": 0,
+        "addMemo": True,
+        "order": 600,
+        "position": 4,
+        "disable": False,
+        "excludeRecursion": True,
+        "preventRecursion": True,
+        "delayUntilRecursion": False,
+        "probability": 100,
+        "useProbability": True,
+        "depth": 4,
+        "group": "",
+        "groupOverride": False,
+        "groupWeight": 100,
+        "scanDepth": None,
+        "caseSensitive": None,
+        "matchWholeWords": None,
+        "useGroupScoring": None,
+        "automationId": "",
+        "role": None,
+        "sticky": 0,
+        "cooldown": 0,
+        "delay": 0,
+        "displayIndex": 0,
+    }
+    if isinstance(worldbook_fields, dict) and worldbook_fields:
+        for field_key, field_val in worldbook_fields.items():
+            if field_key == "content":
+                continue
+            if field_key == "uid":
+                if isinstance(field_val, int) and not isinstance(field_val, bool) and field_val >= 0:
+                    uid_num = field_val
+                elif isinstance(field_val, str) and field_val.strip().isdigit():
+                    uid_num = int(field_val.strip())
+                continue
+            entry[field_key] = field_val
+        entry["uid"] = uid_num
+
     return {
         "entries": {
-            "0": {
-                "uid": uid_num,
-                "key": entry_keys,
-                "keysecondary": [],
-                "comment": ir.get("comment") or f"事件：{ir['title']}",
-                "content": ejs,
-                "constant": False,
-                "vectorized": False,
-                "selective": True,
-                "selectiveLogic": 0,
-                "addMemo": True,
-                "order": 600,
-                "position": 4,
-                "disable": False,
-                "excludeRecursion": True,
-                "preventRecursion": True,
-                "delayUntilRecursion": False,
-                "probability": 100,
-                "useProbability": True,
-                "depth": 4,
-                "group": "",
-                "groupOverride": False,
-                "groupWeight": 100,
-                "scanDepth": None,
-                "caseSensitive": None,
-                "matchWholeWords": None,
-                "useGroupScoring": None,
-                "automationId": "",
-                "role": None,
-                "sticky": 0,
-                "cooldown": 0,
-                "delay": 0,
-                "displayIndex": 0,
-            }
+            str(uid_num): entry,
         }
     }

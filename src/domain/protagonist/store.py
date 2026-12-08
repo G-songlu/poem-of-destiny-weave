@@ -561,7 +561,7 @@ def rollback_protagonist(
 
         target_ver = next((v for v in (current.get("versions") or []) if isinstance(v, dict) and v.get("version_id") == vid), None)
         if target_ver is None or not isinstance(target_ver.get("snapshot"), dict):
-            raise KeyError(f"未找到历史版本记录: {vid}")
+            raise FileNotFoundError(f"未找到历史版本记录: {vid}")
 
         snapshot = deepcopy(target_ver["snapshot"])
         snapshot.setdefault("causal_ignored", [])

@@ -130,9 +130,12 @@
       const data = initial && typeof initial === "object" ? initial : {};
       const openingId = cleanText(data.opening_id);
       const isEdit = Boolean(openingId);
-      const originMode = cleanText(data.origin_mode) || (cleanText(data.base_official_name) ? "official_remix" : "original");
+      const rawOriginMode = cleanText(data.origin_mode);
+      const originMode = rawOriginMode === "official_remix"
+        ? "official_based"
+        : (rawOriginMode || (cleanText(data.base_official_name) ? "official_based" : "original"));
       const baseOfficialName = cleanText(data.base_official_name);
-      const currentCategory = cleanText(data.category) || (originMode === "official_remix" ? "官方改写" : "原创通用");
+      const currentCategory = cleanText(data.category) || (originMode === "official_based" ? "官方改写" : "原创通用");
       const categoryOptions = ARCHIVE_CATEGORIES.includes(currentCategory)
         ? ARCHIVE_CATEGORIES
         : [currentCategory, ...ARCHIVE_CATEGORIES];
@@ -144,11 +147,11 @@
 
       const modalTitle = isEdit
         ? "编辑通用开局模组"
-        : (originMode === "official_remix" ? "改写官方开局并收录" : "新建通用开局模组");
+        : (originMode === "official_based" ? "改写官方开局并收录" : "新建通用开局模组");
 
       openModal({
         title: modalTitle,
-        commission: {edit: isEdit, title: originMode === "official_remix" ? "和助手一起改写官方开局" : "和助手一起构思开局模组",
+        commission: {edit: isEdit, title: originMode === "official_based" ? "和助手一起改写官方开局" : "和助手一起构思开局模组",
           prompt: `请与我${isEdit ? "修改档案馆中的通用开局模组「" + data.title + "」（" + openingId + "）" : baseOfficialName ? "以官方开局《" + baseOfficialName + "》为蓝本构思通用模组" : "构思一份通用开局模组"}。一起确定开场白、适用主控、同行伙伴与主线阶段后，整理并保存到开局模组档案馆。`},
         wide: true,
         trigger,
@@ -728,7 +731,7 @@
             const initialRemix = {
               title: `${bgName}（改写）`,
               category: "官方改写",
-              origin_mode: "official_remix",
+              origin_mode: "official_based",
               base_official_name: bgName,
               recommended_location: cleanText(item.requiredLocation),
               recommended_race: cleanText(item.requiredRace),

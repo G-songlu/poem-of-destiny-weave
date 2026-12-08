@@ -237,6 +237,7 @@ def compile_expansion_worldbook(
     official_worldbook: Path | str | dict[str, Any] | Sequence[dict[str, Any]] | None = None,
     candlc_framework: Path | str | dict[str, Any] | Sequence[dict[str, Any]] | None = None,
     primary_dlc: Path | str | dict[str, Any] | Sequence[dict[str, Any]] | None = None,
+    bound_worldbook: Any = None,
     config_path: Path | None = None,
 ) -> dict[str, Any]:
     """将多条目扩展树 + `启用替换` 控制条编译为标准独立兼容扩展世界书 `.json`（`{"entries": {...}}`）。
@@ -270,6 +271,7 @@ def compile_expansion_worldbook(
         official_worldbook=official_worldbook,
         candlc_framework=candlc_framework,
         primary_dlc=primary_dlc,
+        bound_worldbook=bound_worldbook,
         config_path=config_path,
         run_ejs_check=False,
         scan_disabled=scan_disabled,
@@ -384,6 +386,7 @@ def compile_expansion_worldbook(
         official_worldbook=official_worldbook,
         candlc_framework=candlc_framework,
         primary_dlc=primary_dlc,
+        bound_worldbook=bound_worldbook,
         config_path=config_path,
         run_ejs_check=True,
         scan_disabled=scan_disabled,
