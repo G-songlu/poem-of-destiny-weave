@@ -73,6 +73,7 @@ WHITELIST_DIRS: dict[str, frozenset[str]] = {
 
 EXCLUDED_FILES: frozenset[str] = frozenset({
     "tools/build_showcase_site.py",
+    "tools/build_kaine_sfw_preview.py",
     "tools/package_demo.py",
     "src/fixtures/wo01_action_info.txt",
 })

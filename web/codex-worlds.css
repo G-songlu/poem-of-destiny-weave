@@ -1735,7 +1735,7 @@ dialog:is(
   isolation: isolate;
 }
 
-/* 主宽小窗 CodexSheet 桌面左→右纯 GPU 合成铺卷（日夜均 100% GPU 合成，绝不逐帧驱动 mask-image） */
+/* 主宽小窗 CodexSheet 桌面入场动效（昼夜分流：夜间左→右星轴铺卷，日间恢复 WO-51.5 超宽柔羽水彩润墨渐染——采用静态 300% 柔羽遮罩平移 mask-position，零硬切扫描线、零弹出感、零逐帧重绘渐变） */
 dialog.codex-dialog-enhanced {
   --unroll: 1;
   --wash: 155%;
@@ -1746,12 +1746,34 @@ dialog.codex-dialog-enhanced {
   will-change: clip-path;
 }
 :root:not([data-theme="night"]) dialog.codex-dialog-enhanced[data-codex-unrolling] {
-  clip-path: inset(-24px calc((1 - var(--unroll, 1)) * 100% - 24px) -84px -84px);
-  -webkit-mask-image: none;
-  mask-image: none;
-  opacity: clamp(0.18, calc(0.18 + var(--unroll, 1) * 0.82), 1);
-  transform: translate3d(0, calc((1 - var(--unroll, 1)) * 6px), 0);
-  will-change: clip-path, opacity, transform;
+  clip-path: none;
+  transform: none;
+  opacity: 1;
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    #000 0%,
+    #000 34%,
+    rgba(0, 0, 0, 0.84) 43%,
+    rgba(0, 0, 0, 0.34) 55%,
+    transparent 66%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    #000 0%,
+    #000 34%,
+    rgba(0, 0, 0, 0.84) 43%,
+    rgba(0, 0, 0, 0.34) 55%,
+    transparent 66%,
+    transparent 100%
+  );
+  -webkit-mask-size: 300% 100%;
+  mask-size: 300% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: calc((1 - var(--unroll, 1)) * 100%) 0;
+  mask-position: calc((1 - var(--unroll, 1)) * 100%) 0;
+  will-change: mask-position, -webkit-mask-position;
 }
 
 @media (min-width: 768px) {

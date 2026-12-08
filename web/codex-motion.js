@@ -1013,7 +1013,7 @@
       return;
     }
 
-    const openDuration = isDay() ? 580 : 640;
+    const openDuration = isDay() ? 780 : 640;
     getDialogState(dialog).value = 0;
     animateDialogUnroll(dialog, 1, openDuration, "true");
   }
@@ -1062,7 +1062,7 @@
 
       if (dialog.dataset.codexUnrolling === "closing") return;
 
-      const closeDuration = isDay() ? 280 : 300;
+      const closeDuration = isDay() ? 380 : 300;
       animateDialogUnroll(dialog, 0, closeDuration, "closing", () => {
         if (!dialog.isConnected || !dialog.open) {
           clearDialogAnimState(dialog);
