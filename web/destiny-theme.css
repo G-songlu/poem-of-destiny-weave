@@ -1,0 +1,295 @@
+/* =====================================================================
+   《命定之诗》创作台 · 双世界核心语义变量与基础组件（WO-51 升级版）
+   - ☽ 夜间世界：《虚幻星穹仪 · 深空观测星图》(#090d1b · 曜石鎏金 · 2px 光学玻璃棱角)
+   - ☀ 日间世界：《博物水彩典籍 · 精装手绘花笺册》(#f6f1e7 · 300g 棉纸 · 0-1px 书册直角)
+   100% 保留全部既有 --destiny-* 变量名以兼容全站业务样式表。
+   ===================================================================== */
+
+:root[data-theme="night"],
+:root {
+  color-scheme: dark;
+  --destiny-canvas: #090d1b;
+  --destiny-input: #0e1429;
+  --destiny-panel: #121830;
+  --destiny-surface: #151c35;
+  --destiny-raised: rgba(22, 30, 56, 0.72);
+  --destiny-selected: rgba(205, 174, 112, 0.14);
+  --destiny-line: rgb(238 226 200 / 12%);
+  --destiny-control-line: rgb(217 181 110 / 34%);
+  --destiny-gold-line: rgb(217 181 110 / 44%);
+  --destiny-text: #f1ead9;
+  --destiny-muted: #b7bcd3;
+  --destiny-gold: #d9b56e;
+  --destiny-bright: #fae3a8;
+  --destiny-green: #8fd6ae;
+  --destiny-red: #f19ba4;
+  --destiny-amber: #eec486;
+  --destiny-blue: #9bc0f5;
+  --destiny-violet: #c7a6f3;
+  --destiny-orange: #f2a866;
+  --destiny-header-end: #10162d;
+  --destiny-masthead: rgb(9 13 27 / 88%);
+  --destiny-masthead-line: rgb(217 181 110 / 22%);
+  --destiny-heading: #fbf4e4;
+  --destiny-decor: var(--destiny-gold);
+  /* ☽ 夜间主按钮（2A 拍板）：深空曜蓝鎏金透光玻璃，纯净蓝紫×鎏金 */
+  --destiny-primary-ink: #fff3d1;
+  --destiny-primary-hover-ink: #fffaf0;
+  --destiny-primary-fill: linear-gradient(150deg, #26231f, #141419 72%);
+  --destiny-primary-hover: linear-gradient(150deg, #352e24, #1e1b1c 76%);
+  --destiny-focus: #fae3a8;
+  --destiny-highlight: rgb(250 227 168 / 12%);
+  --destiny-shade: rgb(2 4 14 / 44%);
+  --destiny-depth: rgb(2 4 14 / 28%);
+  --destiny-hairline: rgb(217 181 110 / 22%);
+  --destiny-page-rule: linear-gradient(90deg, var(--destiny-gold-line) 0%, var(--destiny-hairline) 55%, transparent 100%);
+  --destiny-orbit-ink: #d4b072;
+  --destiny-orbit-opacity: .14;
+  --destiny-shadow-color: rgb(2 4 14 / 72%);
+  --destiny-scrim: rgb(4 6 15 / 64%);
+  --destiny-accent-dlc: #8ca4e0;
+  --destiny-accent-sample: #9f9890;
+  --destiny-red-soft: rgb(116 42 52 / 42%);
+  --destiny-green-soft: rgb(38 88 64 / 38%);
+  --destiny-amber-soft: rgb(112 82 34 / 38%);
+  --destiny-body: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --destiny-serif: "Noto Serif SC", "Source Han Serif SC", "Source Han Serif SC Heavy", "Songti SC", STSong, SimSun, serif;
+  --destiny-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  --destiny-roman: "Palatino Linotype", "Book Antiqua", Georgia, "Times New Roman", serif;
+  --destiny-meta-font: var(--destiny-mono);
+  --destiny-meta-caps: normal;
+  --destiny-meta-track: .20em;
+  --destiny-sky:
+    radial-gradient(ellipse 76% 52% at 82% -14%, rgb(44 52 98 / 78%) 0%, rgb(30 36 72 / 36%) 36%, transparent 68%),
+    radial-gradient(ellipse 56% 42% at 10% 54%, rgb(84 58 128 / 16%) 0%, transparent 64%),
+    radial-gradient(ellipse 58% 36% at 68% 104%, rgb(164 128 72 / 10%) 0%, transparent 60%);
+  --destiny-art: url("/assets/banner-characters-night.webp");
+  --destiny-radius-card: 2px;
+  --destiny-radius-ctrl: 2px;
+  --destiny-radius: 2px;
+  --destiny-radius-compact: 2px;
+  --destiny-radius-pill: 999px;
+  --destiny-shadow: inset 0 1px 0 var(--destiny-highlight), 0 4px 12px var(--destiny-shade), 0 16px 36px var(--destiny-depth);
+  --destiny-shadow-hover: inset 0 1px 0 rgb(250 227 168 / 22%), 0 8px 20px var(--destiny-shade), 0 20px 44px var(--destiny-depth);
+  --destiny-shadow-control: inset 0 1px 0 rgb(250 227 168 / 14%), 0 2px 8px var(--destiny-depth);
+  --destiny-shadow-inset: inset 0 1px 3px var(--destiny-depth);
+  --destiny-time: 210ms;
+  --destiny-ease: cubic-bezier(.22, .78, .24, 1);
+  --destiny-motion: var(--destiny-time) var(--destiny-ease);
+  scrollbar-color: #4f587d var(--destiny-canvas);
+}
+
+:root:not([data-theme="night"]) {
+  color-scheme: light;
+  --destiny-canvas: #f6f1e7;
+  --destiny-input: #fcf9f2;
+  --destiny-panel: #faf6ee;
+  --destiny-surface: #f2eadc;
+  --destiny-raised: #f8f2e6;
+  --destiny-selected: #ece0cc;
+  --destiny-line: rgb(74 52 36 / 13%);
+  --destiny-control-line: rgb(140 96 42 / 36%);
+  --destiny-gold-line: rgb(140 96 42 / 42%);
+  --destiny-text: #34251c;
+  --destiny-muted: #685344;
+  --destiny-heading: #22160f;
+  --destiny-gold: #8c602a;
+  --destiny-bright: #684014;
+  --destiny-green: #2c6e52;
+  --destiny-red: #9e3530;
+  --destiny-amber: #8c602a;
+  --destiny-blue: #335c8f;
+  --destiny-violet: #6c4696;
+  --destiny-orange: #a65724;
+  --destiny-header-end: #efe7d8;
+  --destiny-masthead: rgb(246 241 231 / 92%);
+  --destiny-masthead-line: rgb(140 96 42 / 20%);
+  --destiny-decor: #b28749;
+  /* ☀ 日间主按钮：独享零塑料反光的古典哑光朱砂印泥牌 */
+  --destiny-primary-ink: #f7ecdc;
+  --destiny-primary-hover-ink: #fff6e8;
+  --destiny-primary-fill: radial-gradient(ellipse 90% 80% at 30% 25%, rgb(154 54 62 / 94%), rgb(114 34 41 / 97%));
+  --destiny-primary-hover: radial-gradient(ellipse 90% 80% at 30% 25%, rgb(172 62 70 / 97%), rgb(128 38 46 / 99%));
+  --destiny-focus: #8c602a;
+  --destiny-highlight: rgb(255 254 250 / 88%);
+  --destiny-shade: rgb(74 52 28 / 10%);
+  --destiny-depth: rgb(74 52 28 / 6%);
+  --destiny-hairline: rgb(140 96 42 / 22%);
+  --destiny-orbit-ink: #8c602a;
+  --destiny-orbit-opacity: 0;
+  --destiny-shadow-color: rgb(46 32 18 / 24%);
+  --destiny-scrim: rgb(34 24 16 / 38%);
+  --destiny-accent-dlc: #4c6496;
+  --destiny-accent-sample: #7d6d5f;
+  --destiny-red-soft: #f6dfd9;
+  --destiny-green-soft: #e6f0e4;
+  --destiny-amber-soft: #f6ebd4;
+  --destiny-meta-font: var(--destiny-roman);
+  --destiny-meta-caps: small-caps;
+  --destiny-meta-track: .15em;
+  --destiny-sky:
+    radial-gradient(ellipse 70% 42% at 86% -10%, rgb(232 206 158 / 16%) 0%, transparent 64%),
+    linear-gradient(90deg, rgb(164 134 92 / 4.5%) 0%, transparent 7%, transparent 93%, rgb(164 134 92 / 4.5%) 100%);
+  --destiny-art: url("/assets/banner-characters-day.webp");
+  --destiny-radius-card: 1px;
+  --destiny-radius-ctrl: 0px;
+  --destiny-radius: 1px;
+  --destiny-radius-compact: 1px;
+  --destiny-shadow: inset 0 1px 0 var(--destiny-highlight), 0 4px 12px var(--destiny-shade), 0 10px 24px var(--destiny-depth);
+  --destiny-shadow-hover: inset 0 1px 0 rgb(255 254 250 / 95%), 0 8px 20px var(--destiny-shade), 0 14px 32px var(--destiny-depth);
+  --destiny-shadow-control: inset 0 1px 0 var(--destiny-highlight), 0 1px 4px var(--destiny-depth);
+  --destiny-shadow-inset: inset 0 1px 2px var(--destiny-depth);
+  scrollbar-color: #b59a7a var(--destiny-canvas);
+}
+
+body:has(> .studio-layout)::before, .mcp-astrolabe {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: var(--destiny-orbit-opacity);
+}
+body:has(> .studio-layout)::before {
+  content: "";
+  background: var(--destiny-orbit-ink);
+  mask: url("/assets/astrolabe-arcs.svg") center / cover no-repeat;
+}
+.studio-layout, .mcp-astrolabe + main { position: relative; z-index: 1; }
+.mcp-astrolabe { color: var(--destiny-orbit-ink); }
+.mcp-astrolabe svg { display: block; inline-size: 100%; block-size: 100%; }
+
+:is(.page-heading, .cabinet-sheet-heading, .mcp-archive-heading) :is(.cabinet-eyebrow, .cabinet-sheet-kicker) {
+  margin: 0;
+  color: var(--destiny-gold);
+  font: 600 .72rem/1.35 var(--destiny-meta-font);
+  font-variant-caps: var(--destiny-meta-caps);
+  letter-spacing: var(--destiny-meta-track);
+  text-transform: uppercase;
+}
+
+::selection { background: var(--destiny-bright); color: var(--destiny-canvas); }
+:root[data-font="sans"] { --destiny-serif: var(--destiny-body); }
+:root[data-font="serif"] :is(.manuscript-book, .source-section-copy, .character-copy, .md-battle-report) {
+  font-family: var(--destiny-serif);
+}
+@media (max-width: 480px) {
+  .masthead .studio-header-actions { gap: 4px; }
+  .masthead .studio-header-actions .source-state { gap: 4px; }
+  .masthead .state-origin { display: none; }
+}
+:focus-visible { outline: 2px solid var(--destiny-focus); outline-offset: 3px; }
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  width: fit-content;
+  min-width: 0;
+  color: var(--destiny-heading);
+  text-decoration: none;
+  white-space: nowrap;
+  font-family: var(--destiny-serif);
+  font-size: 1.12rem;
+  font-weight: 700;
+}
+.wordmark-detail {
+  color: var(--destiny-gold);
+  font: 500 .84rem/1.4 var(--destiny-body);
+  letter-spacing: .025em;
+  margin-inline-start: 9px;
+}
+.brand-seal {
+  display: grid;
+  place-items: center;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-compact);
+  background: linear-gradient(145deg, var(--destiny-raised), var(--destiny-input));
+  box-shadow: var(--destiny-shadow-control);
+}
+.brand-seal::before, .brand-seal::after {
+  content: "";
+  grid-area: 1 / 1;
+  pointer-events: none;
+}
+.brand-seal::before {
+  width: 15px;
+  height: 15px;
+  border: 1px solid var(--destiny-gold-line);
+  transform: rotate(45deg);
+}
+.brand-seal::after {
+  width: 17px;
+  height: 17px;
+  background: var(--destiny-bright);
+  clip-path: polygon(50% 0, 60% 39%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 39%);
+}
+
+:root :is(button, a).primary {
+  position: relative;
+  color: var(--destiny-primary-ink);
+  border: 1px solid var(--destiny-gold-line);
+  border-radius: var(--destiny-radius-ctrl);
+  background: var(--destiny-primary-fill);
+  box-shadow: inset 0 1px 0 rgb(250 227 168 / 26%), 0 4px 14px var(--destiny-shade);
+  font-weight: 650;
+  transition: color var(--destiny-motion), border-color var(--destiny-motion), box-shadow var(--destiny-motion), transform var(--destiny-motion);
+}
+:root :is(button, a).primary:hover:not(:disabled) {
+  color: var(--destiny-primary-hover-ink);
+  background: var(--destiny-primary-hover);
+  border-color: var(--destiny-bright);
+  box-shadow: inset 0 1px 0 rgb(255 244 210 / 38%), 0 6px 20px var(--destiny-shade);
+}
+:root button.primary:disabled {
+  border-color: var(--destiny-line);
+  background: var(--destiny-surface);
+  color: var(--destiny-muted);
+  box-shadow: none;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  :root :is(button, a).primary:hover:not(:disabled) { transform: translateY(-1px); }
+  :root :is(button, a).primary:active:not(:disabled) { transform: translateY(0); }
+}
+
+.theme-switch {
+  flex-shrink: 0;
+  min-block-size: 44px;
+  white-space: nowrap;
+}
+.theme-switch:focus-visible { outline-offset: 2px; }
+
+dialog.studio-glass-dialog:not(.codex-sheet-dialog) {
+  box-sizing: border-box;
+  border: 1px solid var(--destiny-gold-line);
+  background:
+    radial-gradient(ellipse at 50% -20%, color-mix(in srgb, var(--destiny-gold) 18%, transparent), transparent 64%),
+    color-mix(in srgb, var(--destiny-canvas) 89%, transparent);
+  color: var(--destiny-text);
+  box-shadow: 0 24px 68px var(--destiny-shadow-color), inset 0 1px 0 color-mix(in srgb, var(--destiny-gold) 20%, transparent);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+dialog.studio-glass-dialog:not(.codex-sheet-dialog)::backdrop {
+  background: var(--destiny-scrim);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+@media (max-width: 400px) {
+  .wordmark { gap: 8px; }
+  .wordmark-detail { margin-inline-start: 6px; }
+  .brand-seal { width: 30px; height: 30px; flex-basis: 30px; }
+}
+
+:root[data-motion="reduced"] {
+  --destiny-time: 0ms;
+}
+:root[data-motion="reduced"]::view-transition-group(root) { animation-duration: 0s; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --destiny-time: 0ms; }
+  ::view-transition-group(root) { animation-duration: 0s; }
+}

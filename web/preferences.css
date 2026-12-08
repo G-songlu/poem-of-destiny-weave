@@ -1,0 +1,167 @@
+.preferences-page .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.preferences-page { max-width: 65rem; margin-inline: auto; display: grid; gap: 1.05rem; }
+.preference-section {
+  padding: clamp(1rem, 2.7vw, 1.65rem);
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius);
+  background: var(--destiny-panel);
+  min-inline-size: 0;
+}
+.preference-section-head, .preference-rule-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .7rem;
+}
+.preference-section h2, .preference-section h3 {
+  margin: 0;
+  color: var(--destiny-heading);
+  font: 700 1.45rem/1.35 var(--destiny-serif);
+}
+.preference-section h3 { font-size: 1rem; }
+.preference-section p { max-width: 67ch; margin: .3rem 0 0; color: var(--destiny-muted); }
+.preference-principles {
+  display: grid;
+  align-items: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  list-style: none;
+  gap: .65rem;
+  padding: 0;
+  margin: .95rem 0 0;
+}
+.preference-principle, .preference-custom-rule {
+  min-inline-size: 0;
+  padding: .8rem;
+  background: var(--destiny-surface);
+  border-radius: var(--destiny-radius-compact);
+  border: 1px solid var(--destiny-hairline);
+}
+.preference-principle h3 { flex: 1; overflow-wrap: anywhere; }
+.preference-principle summary { font-size: .83rem; }
+.preference-section summary { cursor: pointer; color: var(--destiny-bright); }
+.preference-principle .field, .preference-note, .preference-overrides .field { margin-block-start: .7rem; }
+.preferences-page :is(textarea, input[type="text"], input[data-pref="reason"], select) { width: 100%; resize: vertical; }
+.preference-switch { position: relative; display: inline-grid; align-items: center; flex: none; }
+.preference-switch input {
+  opacity: 0;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+.preference-track {
+  display: block;
+  border: 1px solid var(--destiny-hairline);
+  background: var(--destiny-input);
+  border-radius: 2rem;
+  width: 2.55rem;
+  height: 1.45rem;
+  padding: .17rem;
+}
+.preference-track::before {
+  content: "";
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: var(--destiny-muted);
+  transition: transform var(--destiny-motion);
+}
+.preference-switch input:checked + .preference-track {
+  background: var(--destiny-primary-fill);
+  border-color: var(--destiny-gold-line);
+}
+.preference-switch input:checked + .preference-track::before {
+  transform: translateX(1.05rem);
+  background: var(--destiny-primary-ink);
+}
+.preference-switch input:focus-visible + .preference-track { outline: 2px solid var(--destiny-bright); outline-offset: 3px; }
+.preference-switch input:disabled + .preference-track { opacity: .55; }
+[data-global-switch] .preference-switch { transform: scale(1.25); transform-origin: right center; }
+.preference-global {
+  border-color: var(--destiny-gold-line);
+  background: linear-gradient(125deg,var(--destiny-raised),var(--destiny-panel) 65%);
+}
+.preference-custom-rules { display: grid; gap: .65rem; margin-block: .85rem; }
+.preference-custom-rules:empty { margin-block: .6rem; }
+.preference-custom-rule .preference-rule-head > .field { flex: 1 1 12rem; }
+.preference-custom-rule > .field { margin-top: .65rem; }
+.preference-overrides [data-override-fields] { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .35rem .7rem; }
+.preference-preview pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  line-height: 1.65;
+  color: var(--destiny-text);
+}
+.preference-save { display: flex; align-items: center; flex-wrap: wrap; gap: .7rem; }
+.preference-save p { margin: 0; }
+.constitution-controls {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .6rem;
+  color: var(--destiny-muted); font-size: .9rem;
+}
+[data-memory-section]:has(.rm-prefs) {
+  max-width: 65rem; margin-inline: auto;
+}
+[data-memory-section] .rm-prefs .rm-pool-priority { margin-block-end: 1.35rem; }
+.preference-save [data-tone=error] { color: var(--destiny-red); }
+.studio-action.exemption-active {
+  color: var(--destiny-bright);
+  border-color: var(--destiny-gold-line);
+  background: linear-gradient(110deg,rgba(191,151,77,.23),rgba(141,105,48,.08));
+}
+.exemption-dialog [data-exemption-fields] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,19rem),1fr));
+  gap: .7rem;
+}
+.exemption-rule {
+  display: flex;
+  flex-direction: column;
+  gap: .45rem;
+  padding: .85rem;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-compact);
+  background: var(--destiny-surface);
+}
+.exemption-rule > label,
+.preference-constitution > [data-constitution] > label,
+.preference-principle > label {
+  display: flex;
+  align-items: flex-start;
+  gap: .5rem;
+  color: var(--destiny-heading);
+  font-weight: 600;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.exemption-rule input[type="checkbox"],
+.preference-constitution input[type="checkbox"] {
+  width: 1rem;
+  height: 1rem;
+  min-width: 1rem;
+  min-height: 1rem;
+  margin: .22rem 0 0;
+  flex: none;
+  accent-color: var(--destiny-gold);
+  cursor: pointer;
+}
+.exemption-rule strong { color: var(--destiny-heading); }
+.exemption-rule details { color: var(--destiny-muted); line-height: 1.55; font-size: .86rem; }
+.exemption-rule summary { cursor: pointer; }
+.exemption-rule p { margin: .4rem 0; }
+.exemption-rule input:not([type="checkbox"]) { margin-top: auto; min-width: 0; width: 100%; }
+.exemption-preview { margin-top: 1rem; border-top: 1px solid var(--destiny-gold-line); }
+.exemption-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.6; }
+@media (max-width: 620px) {
+  .preference-principles, .preference-overrides [data-override-fields] { grid-template-columns: minmax(0, 1fr); }
+}
+
+.preference-overrides .pref-override-row { display:grid; grid-template-columns:minmax(9rem,1.1fr) minmax(8rem,1fr) auto; gap:.7rem; align-items:center; padding:.65rem 0; border-top:1px solid var(--destiny-hairline); }
+.pref-override-row>div { display:grid; gap:.2rem; }
+.pref-override-row small { color:var(--destiny-muted); font-size:.77rem; }
+.preference-overrides .pref-override-row input { min-width:0; width:100%; }
+@media(max-width:650px){ .preference-overrides .pref-override-row { grid-template-columns:minmax(0,1fr) auto; } .pref-override-row>div { grid-column:1/-1; } }

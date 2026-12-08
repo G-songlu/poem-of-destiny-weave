@@ -1,0 +1,27 @@
+{
+  "name": "mingding-dlc-studio-sidebar",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Open selected Mingding Zhipu pages in the current DeepSeek Harness session",
+  "files": ["index.js", "client.js", "cordis.patch.yml"],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "engines": { "dsh": "0.2.2-rc.5" },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-ui-chat",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
+    }
+  }
+}

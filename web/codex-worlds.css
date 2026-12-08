@@ -1,0 +1,3495 @@
+/* =====================================================================
+   WO-51 · 「双生典籍」全站昼夜双世界纯血美学统御层 (web/codex-worlds.css)
+   加载于 studio.html 全部业务样式表末尾，无侵入统御 5 大阵地与全站组件。
+   ─────────────────────────────────────────────────────────────────────
+   ☽ 夜间世界：《虚幻星穹仪 · 深空观测星图》
+      #090d1b 深空星穹 · 呼吸高光 · 循环暗金星轨 · 曜石鎏金主钮 · 2px 光学棱角
+      深空棱镜全息闪卡(极光镭射/无星砂) · 星云薄纱毛玻璃雕金双杆弹窗
+   ☀ 日间世界：《博物水彩典籍 · 精装手绘花笺册》
+      #f6f1e7 300g 冷压棉纸 · 罗马衬线版次 · 0-1px 书册直角 · 活字无框轻签 · 哑光朱砂主钮
+      博物馆棉纸装裱版画卡(1A) · 古铜装订书脊细边(3A) + 绛红燕尾书签丝带
+   ===================================================================== */
+
+/* =====================================================================
+   § 01 · 双世界私域语义变量、全局画布与侧缘装饰
+   ===================================================================== */
+:root,
+:root[data-theme="night"] {
+  --codex-ease-unfold: cubic-bezier(0.22, 0.78, 0.24, 1);
+  --codex-ease-glide: cubic-bezier(0.2, 0.85, 0.25, 1);
+  --codex-ease-tactile: cubic-bezier(0.25, 0.9, 0.3, 1);
+  --codex-canvas: #090d1b;
+  --codex-masthead-top: rgba(9, 13, 27, 0.92);
+  --codex-masthead-mid: rgba(9, 13, 27, 0.58);
+  --codex-surface-panel: linear-gradient(160deg, rgba(16, 22, 44, 0.84), rgba(10, 15, 31, 0.90));
+  --codex-surface-input: rgba(11, 16, 34, 0.72);
+  --codex-gold: #d9b56e;
+  --codex-gold-bright: #fae3a8;
+  --codex-gold-dim: rgba(217, 181, 110, 0.42);
+  --codex-gold-hairline: rgba(217, 181, 110, 0.22);
+  --codex-gold-glow: rgba(217, 181, 110, 0.16);
+  --codex-nav-glyph: "✦";
+  --codex-nav-glyph-glow: 0 0 12px var(--codex-gold-bright);
+  --codex-banner-blend: screen;
+  --codex-banner-filter: brightness(1.06) contrast(1.04) saturate(1.08);
+  --codex-banner-opacity: 0.95;
+  --codex-banner-img: url("/assets/banner-characters-night.webp");
+  --codex-card-back: url("/assets/card-back-night.webp");
+}
+
+:root:not([data-theme="night"]) {
+  --codex-canvas: #f5efe3;
+  --codex-masthead-top: rgba(245, 239, 227, 0.94);
+  --codex-masthead-mid: rgba(245, 239, 227, 0.62);
+  --codex-surface-panel: linear-gradient(180deg, rgba(252, 248, 240, 0.56), rgba(246, 240, 228, 0.44));
+  --codex-surface-input: rgba(255, 253, 248, 0.64);
+  --codex-paper-grain: url("/assets/day-cotton-grain.svg");
+  --codex-watercolor-wash: url("/assets/day-watercolor-wash.svg");
+  --codex-watercolor-tint: linear-gradient(110deg, rgba(78, 121, 167, 0.11) 0%, rgba(201, 142, 70, 0.12) 52%, rgba(93, 140, 110, 0.08) 100%);
+  --codex-gold: #8c602a;
+  --codex-gold-bright: #684014;
+  --codex-gold-dim: rgba(140, 96, 42, 0.34);
+  --codex-gold-hairline: rgba(140, 96, 42, 0.22);
+  --codex-gold-glow: rgba(182, 132, 64, 0.13);
+  --codex-nav-glyph: "❖";
+  --codex-nav-glyph-glow: none;
+  --codex-banner-blend: multiply;
+  --codex-banner-filter: brightness(1.038) contrast(1.04) saturate(1.12);
+  --codex-banner-opacity: 0.96;
+  --codex-banner-img: url("/assets/banner-characters-day.webp");
+  --codex-card-back: url("/assets/card-back-day.webp");
+}
+
+/* 使用 overflow-x: clip 既彻底杜绝横向滚动条，又 100% 保护 position: sticky 吸顶行为；
+   :root 启用 scrollbar-gutter: stable 根治打开小窗 overflow: hidden 时 15px 滚动条消失引发的整页水平跳动 */
+:root {
+  scrollbar-gutter: stable;
+}
+html,
+body {
+  background-color: var(--codex-canvas);
+  overflow-x: clip;
+}
+
+/* ☽ 夜间全局画布：#090d1b 深空 + 固定三层星穹柔晕 + 纵向无缝循环暗金星轨 */
+:root[data-theme="night"] body {
+  min-height: 100vh;
+  background-image:
+    var(--destiny-sky),
+    url("/assets/night-star-rails.svg");
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat-y;
+  background-attachment: fixed, fixed, fixed, scroll;
+  background-size: 100% 100%, 100% 100%, 100% 100%, min(1440px, 100%) auto;
+  background-position: center top, center top, center top, center top;
+  transition: background-color 420ms var(--codex-ease-unfold), color 320ms var(--codex-ease-unfold);
+}
+
+/* ☀ 日间全局画布：300g 极致洁净冷压手工水彩棉纸无缝循环 + 细齿压纹（零脏斑、零茶渍） */
+:root:not([data-theme="night"]) body {
+  min-height: 100vh;
+  background-color: var(--codex-canvas);
+  background-image:
+    var(--destiny-sky),
+    url("/assets/day-cotton-grain.svg"),
+    url("/assets/paper-cotton-day.webp");
+  background-repeat: no-repeat, no-repeat, repeat, repeat;
+  background-attachment: fixed, fixed, scroll, scroll;
+  background-size: 100% 100%, 100% 100%, 180px 180px, 380px 380px;
+  background-position: center top, center top, center top, center top;
+  transition: background-color 420ms var(--codex-ease-unfold), color 320ms var(--codex-ease-unfold);
+}
+/* ☀ 日间全站洁净 multiply 矿物水彩晕染底景（淡群青 × 暖琥珀 × 浅苔绿 × 微绛红，0 RAF） */
+:root:not([data-theme="night"]) body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: url("/assets/day-watercolor-wash.svg") center / cover no-repeat;
+  mix-blend-mode: multiply;
+  opacity: 0.78;
+}
+
+/* 停用旧版单张固定星轨叠层（夜间由循环星轨 SVG 接管，日间保持极净水彩棉纸） */
+body:has(> .studio-layout)::before {
+  display: none !important;
+}
+
+/* 线 C 注入：夜间呼吸星穹高光层（日间彻底隐藏） */
+.codex-night-aura {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 520ms var(--codex-ease-unfold);
+  background:
+    radial-gradient(ellipse 64% 44% at 84% -8%, rgba(84, 96, 178, 0.22) 0%, transparent 66%),
+    radial-gradient(ellipse 48% 36% at 14% 78%, rgba(126, 90, 172, 0.12) 0%, transparent 62%);
+}
+:root[data-theme="night"] .codex-night-aura {
+  opacity: 0.92;
+  animation: none;
+}
+:root:not([data-theme="night"]) .codex-night-aura {
+  display: none;
+}
+
+/* 线 C 注入：左右侧缘轨（夜间极细星轨虚线标尺 / 日间单细古铜书册版心压线） */
+.codex-margin-rail {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  width: 22px;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.34;
+  background-repeat: repeat-y;
+}
+:root[data-theme="night"] .codex-margin-rail {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='190' viewBox='0 0 22 190'%3E%3Cline x1='11' y1='0' x2='11' y2='190' stroke='%23d6b26a' stroke-width='0.55' stroke-dasharray='2 7'/%3E%3Cpath d='M11 46 L14 51 L11 56 L8 51 Z' fill='none' stroke='%23d6b26a' stroke-width='0.65'/%3E%3Ccircle cx='11' cy='140' r='1.3' fill='%23fae3a8'/%3E%3C/svg%3E");
+}
+:root:not([data-theme="night"]) .codex-margin-rail {
+  width: 1px;
+  opacity: 1;
+  background-image: none;
+  background-color: rgba(140, 96, 42, 0.12);
+}
+.codex-margin-rail.left { left: clamp(8px, 1.4vw, 24px); }
+.codex-margin-rail.right { right: clamp(8px, 1.4vw, 24px); }
+@media (max-width: 1120px) {
+  .codex-margin-rail { display: none; }
+}
+
+/* 主页面容器（弹窗开启时严禁对整页施加 filter: blur / scale 抢占 GPU 与引发整页重绘） */
+.studio-layout {
+  position: relative;
+  z-index: 1;
+}
+
+/* =====================================================================
+   § 02 · 彻底无底线羽化渐隐页眉 .masthead 与空灵无框矢量光徽
+   ===================================================================== */
+.masthead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 40;
+  border: 0;
+  border-block-end: 0;
+  box-shadow: none;
+  background: linear-gradient(180deg, var(--codex-masthead-top) 0%, var(--codex-masthead-mid) 72%, transparent 100%);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* 毛玻璃底雾收敛至下沿 4px 内轻羽化，避免压暗下方吸顶左侧栏上边缘 */
+.masthead::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -4px 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(180deg, var(--codex-masthead-top) 0%, var(--codex-masthead-mid) 78%, transparent 100%);
+  -webkit-backdrop-filter: blur(10px) saturate(1.06);
+  backdrop-filter: blur(10px) saturate(1.06);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 78%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 78%, transparent 100%);
+}
+
+.masthead-inner {
+  max-inline-size: 1320px;
+  min-block-size: 62px;
+  padding: 6px clamp(12px, 1.8vw, 24px);
+  gap: 8px 12px;
+  flex-wrap: nowrap;
+}
+
+/* 典籍报头双行排布：节省 80px 水平空间，1280px 单行从容不拥挤 */
+.masthead .wordmark {
+  gap: 10px;
+  font-size: 1.06rem;
+  letter-spacing: 0.06em;
+  flex: none;
+}
+.masthead .wordmark > span:not(.brand-seal) {
+  display: inline-flex;
+  flex-direction: column;
+  line-height: 1.12;
+}
+.masthead .wordmark-detail {
+  display: block;
+  margin-inline-start: 0;
+  margin-top: 2px;
+  font-family: var(--destiny-meta-font);
+  font-variant-caps: var(--destiny-meta-caps);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  color: var(--codex-gold);
+  opacity: 0.88;
+}
+
+/* 空灵无框双环星盘光徽（彻底替代旧方形底壳与伪元素） */
+.brand-seal:has(> svg.codex-brand-sigil) {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--codex-gold-bright);
+  overflow: visible;
+}
+.brand-seal:has(> svg.codex-brand-sigil)::before,
+.brand-seal:has(> svg.codex-brand-sigil)::after {
+  display: none;
+  content: none;
+}
+.brand-seal > svg.codex-brand-sigil {
+  display: block;
+  width: 38px;
+  height: 38px;
+  overflow: visible;
+  color: var(--codex-gold-bright);
+}
+:root[data-theme="night"] .brand-seal > svg.codex-brand-sigil {
+  filter: drop-shadow(0 0 8px var(--codex-gold-glow));
+}
+.brand-seal > svg.codex-brand-sigil .sigil-outer {
+  transform-origin: 24px 24px;
+  transition: transform 820ms var(--codex-ease-unfold);
+}
+.brand-seal > svg.codex-brand-sigil .sigil-inner {
+  transform-origin: 24px 24px;
+  transition: transform 820ms var(--codex-ease-unfold);
+}
+.brand-seal > svg.codex-brand-sigil .sigil-core {
+  transform-origin: 24px 24px;
+  transition: transform 600ms var(--codex-ease-unfold), filter 400ms ease;
+}
+.wordmark:hover .brand-seal > svg.codex-brand-sigil .sigil-outer {
+  transform: rotate(30deg);
+}
+.wordmark:hover .brand-seal > svg.codex-brand-sigil .sigil-inner {
+  transform: rotate(-22deg);
+}
+.wordmark:hover .brand-seal > svg.codex-brand-sigil .sigil-core {
+  transform: scale(1.12) rotate(45deg);
+}
+:root[data-theme="night"] .wordmark:hover .brand-seal > svg.codex-brand-sigil .sigil-core {
+  filter: drop-shadow(0 0 12px var(--codex-gold-bright));
+}
+
+/* ☀ 日间光徽：博物馆藏书徽印，静谧定格，悬停轻盈缓转 */
+:root:not([data-theme="night"]) .brand-seal > svg.codex-brand-sigil {
+  filter: none;
+  color: #7c5220;
+}
+:root:not([data-theme="night"]) .brand-seal > svg.codex-brand-sigil .sigil-outer,
+:root:not([data-theme="night"]) .brand-seal > svg.codex-brand-sigil .sigil-inner {
+  animation: none;
+  transition: transform 820ms var(--codex-ease-unfold);
+}
+:root:not([data-theme="night"]) .wordmark:hover .brand-seal > svg.codex-brand-sigil .sigil-outer {
+  transform: rotate(22deg);
+}
+:root:not([data-theme="night"]) .wordmark:hover .brand-seal > svg.codex-brand-sigil .sigil-inner {
+  transform: rotate(-16deg);
+}
+:root:not([data-theme="night"]) .wordmark:hover .brand-seal > svg.codex-brand-sigil .sigil-core {
+  transform: scale(1.06);
+  filter: none;
+}
+
+/* 顶栏右侧动作区：紧凑排布，确保 1280px 单行零折行 */
+.studio-header-actions {
+  gap: 6px;
+  flex: none;
+}
+.studio-header-actions .source-state {
+  font-size: 0.78rem;
+  gap: 6px;
+  padding-inline-end: 2px;
+}
+.studio-header-actions .source-state::before {
+  width: 5px;
+  height: 5px;
+}
+.studio-header-actions .workshop-tools-toggle,
+.studio-header-actions .theme-switch,
+.studio-header-actions .desktop-motion-toggle,
+.studio-header-actions [data-motion-toggle] {
+  min-block-size: 32px;
+  padding: 4px 9px;
+  font-size: 0.79rem;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.studio-header-actions [data-motion-toggle] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.studio-header-actions .remote-shortcut {
+  inline-size: 32px;
+  block-size: 32px;
+  min-block-size: 32px;
+  padding: 0;
+}
+.studio-header-actions .guide-shortcut {
+  min-block-size: 32px;
+  padding: 4px 9px;
+  white-space: nowrap;
+}
+
+@media (max-width: 1340px) and (min-width: 1181px) {
+  .masthead-inner { gap: 6px 8px; padding-inline: 12px; }
+  .studio-header-actions { gap: 4px; }
+  .studio-header-actions .source-state .state-origin { display: none; }
+  .studio-header-actions .workshop-tools-toggle,
+  .studio-header-actions .theme-switch,
+  .studio-header-actions .desktop-motion-toggle {
+    padding: 4px 7px;
+    font-size: 0.76rem;
+  }
+}
+
+/* =====================================================================
+   § 03 · 主 5 导航、二级导航与光标磁吸金线
+   ===================================================================== */
+@media (min-width: 768px) {
+  #studio-nav.tool-nav {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: clamp(6px, 1.35vw, 20px);
+    height: 54px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    flex: 0 1 auto;
+  }
+  #studio-nav.tool-nav > a {
+    position: relative;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    height: 100%;
+    min-height: 0;
+    padding: 4px 5px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--destiny-muted);
+    font-family: var(--destiny-serif);
+    font-size: 0.92rem;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+    transition: color 260ms var(--codex-ease-glide);
+  }
+  /* 主 5 导航古典双行小眉标（静态 HTML 保持纯中文文本，100% 兼容 test_wo50 正则） */
+  #studio-nav.tool-nav > a::before {
+    font-family: var(--destiny-meta-font);
+    font-variant-caps: var(--destiny-meta-caps);
+    font-size: 0.56rem;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    line-height: 1;
+    color: var(--codex-gold);
+    opacity: 0.56;
+    transition: opacity 260ms var(--codex-ease-glide), transform 300ms var(--codex-ease-glide);
+  }
+  #studio-nav.tool-nav > a::before { content: none; }
+
+  #studio-nav.tool-nav > a:hover,
+  #studio-nav.tool-nav > a.is-codex-hovered {
+    color: var(--codex-gold-bright);
+    background: transparent;
+    box-shadow: none;
+  }
+  #studio-nav.tool-nav > a:hover::before,
+  #studio-nav.tool-nav > a.is-codex-hovered::before {
+    opacity: 1;
+    transform: translateY(-1px);
+  }
+  #studio-nav.tool-nav > a[aria-current="page"] {
+    color: var(--codex-gold-bright);
+    background: transparent;
+    box-shadow: none;
+    font-weight: 700;
+  }
+  #studio-nav.tool-nav > a[aria-current="page"]::before {
+    opacity: 1;
+  }
+}
+
+/* 二级导航 .studio-subnav、页内分区 .section-tabs 与详情 .source-modes 去药丸底槽，改典籍宋体 + 细金底线 */
+.studio-subnav {
+  position: relative;
+  gap: clamp(0.25rem, 1vw, 0.9rem);
+  padding: 0.48rem 0.1rem 0.62rem;
+  border-block-end: 1px solid var(--codex-gold-hairline);
+}
+@media (min-width: 768px) {
+  .studio-subnav {
+    overflow: visible;
+  }
+}
+.source-modes {
+  border: 0 !important;
+  border-radius: 0 !important;
+  border-bottom: 1px solid var(--codex-gold-hairline) !important;
+  padding: 0 0 0.36rem !important;
+  gap: 0.35rem !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.source-modes a.studio-action {
+  border: 0 !important;
+  border-radius: 0 !important;
+  border-bottom: 2px solid transparent !important;
+  margin-bottom: -0.4rem;
+  padding: 0.42rem 0.72rem !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-family: var(--destiny-serif);
+}
+.source-modes a.studio-action::after {
+  display: none !important;
+}
+.source-modes a.studio-action[aria-current="page"] {
+  border-bottom-color: var(--codex-gold-bright) !important;
+  color: var(--codex-gold-bright) !important;
+  font-weight: 700;
+}
+.studio-subnav > a.studio-action {
+  position: relative;
+  padding: 0.42rem 0.72rem;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--destiny-muted);
+  font-family: var(--destiny-serif);
+  font-size: 0.94rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+.studio-subnav > a.studio-action::after {
+  display: none !important;
+}
+.studio-subnav > a.studio-action:is(:hover, :focus-visible, .is-codex-hovered) {
+  color: var(--codex-gold-bright);
+  background: transparent !important;
+}
+.studio-subnav > a.studio-action[aria-current="page"] {
+  color: var(--codex-gold-bright);
+  font-weight: 700;
+  background: transparent !important;
+}
+
+.section-tabs {
+  position: relative;
+  gap: 0.35rem;
+  padding: 0 0 0.45rem;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--codex-gold-hairline);
+  background: transparent;
+  box-shadow: none;
+}
+.section-tabs > a {
+  position: relative;
+  border: 0;
+  border-radius: 0;
+  padding: 0.45rem 0.78rem;
+  background: transparent;
+  box-shadow: none;
+  color: var(--destiny-muted);
+  font-family: var(--destiny-serif);
+  font-size: 0.92rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+.section-tabs > a:is(:hover, .is-codex-hovered, [aria-current="page"]) {
+  color: var(--codex-gold-bright);
+  background: transparent;
+  box-shadow: none;
+}
+.section-tabs > a[aria-current="page"] {
+  font-weight: 700;
+}
+
+/* 主控主页签与工坊/谱系页签一并去塑料药丸槽，统入典籍底线语汇 */
+.pro-tablist {
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--codex-gold-hairline);
+  padding: 0 0 0.35rem;
+  gap: 0.35rem;
+  background: transparent;
+  box-shadow: none;
+}
+button.pro-tab {
+  border: 0;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -0.4rem;
+  padding: 0.46rem 0.85rem;
+  background: transparent;
+  box-shadow: none;
+  font-family: var(--destiny-serif);
+  font-size: 0.93rem;
+}
+button.pro-tab:hover:not(:disabled):not([aria-selected="true"]) {
+  color: var(--codex-gold-bright);
+  background: transparent;
+}
+button.pro-tab[aria-selected="true"],
+button.pro-tab[aria-selected="true"]:hover:not(:disabled) {
+  border: 0;
+  border-bottom: 2px solid var(--codex-gold-bright);
+  background: transparent;
+  box-shadow: none;
+  color: var(--codex-gold-bright);
+}
+.pro-tab-count {
+  border-radius: var(--destiny-radius-card);
+  font-family: var(--destiny-meta-font);
+}
+
+/* 线 C 注入：光标磁吸导航锚线与滑线（#studio-nav / .studio-subnav / .section-tabs 共用） */
+.codex-nav-pin {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 1px;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0.56;
+  background: linear-gradient(90deg, transparent, var(--codex-gold-dim), transparent);
+  transition: transform 400ms var(--codex-ease-glide), width 400ms var(--codex-ease-glide), opacity 240ms ease;
+}
+.codex-nav-glide {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  pointer-events: none;
+  z-index: 3;
+  background: linear-gradient(90deg, transparent, var(--codex-gold-bright) 50%, transparent);
+  transition: transform 360ms var(--codex-ease-glide), width 360ms var(--codex-ease-glide), opacity 220ms ease;
+}
+:root[data-theme="night"] .codex-nav-glide {
+  box-shadow: 0 0 12px var(--codex-gold-dim);
+}
+.codex-nav-glide::after {
+  content: var(--codex-nav-glyph);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -52%);
+  font-size: 10px;
+  line-height: 1;
+  color: var(--codex-gold-bright);
+  text-shadow: var(--codex-nav-glyph-glow);
+}
+:is(.studio-subnav, .section-tabs) > .codex-nav-pin,
+:is(.studio-subnav, .section-tabs) > .codex-nav-glide {
+  bottom: 0;
+}
+
+/* =====================================================================
+   § 04 · 「工坊工具 ▾」浮层与全站下拉菜单双世界材质大一统
+   ===================================================================== */
+:root[data-theme="night"] :is(.workshop-tools-menu, .edition-more-panel, .sheet-edit, .studio-choice-list) {
+  border-radius: 2px;
+  border: 1px solid var(--codex-gold-dim);
+  background:
+    radial-gradient(ellipse 90% 60% at 85% 0%, rgba(84, 92, 168, 0.24) 0%, transparent 68%),
+    rgba(12, 17, 36, 0.90);
+  -webkit-backdrop-filter: blur(14px) saturate(1.12);
+  backdrop-filter: blur(14px) saturate(1.12);
+  box-shadow: 0 22px 54px rgba(2, 4, 14, 0.65), inset 0 1px 0 rgba(250, 227, 168, 0.20);
+}
+:root[data-theme="night"] .workshop-tools-menu .wt-item {
+  border-radius: 2px;
+  border-color: rgba(217, 181, 110, 0.16);
+  background: rgba(14, 20, 42, 0.56);
+}
+:root[data-theme="night"] .workshop-tools-menu .wt-item:hover {
+  border-color: var(--codex-gold-dim);
+  background: rgba(96, 114, 198, 0.18);
+}
+
+:root:not([data-theme="night"]) :is(.workshop-tools-menu, .edition-more-panel, .sheet-edit, .studio-choice-list) {
+  border-radius: 1px;
+  border: 1px solid rgba(140, 96, 42, 0.30);
+  background:
+    url("/assets/paper-cotton-day.webp") 0 0 / 360px 360px repeat,
+    #faf6ee;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow:
+    0 18px 40px rgba(68, 48, 28, 0.16),
+    inset 0 0 0 4px transparent,
+    inset 0 0 0 5px rgba(140, 96, 42, 0.12);
+}
+:root:not([data-theme="night"]) .workshop-tools-menu .wt-group-head h3 {
+  color: #684014;
+}
+:root:not([data-theme="night"]) .workshop-tools-menu .wt-group-note {
+  font-family: var(--destiny-meta-font);
+  font-variant-caps: var(--destiny-meta-caps);
+}
+:root:not([data-theme="night"]) .workshop-tools-menu .wt-item {
+  border: 0;
+  border-left: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+}
+:root:not([data-theme="night"]) .workshop-tools-menu .wt-item:hover {
+  background: rgba(168, 122, 56, 0.09);
+  border-left-color: #8c602a;
+}
+:root:not([data-theme="night"]) .studio-choice-list [role="option"] {
+  border-radius: 0;
+  border-left: 2px solid transparent;
+}
+:root:not([data-theme="night"]) .studio-choice-list [role="option"]:is(:hover, .highlight, [aria-selected="true"]) {
+  background: rgba(168, 122, 56, 0.11);
+  border-left-color: #8c602a;
+}
+:root[data-theme="night"] .studio-choice-list [role="option"] {
+  border-radius: 2px;
+}
+
+/* =====================================================================
+   § 05 · 全站双世界纯血按钮、表单与自定义选框体系
+   - ☽ 夜间：2px 暗金发丝框 + 2A 深空曜蓝鎏金透光主按钮（纯净蓝紫×鎏金）
+   - ☀ 日间：常规动作按钮去硬盒转为古籍活字墨印轻签 + 切微角哑光朱砂主按钮
+   ===================================================================== */
+
+/* 1) ☽ 夜间常规动作按钮 */
+:root[data-theme="night"] :is(
+  a.studio-action,
+  button.studio-action,
+  .theme-switch,
+  [data-motion-toggle],
+  .cabinet-sheet-actions .cabinet-sheet-link,
+  .cabinet-sheet-actions [data-sheet-tactics],
+  .sheet-return,
+  .button
+):not(.primary):not(.studio-action--primary):not(.ws-primary):not(.era-primary) {
+  border-radius: 2px;
+  border: 1px solid var(--codex-gold-hairline);
+  background: rgba(14, 20, 42, 0.46);
+  color: var(--destiny-text);
+  box-shadow: none;
+  transition: border-color 220ms var(--codex-ease-glide), color 220ms var(--codex-ease-glide), background 240ms var(--codex-ease-glide), box-shadow 240ms ease, transform 120ms var(--codex-ease-tactile);
+}
+:root[data-theme="night"] :is(
+  a.studio-action,
+  button.studio-action,
+  .theme-switch,
+  [data-motion-toggle],
+  .cabinet-sheet-actions .cabinet-sheet-link,
+  .cabinet-sheet-actions [data-sheet-tactics],
+  .sheet-return,
+  .button
+):not(.primary):not(.studio-action--primary):not(.ws-primary):not(.era-primary):hover:not(:disabled) {
+  border-color: var(--codex-gold);
+  color: var(--codex-gold-bright);
+  background: var(--codex-gold-glow);
+  box-shadow: 0 0 16px -4px rgba(217, 181, 110, 0.28);
+}
+:root[data-theme="night"] :is(
+  button.studio-action,
+  .theme-switch,
+  [data-motion-toggle]
+):is([aria-pressed="true"], [aria-expanded="true"], [data-active="true"]):not(.primary):not(.studio-action--primary) {
+  border-color: var(--codex-gold);
+  color: var(--codex-gold-bright);
+  background: linear-gradient(180deg, var(--codex-gold-glow), rgba(14, 20, 42, 0.56));
+}
+
+/* 2) ☀ 日间常规动作按钮：全面去四边封闭硬盒，转为古籍活字墨印轻签 */
+:root:not([data-theme="night"]) :is(
+  a.studio-action,
+  button.studio-action,
+  .theme-switch,
+  [data-motion-toggle],
+  .cabinet-sheet-actions .cabinet-sheet-link,
+  .cabinet-sheet-actions [data-sheet-tactics],
+  .sheet-return,
+  .button,
+  .pro-card-actions button,
+  .pro-toolbar-actions button,
+  .pro-dialog-foot button,
+  .ws-actions button,
+  .era-actions button,
+  .review-actions button,
+  .export-actions button,
+  .update-controls button,
+  .update-decisions button,
+  .proposal-submit button,
+  .preference-save button,
+  .edition-modal-footer button,
+  .ld-dialog footer button,
+  .sheet-edit-actions button
+):not(.primary):not(.studio-action--primary):not(.ws-primary):not(.era-primary):not(.edition-danger-btn):not([data-danger="true"]) {
+  position: relative;
+  border: 0;
+  border-bottom: 1px solid rgba(140, 96, 42, 0.36);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #462e1e;
+  font-family: var(--destiny-serif);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  transition: color 220ms var(--codex-ease-glide), background 260ms var(--codex-ease-glide), border-color 220ms ease;
+}
+:root:not([data-theme="night"]) :is(
+  a.studio-action,
+  button.studio-action,
+  .theme-switch,
+  [data-motion-toggle],
+  .cabinet-sheet-actions .cabinet-sheet-link,
+  .cabinet-sheet-actions [data-sheet-tactics],
+  .sheet-return,
+  .button,
+  .pro-card-actions button,
+  .pro-toolbar-actions button,
+  .pro-dialog-foot button,
+  .ws-actions button,
+  .era-actions button,
+  .review-actions button,
+  .export-actions button,
+  .update-controls button,
+  .update-decisions button,
+  .proposal-submit button,
+  .preference-save button,
+  .edition-modal-footer button,
+  .ld-dialog footer button,
+  .sheet-edit-actions button
+):not(.primary):not(.studio-action--primary):not(.ws-primary):not(.era-primary):not(.edition-danger-btn):not([data-danger="true"]):hover:not(:disabled) {
+  color: #21120a;
+  background: radial-gradient(ellipse 84% 72% at 50% 62%, rgba(168, 120, 56, 0.15) 0%, transparent 78%);
+  border-bottom-color: #8c602a;
+}
+:root:not([data-theme="night"]) :is(
+  button.studio-action,
+  .theme-switch,
+  [data-motion-toggle]
+):is([aria-pressed="true"], [aria-expanded="true"], [data-active="true"]):not(.primary):not(.studio-action--primary) {
+  color: #6a3614;
+  font-weight: 700;
+  border-bottom-color: #684014;
+  background: radial-gradient(ellipse 80% 66% at 50% 66%, rgba(168, 120, 56, 0.13) 0%, transparent 76%);
+}
+/* 保护危险操作按钮在日间保持清晰朱砂警示语义 */
+:root:not([data-theme="night"]) :is(button.studio-action.edition-danger-btn, button[data-danger="true"]) {
+  border: 0;
+  border-bottom: 1px solid rgba(158, 53, 48, 0.48);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #962b26;
+  font-family: var(--destiny-serif);
+}
+:root:not([data-theme="night"]) :is(button.studio-action.edition-danger-btn, button[data-danger="true"]):hover:not(:disabled) {
+  background: rgba(158, 53, 48, 0.09);
+  border-bottom-color: #962b26;
+}
+/* 顶栏日间图标捷径钮：去圆塑料壳，留典雅底线 */
+:root:not([data-theme="night"]) .studio-header-actions :is(.remote-shortcut, .guide-shortcut) {
+  border-radius: 0;
+}
+
+/* 3) 全站主行动按钮双世界纯血分流 */
+:root[data-theme="night"] :is(
+  button.primary,
+  a.primary,
+  a.studio-action--primary,
+  button.studio-action--primary,
+  button.ws-primary,
+  .ws-submission .ws-modes button[aria-pressed="true"],
+  .era-desk .era-primary,
+  .ls-runbar [data-ls="run"],
+  .rm-work button[data-rm-action="start"],
+  .rm-work button[data-rm-action="promote"],
+  .md-sim-layout-dialog .md-sim-pill-btn.is-primary
+):not(:disabled) {
+  border-radius: 2px;
+  border: 1px solid color-mix(in srgb, var(--codex-gold) 56%, transparent);
+  background: var(--destiny-primary-fill);
+  color: var(--destiny-primary-ink);
+  font-weight: 650;
+  clip-path: none;
+  box-shadow:
+    0 5px 14px rgb(4 5 12 / 38%),
+    inset 0 1px 0 rgb(250 227 168 / 13%);
+}
+:root[data-theme="night"] .ws-submission .ws-modes button[aria-pressed="true"]:not(:disabled) {
+  border-radius: var(--destiny-radius-pill);
+}
+:root[data-theme="night"] :is(
+  button.primary,
+  a.primary,
+  a.studio-action--primary,
+  button.studio-action--primary,
+  button.ws-primary,
+  .ws-submission .ws-modes button[aria-pressed="true"],
+  .era-desk .era-primary,
+  .ls-runbar [data-ls="run"],
+  .rm-work button[data-rm-action="start"],
+  .rm-work button[data-rm-action="promote"],
+  .md-sim-layout-dialog .md-sim-pill-btn.is-primary
+):not(:disabled):hover {
+  border-color: var(--codex-gold);
+  background: var(--destiny-primary-hover);
+  color: var(--destiny-primary-hover-ink);
+  box-shadow:
+    0 5px 14px rgb(4 5 12 / 48%),
+    inset 0 1px 0 rgb(250 227 168 / 23%);
+}
+:root[data-theme="night"] :is(a.studio-action--primary, button.studio-action--primary) svg {
+  color: #fae3a8;
+}
+
+/* ☀ 日间独享：零塑料反光的切微角哑光朱砂印泥牌 */
+:root:not([data-theme="night"]) :is(
+  button.primary,
+  a.primary,
+  a.studio-action--primary,
+  button.studio-action--primary,
+  button.ws-primary,
+  .era-desk .era-primary,
+  .ls-runbar [data-ls="run"],
+  .rm-work button[data-rm-action="start"],
+  .rm-work button[data-rm-action="promote"],
+  .md-sim-layout-dialog .md-sim-pill-btn.is-primary
+):not(:disabled) {
+  border: 0;
+  border-radius: 0;
+  padding-inline: 15px;
+  color: #f7ecdc;
+  font-family: var(--destiny-serif);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  background: radial-gradient(ellipse 90% 80% at 30% 25%, rgba(154, 54, 62, 0.93), rgba(114, 34, 41, 0.97));
+  box-shadow:
+    inset 0 0 0 1px rgba(102, 26, 33, 0.85),
+    inset 0 0 0 3px rgba(235, 204, 146, 0.36),
+    0 3px 10px rgba(74, 38, 22, 0.16);
+  clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 5px, 100% calc(100% - 5px), calc(100% - 5px) 100%, 5px 100%, 0 calc(100% - 5px), 0 5px);
+}
+:root:not([data-theme="night"]) :is(
+  button.primary,
+  a.primary,
+  a.studio-action--primary,
+  button.studio-action--primary,
+  button.ws-primary,
+  .era-desk .era-primary,
+  .ls-runbar [data-ls="run"],
+  .rm-work button[data-rm-action="start"],
+  .rm-work button[data-rm-action="promote"],
+  .md-sim-layout-dialog .md-sim-pill-btn.is-primary
+):not(:disabled):hover {
+  background: radial-gradient(ellipse 90% 80% at 30% 25%, rgba(172, 62, 70, 0.97), rgba(128, 38, 46, 0.99));
+  color: #fff6e8;
+  box-shadow:
+    inset 0 0 0 1px rgba(118, 30, 38, 0.9),
+    inset 0 0 0 3px rgba(246, 220, 166, 0.56),
+    0 5px 14px rgba(74, 38, 22, 0.22);
+}
+:root:not([data-theme="night"]) :is(
+  button.primary,
+  a.primary,
+  a.studio-action--primary,
+  button.studio-action--primary,
+  button.ws-primary,
+  .era-desk .era-primary
+):not(:disabled) svg {
+  color: #f7ecdc;
+}
+:root:not([data-theme="night"]) :is(button.primary, button.studio-action--primary, button.ws-primary):disabled {
+  clip-path: none;
+  border: 1px solid rgba(140, 96, 42, 0.22);
+  background: rgba(238, 230, 216, 0.72);
+  color: var(--destiny-muted);
+  box-shadow: none;
+}
+
+/* 4) 全站输入框、文本框、原生下拉与自定义选框 [data-studio-select] */
+:root[data-theme="night"] :is(
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+  select,
+  textarea,
+  button[data-studio-select]
+) {
+  border-radius: 2px;
+  border: 1px solid var(--codex-gold-hairline);
+  background: var(--codex-surface-input);
+  box-shadow: none;
+}
+:root[data-theme="night"] :is(
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+  select,
+  textarea,
+  button[data-studio-select]
+):focus,
+:root[data-theme="night"] button[data-studio-select][aria-expanded="true"] {
+  border-color: var(--codex-gold-bright);
+  box-shadow: 0 0 0 2px rgba(217, 181, 110, 0.16);
+}
+
+:root:not([data-theme="night"]) :is(
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+  select,
+  button[data-studio-select]
+) {
+  border: 0;
+  border-bottom: 1px solid rgba(140, 96, 42, 0.40);
+  border-radius: 0;
+  background: rgba(255, 253, 248, 0.68);
+  box-shadow: none;
+  font-family: var(--destiny-serif);
+}
+:root:not([data-theme="night"]) textarea {
+  border: 1px solid rgba(140, 96, 42, 0.24);
+  border-bottom: 1px solid rgba(140, 96, 42, 0.44);
+  border-radius: 1px;
+  background: rgba(255, 253, 248, 0.72);
+  box-shadow: none;
+}
+:root:not([data-theme="night"]) :is(
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+  select,
+  textarea,
+  button[data-studio-select]
+):focus,
+:root:not([data-theme="night"]) button[data-studio-select][aria-expanded="true"] {
+  background: rgba(255, 253, 248, 0.96);
+  border-bottom-color: #684014;
+  box-shadow: 0 2px 0 -1px #684014;
+}
+
+/* 5) 筛选刻度条与首字母索引条（去老药丸灰槽，改典籍刻度样式；同步纳管试金石 .bench-filters） */
+:is(.character-directory-filters, .catalog-filters, .cabinet-categories, .pro-pill-group, .bench-filters) {
+  padding: 0.15rem 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  gap: 0.35rem 0.65rem;
+}
+:root :is(.character-directory-filters, .catalog-filters, .cabinet-categories, .pro-pill-group, .bench-filters) button {
+  position: relative;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1.5px solid transparent;
+  padding: 0.24rem 0.38rem;
+  min-block-size: 30px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--destiny-muted);
+  font-family: var(--destiny-serif);
+  font-weight: 500;
+}
+:root :is(.character-directory-filters, .catalog-filters, .cabinet-categories, .pro-pill-group, .bench-filters) button::before {
+  content: "◇";
+  margin-inline-end: 0.28em;
+  font-size: 0.66em;
+  color: var(--codex-gold);
+  opacity: 0.42;
+  transition: opacity 220ms ease, transform 240ms var(--codex-ease-glide);
+}
+:root :is(.character-directory-filters, .catalog-filters, .cabinet-categories, .pro-pill-group, .bench-filters) button:hover:not(:disabled) {
+  color: var(--codex-gold-bright);
+  background: transparent;
+  border-bottom-color: var(--codex-gold-dim);
+}
+:root :is(.character-directory-filters, .catalog-filters, .cabinet-categories, .pro-pill-group, .bench-filters) button:hover:not(:disabled)::before {
+  opacity: 0.9;
+  transform: rotate(45deg);
+}
+:root :is(.character-directory-filters, .catalog-filters, .cabinet-categories, .pro-pill-group, .bench-filters) button[aria-pressed="true"],
+:root :is(.character-directory-filters, .catalog-filters, .cabinet-categories, .pro-pill-group, .bench-filters) button[aria-pressed="true"]:hover:not(:disabled) {
+  color: var(--codex-gold-bright);
+  font-weight: 700;
+  background: transparent;
+  border-color: transparent;
+  border-bottom-color: var(--codex-gold-bright);
+  box-shadow: none;
+}
+:root :is(.character-directory-filters, .catalog-filters, .cabinet-categories, .pro-pill-group, .bench-filters) button[aria-pressed="true"]::before {
+  content: "◆";
+  opacity: 1;
+}
+:root .gallery-origin-filters {
+  gap: 0.2rem 0.45rem;
+}
+:root .gallery-origin-filters button {
+  min-block-size: calc(var(--gallery-action-height) - .32rem);
+  padding: 0.14rem 0.28rem;
+  font-size: 0.78rem;
+}
+.gallery-section-heading .gallery-priority {
+  border-radius: var(--destiny-radius-card);
+  font-family: var(--destiny-serif);
+}
+
+/* 角色名录控制条与首字母索引 */
+.character-directory-controls {
+  border-radius: 0;
+  border-block-end: 1px solid var(--codex-gold-hairline);
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  padding: 0.45rem 0 0.7rem;
+}
+.character-directory-index {
+  border-radius: var(--destiny-radius-card);
+  border: 1px solid var(--codex-gold-hairline);
+  background: var(--codex-surface-panel);
+  box-shadow: none;
+}
+.character-directory-index button {
+  border-radius: var(--destiny-radius-card);
+  font-family: var(--destiny-meta-font);
+  font-variant-caps: var(--destiny-meta-caps);
+  font-size: 0.78rem;
+}
+.character-directory-index button[aria-pressed="true"],
+.character-directory-index button[aria-current="location"] {
+  border-color: var(--codex-gold-dim);
+  background: var(--codex-gold-glow);
+  color: var(--codex-gold-bright);
+}
+
+/* =====================================================================
+   § 06 · 五大阵地 10 张专属横幅 .studio-banner（扫幕 + 宽幅羽化 + 夜/日纯血）
+   ===================================================================== */
+.studio-banner {
+  --codex-banner-img: url("/assets/banner-characters-night.webp");
+  --beam: 124%;
+  --beam-alpha: 0;
+  --wash: 155%;
+  --sat: 1;
+  --hx: 74%;
+  --hy: 50%;
+  --px: 0px;
+  --py: 0px;
+  position: relative;
+  min-height: clamp(148px, 16vw, 210px);
+  padding: clamp(1.35rem, 2.8vw, 2.3rem) clamp(1.4rem, 3.4vw, 2.8rem);
+  border: 0;
+  border-top: 1px solid var(--codex-gold-hairline);
+  border-bottom: 1px solid var(--codex-gold-hairline);
+  border-radius: 0;
+  box-shadow: none;
+  overflow: hidden;
+  isolation: isolate;
+}
+:root[data-theme="night"] .studio-banner {
+  background: linear-gradient(90deg, rgba(13, 18, 36, 0.28) 0%, rgba(16, 22, 46, 0.09) 54%, transparent 100%);
+}
+:root:not([data-theme="night"]) .studio-banner {
+  background: transparent;
+}
+/* ☀ 日间书页双细线压痕边框 */
+:root:not([data-theme="night"]) .studio-banner::after {
+  content: "";
+  position: absolute;
+  inset: 3px 0;
+  z-index: 1;
+  border-top: 1px solid rgba(140, 96, 42, 0.11);
+  border-bottom: 1px solid rgba(140, 96, 42, 0.11);
+  pointer-events: none;
+}
+
+/* 阵地 10 张专属横幅映射（夜间） */
+:root[data-theme="night"] .studio-banner[data-banner-realm="characters"]  { --codex-banner-img: url("/assets/banner-characters-night.webp"); }
+:root[data-theme="night"] .studio-banner[data-banner-realm="protagonist"] { --codex-banner-img: url("/assets/banner-protagonist-night.webp"); }
+:root[data-theme="night"] .studio-banner[data-banner-realm="events"]      { --codex-banner-img: url("/assets/banner-events-night.webp"); }
+:root[data-theme="night"] .studio-banner[data-banner-realm="expansions"],
+:root[data-theme="night"] .studio-banner[data-banner-realm="tools"]       { --codex-banner-img: url("/assets/banner-expansions-night.webp"); }
+:root[data-theme="night"] .studio-banner[data-banner-realm="preferences"] { --codex-banner-img: url("/assets/banner-preferences-night.webp"); }
+
+/* 阵地 10 张专属横幅映射（日间） */
+:root:not([data-theme="night"]) .studio-banner                             { --codex-banner-img: url("/assets/banner-characters-day.webp"); }
+:root:not([data-theme="night"]) .studio-banner[data-banner-realm="characters"]  { --codex-banner-img: url("/assets/banner-characters-day.webp"); }
+:root:not([data-theme="night"]) .studio-banner[data-banner-realm="protagonist"] { --codex-banner-img: url("/assets/banner-protagonist-day.webp"); }
+:root:not([data-theme="night"]) .studio-banner[data-banner-realm="events"]      { --codex-banner-img: url("/assets/banner-events-day.webp"); }
+:root:not([data-theme="night"]) .studio-banner[data-banner-realm="expansions"],
+:root:not([data-theme="night"]) .studio-banner[data-banner-realm="tools"]       { --codex-banner-img: url("/assets/banner-expansions-day.webp"); }
+:root:not([data-theme="night"]) .studio-banner[data-banner-realm="preferences"] { --codex-banner-img: url("/assets/banner-preferences-day.webp"); }
+
+/* 去除旧版四角硬拐角伪元素；若线 C 尚未注入 .codex-banner-art，则由 ::before 兜底直出羽化横幅图 */
+.studio-banner::before {
+  display: none;
+  content: none;
+}
+.studio-banner:not(:has(> .codex-banner-art))::before {
+  content: "";
+  display: block;
+  position: absolute;
+  inset: -12px;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--codex-banner-img);
+  background-size: cover;
+  background-position: right center;
+  mix-blend-mode: var(--codex-banner-blend);
+  filter: var(--codex-banner-filter);
+  opacity: var(--codex-banner-opacity);
+  -webkit-mask-image:
+    linear-gradient(90deg, transparent 0%, transparent 18%, rgba(0, 0, 0, 0.45) 44%, #000 68%, #000 94%, transparent 100%),
+    linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.35) 10%, #000 22%, #000 78%, rgba(0, 0, 0, 0.35) 90%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(90deg, transparent 0%, transparent 18%, rgba(0, 0, 0, 0.45) 44%, #000 68%, #000 94%, transparent 100%),
+    linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.35) 10%, #000 22%, #000 78%, rgba(0, 0, 0, 0.35) 90%, transparent 100%);
+  mask-composite: intersect;
+}
+
+/* 线 C 注入的 6 层横幅增强层 */
+.studio-banner > .codex-banner-layer {
+  position: absolute;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.studio-banner > .codex-banner-layer.codex-banner-art {
+  inset: -14px;
+  background-image: var(--codex-banner-img);
+  background-size: cover;
+  background-position: right center;
+  mix-blend-mode: var(--codex-banner-blend);
+  filter: var(--codex-banner-filter);
+  opacity: var(--codex-banner-opacity);
+  transform: translate3d(var(--px), var(--py), 0) scale(1.03);
+  transition: transform 560ms var(--codex-ease-unfold), filter 420ms ease, opacity 420ms ease;
+  -webkit-mask-image:
+    linear-gradient(90deg, transparent 0%, transparent 18%, rgba(0, 0, 0, 0.45) 44%, #000 68%, #000 94%, transparent 100%),
+    linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.35) 10%, #000 22%, #000 78%, rgba(0, 0, 0, 0.35) 90%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(90deg, transparent 0%, transparent 18%, rgba(0, 0, 0, 0.45) 44%, #000 68%, #000 94%, transparent 100%),
+    linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.35) 10%, #000 22%, #000 78%, rgba(0, 0, 0, 0.35) 90%, transparent 100%);
+  mask-composite: intersect;
+}
+:root[data-theme="night"] .studio-banner[data-codex-curtain="active"] > .codex-banner-layer.codex-banner-art {
+  -webkit-mask-image:
+    linear-gradient(90deg, transparent 0%, transparent 18%, rgba(0, 0, 0, 0.45) 44%, #000 68%, #000 94%, transparent 100%),
+    linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.35) 10%, #000 22%, #000 78%, rgba(0, 0, 0, 0.35) 90%, transparent 100%),
+    linear-gradient(90deg, #000 calc(var(--beam) - 18%), transparent calc(var(--beam) + 2%));
+  -webkit-mask-composite: source-in, source-in;
+  mask-image:
+    linear-gradient(90deg, transparent 0%, transparent 18%, rgba(0, 0, 0, 0.45) 44%, #000 68%, #000 94%, transparent 100%),
+    linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.35) 10%, #000 22%, #000 78%, rgba(0, 0, 0, 0.35) 90%, transparent 100%),
+    linear-gradient(90deg, #000 calc(var(--beam) - 18%), transparent calc(var(--beam) + 2%));
+  mask-composite: intersect, intersect;
+}
+:root:not([data-theme="night"]) .studio-banner[data-codex-curtain="active"] > .codex-banner-layer.codex-banner-art {
+  -webkit-mask-image:
+    linear-gradient(90deg, transparent 0%, transparent 18%, rgba(0, 0, 0, 0.45) 44%, #000 68%, #000 94%, transparent 100%),
+    linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.35) 10%, #000 22%, #000 78%, rgba(0, 0, 0, 0.35) 90%, transparent 100%),
+    linear-gradient(90deg, #000 calc(var(--wash, 155%) - 46%), transparent calc(var(--wash, 155%) + 14%));
+  -webkit-mask-composite: source-in, source-in;
+  mask-image:
+    linear-gradient(90deg, transparent 0%, transparent 18%, rgba(0, 0, 0, 0.45) 44%, #000 68%, #000 94%, transparent 100%),
+    linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.35) 10%, #000 22%, #000 78%, rgba(0, 0, 0, 0.35) 90%, transparent 100%),
+    linear-gradient(90deg, #000 calc(var(--wash, 155%) - 46%), transparent calc(var(--wash, 155%) + 14%));
+  mask-composite: intersect, intersect;
+  filter: brightness(1.038) contrast(1.04) saturate(calc(0.25 + 0.83 * var(--sat, 1))) blur(calc((1 - var(--sat, 1)) * 4px));
+  transition: transform 560ms var(--codex-ease-unfold), opacity 420ms ease;
+}
+:root[data-theme="night"] .studio-banner:hover > .codex-banner-art {
+  filter: brightness(1.12) contrast(1.06) saturate(1.14);
+}
+:root:not([data-theme="night"]) .studio-banner:hover > .codex-banner-art {
+  filter: brightness(1.04) contrast(1.06) saturate(1.18);
+}
+
+.studio-banner > .codex-banner-layer.codex-banner-refract {
+  inset: 0;
+  z-index: 1;
+  opacity: 0;
+  transition: opacity 480ms var(--codex-ease-unfold);
+}
+:root[data-theme="night"] .studio-banner > .codex-banner-refract {
+  mix-blend-mode: screen;
+  background: radial-gradient(circle 280px at var(--hx) var(--hy), rgba(250, 227, 168, 0.16) 0%, rgba(140, 154, 240, 0.10) 42%, transparent 74%);
+}
+:root:not([data-theme="night"]) .studio-banner > .codex-banner-refract {
+  mix-blend-mode: soft-light;
+  background: radial-gradient(circle 280px at var(--hx) var(--hy), rgba(255, 250, 232, 0.56) 0%, rgba(218, 174, 96, 0.18) 45%, transparent 74%);
+}
+.studio-banner:hover > .codex-banner-refract {
+  opacity: 1;
+}
+
+.studio-banner > .codex-banner-layer.codex-banner-sheen {
+  inset: -40%;
+  z-index: 1;
+  transform: translateX(-80%) rotate(10deg);
+  transition: transform 1050ms var(--codex-ease-unfold);
+}
+:root[data-theme="night"] .studio-banner > .codex-banner-sheen {
+  mix-blend-mode: screen;
+  background: linear-gradient(108deg, transparent 42%, rgba(250, 227, 168, 0.13) 50%, rgba(176, 192, 255, 0.06) 54%, transparent 62%);
+}
+:root:not([data-theme="night"]) .studio-banner > .codex-banner-sheen {
+  mix-blend-mode: soft-light;
+  background: linear-gradient(108deg, transparent 42%, rgba(255, 252, 238, 0.44) 50%, rgba(216, 172, 92, 0.12) 54%, transparent 62%);
+}
+.studio-banner:hover > .codex-banner-sheen {
+  transform: translateX(80%) rotate(10deg);
+}
+
+/* 夜间专属慢旋细线星盘与微浮星尘：日间彻底隐藏，守住画册诗意 */
+.studio-banner > .codex-banner-layer.codex-banner-astrolabe {
+  right: -28px;
+  top: 50%;
+  width: 390px;
+  height: 390px;
+  z-index: 1;
+  color: var(--codex-gold-bright);
+  opacity: 0.30;
+  transform: translate3d(calc(var(--px) * -1.35), calc(-50% + var(--py) * -1.35), 0);
+  transition: transform 560ms var(--codex-ease-unfold), opacity 420ms ease, filter 420ms ease;
+}
+.studio-banner[data-codex-curtain="active"] > .codex-banner-astrolabe {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(var(--beam) - 18%), transparent calc(var(--beam) + 2%));
+  mask-image: linear-gradient(90deg, #000 calc(var(--beam) - 18%), transparent calc(var(--beam) + 2%));
+}
+.studio-banner:hover > .codex-banner-astrolabe {
+  opacity: 0.48;
+  filter: drop-shadow(0 0 10px rgba(250, 227, 168, 0.32));
+}
+.codex-banner-astrolabe .ring-cw { transform-origin: 200px 200px; transition: transform 960ms var(--codex-ease-unfold); }
+.codex-banner-astrolabe .ring-ccw { transform-origin: 200px 200px; transition: transform 960ms var(--codex-ease-unfold); }
+.studio-banner:hover .codex-banner-astrolabe .ring-cw { transform: rotate(18deg); }
+.studio-banner:hover .codex-banner-astrolabe .ring-ccw { transform: rotate(-14deg); }
+
+.studio-banner > .codex-banner-layer.codex-banner-dust {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+:root:not([data-theme="night"]) .codex-banner-astrolabe,
+:root:not([data-theme="night"]) .codex-banner-dust {
+  display: none !important;
+}
+
+.studio-banner > .codex-banner-layer.codex-banner-beam {
+  top: 0;
+  bottom: 0;
+  left: var(--beam);
+  width: 76px;
+  z-index: 3;
+  transform: translateX(-50%);
+  opacity: var(--beam-alpha, 0);
+}
+:root[data-theme="night"] .studio-banner > .codex-banner-beam {
+  background: linear-gradient(90deg, transparent 0%, rgba(250, 227, 168, 0.28) 48%, rgba(164, 178, 255, 0.14) 68%, transparent 100%);
+  mix-blend-mode: screen;
+}
+:root:not([data-theme="night"]) .studio-banner > .codex-banner-layer.codex-banner-beam {
+  display: none !important;
+  opacity: 0 !important;
+}
+
+/* 横幅原生文字与操作节点置于前景层：夜间跟随 --beam 光学扫幕，日间跟随 --wash 宽幅水彩润墨 */
+.studio-banner > :not(.codex-banner-layer) {
+  position: relative;
+  z-index: 2;
+}
+:root[data-theme="night"] .studio-banner[data-codex-curtain="active"] > :not(.codex-banner-layer) {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(var(--beam) - 18%), transparent calc(var(--beam) + 2%));
+  mask-image: linear-gradient(90deg, #000 calc(var(--beam) - 18%), transparent calc(var(--beam) + 2%));
+}
+:root:not([data-theme="night"]) .studio-banner[data-codex-curtain="active"] > :not(.codex-banner-layer) {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(var(--wash, 155%) - 42%), transparent calc(var(--wash, 155%) + 12%));
+  mask-image: linear-gradient(90deg, #000 calc(var(--wash, 155%) - 42%), transparent calc(var(--wash, 155%) + 12%));
+}
+
+.studio-banner > .cabinet-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--destiny-meta-font);
+  font-variant-caps: var(--destiny-meta-caps);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: var(--destiny-meta-track);
+  color: var(--codex-gold);
+}
+.studio-banner > .cabinet-eyebrow::before {
+  content: "";
+  display: inline-block;
+  width: 34px;
+  height: 1px;
+  background: linear-gradient(90deg, var(--codex-gold-bright), transparent);
+}
+.studio-banner h1 {
+  letter-spacing: 0.06em;
+  color: var(--destiny-heading);
+}
+.studio-banner-subtitle,
+.studio-banner .pro-banner-lead {
+  max-width: 54ch;
+  line-height: 1.72;
+}
+:root:not([data-theme="night"]) .studio-banner.pro-banner[data-codex-curtain="active"] > :is(.studio-banner-subtitle, .pro-banner-lead, .pro-banner-meta) {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+:root:not([data-theme="night"]) .studio-banner.pro-banner {
+  --codex-banner-opacity: .66;
+}
+:root:not([data-theme="night"]) .studio-banner-actions .studio-action:not(.studio-action--primary):not(.primary) {
+  background: rgba(250, 246, 238, 0.72);
+}
+
+/* =====================================================================
+   § 07 · 角色竖卡 .gallery-poster 双世界纯血大一统
+   覆写全部三处入口：角色名录、构筑档案柜、主控档案伙伴卡
+   - 严守官方七阶 za 色值语义（data-life-tier="1..7" & data-tier="1..7"）
+   - ☽ 夜间：2px 光学棱镜全息闪卡（极光镭射 + 亚克力内棱 + 四角括号 + 3px 七阶光带）
+   - ☀ 日间（1A 拍板）：博物馆 300g 棉纸装裱版画卡 + 暖象牙铭签 + 左侧 3px 矿物水彩竖印
+   ===================================================================== */
+.gallery-grid {
+  perspective: 1200px;
+}
+
+/* 官方七阶 za 色彩语义完整保护 + 日间温润矿物水彩映射 + 1–7 阶昼夜 14 张专属神秘学藏书票 */
+.gallery-poster {
+  --tier-accent: #a88953;
+  --tier-bar-core: var(--tier-accent);
+  --tier-day-ink: #8c602a;
+  --codex-tier-card-back: var(--codex-card-back);
+}
+.gallery-poster:is([data-life-tier="1"], [data-tier="1"]) { --tier-accent: #57595D; --tier-bar-core: #8c9099; --tier-day-ink: #5c5e63; }
+.gallery-poster:is([data-life-tier="2"], [data-tier="2"]) { --tier-accent: #50C878; --tier-bar-core: #50C878; --tier-day-ink: #2b7a4b; }
+.gallery-poster:is([data-life-tier="3"], [data-tier="3"]) { --tier-accent: #2196F3; --tier-bar-core: #2196F3; --tier-day-ink: #255d99; }
+.gallery-poster:is([data-life-tier="4"], [data-tier="4"]) { --tier-accent: #9932CC; --tier-bar-core: #9932CC; --tier-day-ink: #6d3c99; }
+.gallery-poster:is([data-life-tier="5"], [data-tier="5"]) { --tier-accent: #FFD700; --tier-bar-core: #FFD700; --tier-day-ink: #9a6b12; }
+.gallery-poster:is([data-life-tier="6"], [data-tier="6"]) { --tier-accent: #DC143C; --tier-bar-core: #DC143C; --tier-day-ink: #a62934; }
+.gallery-poster:is([data-life-tier="7"], [data-tier="7"]) { --tier-accent: #00FFFF; --tier-bar-core: #00FFFF; --tier-day-ink: #187a82; }
+
+:root[data-theme="night"] .gallery-poster:is([data-life-tier="1"], [data-tier="1"]) { --codex-tier-card-back: url("/assets/card-back-tier1-night.webp"); }
+:root[data-theme="night"] .gallery-poster:is([data-life-tier="2"], [data-tier="2"]) { --codex-tier-card-back: url("/assets/card-back-tier2-night.webp"); }
+:root[data-theme="night"] .gallery-poster:is([data-life-tier="3"], [data-tier="3"]) { --codex-tier-card-back: url("/assets/card-back-tier3-night.webp"); }
+:root[data-theme="night"] .gallery-poster:is([data-life-tier="4"], [data-tier="4"]) { --codex-tier-card-back: url("/assets/card-back-tier4-night.webp"); }
+:root[data-theme="night"] .gallery-poster:is([data-life-tier="5"], [data-tier="5"]) { --codex-tier-card-back: url("/assets/card-back-tier5-night.webp"); }
+:root[data-theme="night"] .gallery-poster:is([data-life-tier="6"], [data-tier="6"]) { --codex-tier-card-back: url("/assets/card-back-tier6-night.webp"); }
+:root[data-theme="night"] .gallery-poster:is([data-life-tier="7"], [data-tier="7"]) { --codex-tier-card-back: url("/assets/card-back-tier7-night.webp"); }
+
+:root:not([data-theme="night"]) .gallery-poster:is([data-life-tier="1"], [data-tier="1"]) { --codex-tier-card-back: url("/assets/card-back-tier1-day.webp"); }
+:root:not([data-theme="night"]) .gallery-poster:is([data-life-tier="2"], [data-tier="2"]) { --codex-tier-card-back: url("/assets/card-back-tier2-day.webp"); }
+:root:not([data-theme="night"]) .gallery-poster:is([data-life-tier="3"], [data-tier="3"]) { --codex-tier-card-back: url("/assets/card-back-tier3-day.webp"); }
+:root:not([data-theme="night"]) .gallery-poster:is([data-life-tier="4"], [data-tier="4"]) { --codex-tier-card-back: url("/assets/card-back-tier4-day.webp"); }
+:root:not([data-theme="night"]) .gallery-poster:is([data-life-tier="5"], [data-tier="5"]) { --codex-tier-card-back: url("/assets/card-back-tier5-day.webp"); }
+:root:not([data-theme="night"]) .gallery-poster:is([data-life-tier="6"], [data-tier="6"]) { --codex-tier-card-back: url("/assets/card-back-tier6-day.webp"); }
+:root:not([data-theme="night"]) .gallery-poster:is([data-life-tier="7"], [data-tier="7"]) { --codex-tier-card-back: url("/assets/card-back-tier7-day.webp"); }
+
+/* 3D 液体阻尼弹簧变换基础（由 codex-motion.js 驱动 --rx / --ry） */
+:root :is(.gallery-grid, .pro-poster-slot) > .gallery-poster {
+  transform: perspective(1000px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transform-style: preserve-3d;
+  transition: box-shadow 300ms ease, border-color 260ms ease;
+}
+:root :is(.gallery-grid, .pro-poster-slot) > .gallery-poster:is(:hover, :focus-visible) {
+  will-change: transform;
+}
+
+/* 无立绘默认藏书票卡背（双世界镜像成对 + 1–7 阶预接线回退，柔隐旧星盘占位 SVG） */
+.gallery-poster .gallery-art:not([data-loaded="true"]) {
+  padding-block-end: 0;
+  background: var(--codex-tier-card-back, var(--codex-card-back)) center / cover no-repeat, var(--portrait-bg, #0d1222);
+}
+.gallery-poster .gallery-art:not([data-loaded="true"]) > svg.gallery-astrolabe {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.gallery-poster .gallery-art img {
+  transition: transform 740ms var(--codex-ease-unfold), opacity 220ms ease;
+}
+.gallery-poster:hover .gallery-art img {
+  transform: scale(1.038);
+}
+
+/* 线 C 注入到 .gallery-art 内部的光学增强层 */
+.gallery-poster .codex-card-layer {
+  position: absolute;
+  pointer-events: none;
+}
+.gallery-poster .codex-holo-layer {
+  inset: 0;
+  z-index: 3;
+  opacity: 0;
+  mix-blend-mode: screen;
+  background-image:
+    radial-gradient(circle 250px at var(--mx, 50%) var(--my, 50%),
+      rgba(255, 248, 220, 0.34) 0%,
+      rgba(216, 199, 233, 0.16) 28%,
+      rgba(181, 215, 228, 0.13) 52%,
+      rgba(236, 221, 177, 0.10) 70%,
+      transparent 84%),
+    repeating-linear-gradient(122deg,
+      rgba(255, 238, 178, 0) 0px,
+      rgba(243, 225, 188, 0.07) 10px,
+      rgba(204, 184, 226, 0.08) 22px,
+      rgba(176, 210, 225, 0.08) 34px,
+      rgba(234, 199, 215, 0.06) 46px,
+      rgba(255, 238, 178, 0) 58px);
+  background-size: 100% 100%, 240% 240%;
+  background-position: center, calc(var(--mx, 50%) * 0.65) calc(var(--my, 50%) * 0.65);
+  transition: opacity 380ms var(--codex-ease-unfold);
+}
+.gallery-poster:hover .codex-holo-layer {
+  opacity: 0.34;
+}
+
+.gallery-poster .codex-sheen-layer {
+  inset: -45%;
+  z-index: 4;
+  mix-blend-mode: screen;
+  background: linear-gradient(112deg, transparent 38%, rgba(255, 246, 218, 0.14) 48%, rgba(255, 252, 240, 0.04) 52%, transparent 62%);
+  transform: translateX(-75%) rotate(10deg);
+  transition: transform 920ms var(--codex-ease-unfold);
+}
+.gallery-poster:hover .codex-sheen-layer {
+  transform: translateX(75%) rotate(10deg);
+}
+
+.gallery-poster .codex-prism-rim {
+  inset: 3px;
+  z-index: 5;
+  border-radius: 1px;
+  border: 1px solid rgba(255, 250, 238, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(217, 181, 110, 0.24);
+  opacity: 0.66;
+  transition: opacity 280ms ease;
+}
+.gallery-poster:hover .codex-prism-rim {
+  opacity: 1;
+}
+
+.gallery-poster .codex-brackets {
+  inset: 9px;
+  z-index: 5;
+  opacity: 0.56;
+  transition: inset 360ms var(--codex-ease-unfold), opacity 300ms ease;
+}
+.gallery-poster:hover .codex-brackets {
+  inset: 6px;
+  opacity: 1;
+}
+.gallery-poster .codex-brackets::before,
+.gallery-poster .codex-brackets::after {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-color: #fae3a8;
+  border-style: solid;
+}
+.gallery-poster .codex-brackets::before { top: 0; left: 0; border-width: 1px 0 0 1px; }
+.gallery-poster .codex-brackets::after { top: 0; right: 0; border-width: 1px 1px 0 0; }
+
+/* ☽ 夜间竖卡《深空光学棱镜全息闪卡》 */
+:root[data-theme="night"] :is(.gallery-grid, .pro-poster-slot) > .gallery-poster {
+  --portrait-bg: #0d1222;
+  border-radius: 2px;
+  background: #0d1222;
+  border: 1px solid color-mix(in srgb, var(--tier-bar-core) 32%, rgba(250, 227, 168, 0.24));
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.40), inset 0 0 0 1px rgba(255, 250, 235, 0.12);
+}
+:root[data-theme="night"] :is(.gallery-grid, .pro-poster-slot) > .gallery-poster:is(:hover, :focus-visible) {
+  transform: perspective(1000px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-2px);
+  border-color: var(--tier-bar-core);
+  background: #0d1222;
+  box-shadow:
+    0 22px 46px rgba(0, 0, 0, 0.52),
+    0 0 0 1px color-mix(in srgb, var(--tier-bar-core) 72%, transparent),
+    0 0 30px color-mix(in srgb, var(--tier-bar-core) 32%, transparent),
+    inset 0 0 18px rgba(255, 248, 225, 0.14);
+}
+/* 夜间无立绘卡背减轻底部渐隐高度，让藏书票主图更清晰通透 */
+:root[data-theme="night"] .gallery-poster .gallery-art:not([data-loaded="true"])::after {
+  background: linear-gradient(180deg, transparent 0% 58%, rgba(9, 13, 27, 0.56) 78%, rgba(9, 13, 27, 0.90) 100%);
+}
+:root[data-theme="night"] .gallery-poster .cabinet-build-lamp {
+  border-radius: 2px;
+  border: 1px solid rgba(250, 227, 168, 0.24);
+  background: rgba(9, 13, 27, 0.88);
+}
+:root[data-theme="night"] .gallery-poster .cabinet-build-lamp--dot {
+  border-radius: 2px;
+}
+
+/* ☀ 日间竖卡（1A 拍板核心！）：博物馆 300g 棉纸装裱版画卡（零黑壳、零黑遮罩、零霓虹灯管） */
+:root:not([data-theme="night"]) :is(.gallery-grid, .pro-poster-slot) > .gallery-poster {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: stretch;
+  aspect-ratio: 2 / 3.22;
+  padding: 7px 7px 0;
+  border-radius: 1px;
+  background:
+    url("/assets/paper-cotton-day.webp") 0 0 / 320px 320px repeat,
+    #faf6ee;
+  border: 1px solid rgba(140, 96, 42, 0.26);
+  color: #23160f;
+  text-align: start;
+  box-shadow:
+    0 8px 22px rgba(74, 52, 28, 0.11),
+    0 2px 5px rgba(74, 52, 28, 0.06),
+    inset 0 1px 0 rgba(255, 254, 250, 0.88);
+}
+:root:not([data-theme="night"]) :is(.gallery-grid, .pro-poster-slot) > .gallery-poster:is(:hover, :focus-visible) {
+  transform: perspective(1000px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-2px);
+  border-color: rgba(140, 96, 42, 0.56);
+  background:
+    url("/assets/paper-cotton-day.webp") 0 0 / 320px 320px repeat,
+    #fcf8f0;
+  box-shadow:
+    0 18px 36px rgba(74, 52, 28, 0.17),
+    0 4px 10px rgba(74, 52, 28, 0.08),
+    inset 0 1px 0 rgba(255, 254, 250, 0.95);
+}
+
+/* 日间彻底关闭老底部发光霓虹条、暗夜遮罩条、水晶内棱与电子括号 */
+:root:not([data-theme="night"]) .gallery-poster::before,
+:root:not([data-theme="night"]) .gallery-poster::after,
+:root:not([data-theme="night"]) .gallery-poster .gallery-art::after,
+:root:not([data-theme="night"]) .gallery-poster .codex-prism-rim,
+:root:not([data-theme="night"]) .gallery-poster .codex-brackets {
+  display: none !important;
+  content: none !important;
+}
+
+/* 日间装裱画心：完整露图绝无黑遮罩 */
+:root:not([data-theme="night"]) .gallery-poster .gallery-art {
+  position: relative;
+  z-index: 1;
+  inset: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  padding: 0;
+  border-radius: 0;
+  border: 1px solid rgba(140, 96, 42, 0.24);
+  box-shadow: inset 0 0 0 1px rgba(255, 252, 245, 0.42);
+  background-color: #f7f1e5;
+}
+:root:not([data-theme="night"]) .gallery-poster .gallery-art:not([data-loaded="true"]) {
+  background: var(--codex-tier-card-back, var(--codex-card-back)) center / cover no-repeat, #f7f1e5;
+}
+
+/* 日间画心珍珠母贝/特种纸偏光（温润典雅不赛博） */
+:root:not([data-theme="night"]) .gallery-poster .codex-holo-layer {
+  mix-blend-mode: soft-light;
+  background-image:
+    radial-gradient(circle 220px at var(--mx, 50%) var(--my, 50%),
+      rgba(255, 252, 236, 0.66) 0%,
+      rgba(232, 194, 128, 0.30) 36%,
+      rgba(176, 206, 236, 0.20) 62%,
+      transparent 84%),
+    repeating-linear-gradient(122deg,
+      rgba(255, 246, 214, 0) 0px,
+      rgba(242, 206, 136, 0.16) 14px,
+      rgba(182, 204, 236, 0.14) 28px,
+      rgba(236, 186, 206, 0.12) 42px,
+      rgba(255, 246, 214, 0) 56px);
+}
+:root:not([data-theme="night"]) .gallery-poster .codex-sheen-layer {
+  mix-blend-mode: soft-light;
+  background: linear-gradient(112deg, transparent 38%, rgba(255, 252, 236, 0.56) 49%, rgba(226, 184, 108, 0.16) 54%, transparent 64%);
+}
+
+/* 日间暖象牙纸质藏品铭签（古墨宋体 + 左侧 3px 温润矿物水彩官方七阶竖印） */
+:root:not([data-theme="night"]) .gallery-poster :is(.gallery-caption, .cabinet-build-caption) {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  padding: 9px 5px 10px 11px;
+  gap: 2px;
+  background: transparent;
+}
+:root:not([data-theme="night"]) .gallery-poster :is(.gallery-caption, .cabinet-build-caption)::before {
+  content: "";
+  position: absolute;
+  left: 1px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  background: var(--tier-day-ink, #8c602a);
+  opacity: 0.88;
+}
+:root:not([data-theme="night"]) .gallery-poster :is(.gallery-name, .cabinet-build-caption .cabinet-item-title) {
+  color: #23160f;
+  font-family: var(--destiny-serif);
+  font-size: clamp(0.88rem, 1.3vw, 1.02rem);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-shadow: none;
+}
+:root:not([data-theme="night"]) .gallery-poster :is(.gallery-subtitle, .gallery-caption .cabinet-meta, .cabinet-build-caption .cabinet-meta, .gallery-caption .list-status) {
+  color: #6b5545;
+  font-size: 0.72rem;
+  text-shadow: none;
+}
+:root:not([data-theme="night"]) .gallery-poster .gallery-caption .catalog-status {
+  border-radius: 1px;
+  border: 1px solid rgba(140, 96, 42, 0.30);
+  background: rgba(140, 96, 42, 0.09);
+  color: #6a4419;
+  font-family: var(--destiny-meta-font);
+  font-variant-caps: var(--destiny-meta-caps);
+}
+:root:not([data-theme="night"]) .gallery-poster .gallery-caption .catalog-status[data-status="synced"] {
+  border-color: rgba(44, 110, 82, 0.32);
+  background: #e6f0e4;
+  color: #26593b;
+}
+
+/* 日间构筑档案柜协议小灯（暖棉纸角签，清晰温和不突兀） */
+:root:not([data-theme="night"]) .gallery-poster .cabinet-build-lamp {
+  inset-block-start: 12px;
+  inset-inline-end: 12px;
+  z-index: 6;
+  border-radius: 1px;
+  border: 1px solid rgba(44, 110, 82, 0.32);
+  background: rgba(250, 246, 238, 0.90);
+  color: #26593b;
+  box-shadow: 0 2px 6px rgba(56, 38, 20, 0.14);
+}
+:root:not([data-theme="night"]) .gallery-poster .cabinet-build-lamp[data-review-level="yellow"] {
+  border-color: rgba(140, 96, 42, 0.38);
+  color: #7a4e16;
+}
+:root:not([data-theme="night"]) .gallery-poster .cabinet-build-lamp[data-review-level="red"] {
+  border-color: rgba(158, 53, 48, 0.38);
+  color: #8c2a24;
+}
+:root:not([data-theme="night"]) .gallery-poster .cabinet-build-lamp i {
+  border-radius: 0;
+  transform: rotate(45deg);
+  box-shadow: none;
+}
+
+/* 日间主控卡片右下放大触发钮同步柔化为暖象牙印钮 */
+:root:not([data-theme="night"]) .pro-poster-slot button.pro-poster-zoom {
+  border-radius: 1px;
+  border-color: rgba(140, 96, 42, 0.42);
+  background: rgba(250, 246, 238, 0.90);
+  color: #684014;
+  box-shadow: 0 3px 10px rgba(56, 38, 20, 0.16);
+}
+:root:not([data-theme="night"]) .pro-poster-slot button.pro-poster-zoom:hover:not(:disabled) {
+  border-color: #8c602a;
+  background: #fffdf8;
+  color: #22160f;
+}
+
+/* =====================================================================
+   § 08 · 全站 <dialog> 弹窗双世界纯血体系（同序铺收、夜星轴 vs 日书脊 3A）
+   排除特殊全屏画廊/关系网/底部迷你阅读条
+   ===================================================================== */
+dialog:is(
+  .studio-glass-dialog:not(.codex-sheet-dialog),
+  .cabinet-sheet,
+  [id="studio-guide"],
+  .pro-dialog,
+  .ld-dialog,
+  .edition-modal,
+  .build-condensed-dialog,
+  .ws-dialog,
+  .era-dialog,
+  .bench-dialog,
+  .md-sim-dialog,
+  .build-inspector,
+  .rehearsal-adoption-dialog,
+  .rehearsal-ref-dialog,
+  .portrait-manager-dialog
+) {
+  border-radius: 10px;
+  isolation: isolate;
+}
+
+/* 主宽小窗 CodexSheet 桌面左→右纯 GPU 合成铺卷（日夜均 100% GPU 合成，绝不逐帧驱动 mask-image） */
+dialog.codex-dialog-enhanced {
+  --unroll: 1;
+  --wash: 155%;
+  animation: none !important;
+}
+:root[data-theme="night"] dialog.codex-dialog-enhanced[data-codex-unrolling] {
+  clip-path: inset(-36px calc((1 - var(--unroll, 1)) * 100% - 24px) -84px -84px);
+  will-change: clip-path;
+}
+:root:not([data-theme="night"]) dialog.codex-dialog-enhanced[data-codex-unrolling] {
+  clip-path: inset(-24px calc((1 - var(--unroll, 1)) * 100% - 24px) -84px -84px);
+  -webkit-mask-image: none;
+  mask-image: none;
+  opacity: clamp(0.18, calc(0.18 + var(--unroll, 1) * 0.82), 1);
+  transform: translate3d(0, calc((1 - var(--unroll, 1)) * 6px), 0);
+  will-change: clip-path, opacity, transform;
+}
+
+@media (min-width: 768px) {
+  dialog:is(.codex-sheet-dialog, .cabinet-sheet, .pro-dialog, .edition-modal, .ld-workbench-dialog).codex-dialog-enhanced {
+    overflow: visible;
+  }
+  :root[data-theme="night"] dialog:is(.codex-sheet-dialog, .cabinet-sheet, .pro-dialog, .edition-modal, .ld-workbench-dialog).codex-dialog-enhanced[data-codex-unrolling] {
+    /* 夜间左→右铺展 / 右→左卷收（负边距扩大至覆盖 84px 外阴影与外伸星光，尾帧零跳变） */
+    clip-path: inset(-36px calc((1 - var(--unroll, 1)) * 100% - 24px) -84px -84px);
+  }
+}
+
+/* 自身直接滚动的二级工具小弹窗：内嵌轴杆并关闭横向溢出，零滚动条副作用 */
+dialog.codex-dialog-enhanced:not(.codex-sheet-dialog, .cabinet-sheet, .pro-dialog, .edition-modal, .ld-workbench-dialog) {
+  overflow-x: hidden;
+}
+dialog.codex-dialog-enhanced:not(.codex-sheet-dialog, .cabinet-sheet, .pro-dialog, .edition-modal, .ld-workbench-dialog) > .codex-dialog-layer.codex-pole {
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  margin-left: 0;
+}
+:root[data-theme="night"] dialog.codex-dialog-enhanced:not(.codex-sheet-dialog, .cabinet-sheet, .pro-dialog, .edition-modal, .ld-workbench-dialog) > .codex-dialog-layer.codex-pole.right {
+  left: 0;
+  right: auto;
+  width: 100%;
+  margin-left: 0;
+  transform: translate3d(calc((var(--unroll, 1) - 1) * 100%), 0, 0);
+}
+:root:not([data-theme="night"]) dialog.codex-dialog-enhanced:not(.codex-sheet-dialog, .cabinet-sheet, .pro-dialog, .edition-modal, .ld-workbench-dialog) > .codex-dialog-layer.codex-pole.right {
+  left: auto;
+  right: 0;
+  margin-right: 0;
+}
+dialog.codex-dialog-enhanced:not(.codex-sheet-dialog, .cabinet-sheet, .pro-dialog, .edition-modal, .ld-workbench-dialog) > .codex-dialog-layer.codex-pole .finial,
+dialog.codex-dialog-enhanced:not(.codex-sheet-dialog, .cabinet-sheet, .pro-dialog, .edition-modal, .ld-workbench-dialog) > .codex-dialog-layer.codex-corner-stars {
+  display: none !important;
+}
+
+/* CodexSheet 展开落定后收淡双杆、保留温润圆角琉璃/棉纸外框与夜间左下角闪烁星光 */
+dialog.codex-sheet-dialog > .codex-dialog-layer.codex-pole {
+  opacity: 0;
+  transition: opacity 260ms ease;
+}
+:root[data-theme="night"] dialog.codex-sheet-dialog[data-codex-unrolling] > .codex-dialog-layer.codex-pole {
+  opacity: 0.92;
+}
+:root:not([data-theme="night"]) dialog.codex-sheet-dialog > .codex-dialog-layer.codex-pole {
+  display: none !important;
+}
+dialog.studio-glass-dialog:is(#studio-guide, #studio-new-draft) {
+  border-inline: 1px solid var(--codex-gold-dim);
+}
+dialog.studio-glass-dialog.reading-index-drawer {
+  border: 1px solid var(--codex-gold-dim);
+  border-radius: var(--destiny-radius, 14px);
+}
+
+/* ☽ 夜间弹窗：深空星穹多层渐变表面（零大面积实时 backdrop-filter，防止笔记本风扇狂转；CodexSheet 由 codex-shell.css 专享圆润星盘材质） */
+:root[data-theme="night"] dialog:is(
+  .studio-glass-dialog:not(.codex-sheet-dialog),
+  .cabinet-sheet,
+  [id="studio-guide"],
+  .pro-dialog,
+  .ld-dialog,
+  .edition-modal,
+  .build-condensed-dialog,
+  .ws-dialog,
+  .era-dialog,
+  .bench-dialog,
+  .md-sim-dialog,
+  .build-inspector,
+  .rehearsal-adoption-dialog,
+  .rehearsal-ref-dialog,
+  .portrait-manager-dialog
+) {
+  border: 1px solid rgba(217, 181, 110, 0.36);
+  background:
+    radial-gradient(ellipse 74% 58% at 86% 12%, rgba(92, 86, 168, 0.24) 0%, transparent 66%),
+    radial-gradient(ellipse 56% 48% at 14% 88%, rgba(217, 181, 110, 0.12) 0%, transparent 64%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 700 480'%3E%3Cg fill='none' stroke='%23d9b56e' stroke-opacity='0.09'%3E%3Ccircle cx='590' cy='110' r='165' stroke-width='0.9'/%3E%3Ccircle cx='590' cy='110' r='148' stroke-width='3' stroke-dasharray='1 12'/%3E%3Cpath d='M-20 400 C180 280, 440 260, 720 340' stroke-width='0.8'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(155deg, rgba(14, 20, 42, 0.96) 0%, rgba(10, 14, 30, 0.97) 52%, rgba(16, 21, 46, 0.96) 100%);
+  background-size: 100% 100%, 100% 100%, cover, 100% 100%;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow:
+    0 28px 72px rgba(2, 4, 14, 0.70),
+    inset 0 1px 0 rgba(250, 227, 168, 0.22),
+    inset 0 -1px 0 rgba(250, 227, 168, 0.14);
+}
+:root[data-theme="night"] dialog::backdrop {
+  background: radial-gradient(ellipse at 50% 42%, rgba(10, 14, 32, 0.62), rgba(3, 5, 14, 0.80));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-theme="night"] dialog.reading-index-drawer::backdrop,
+:root:not([data-theme="night"]) dialog.reading-index-drawer::backdrop {
+  background: rgba(5, 8, 18, 0.14);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-theme="night"] dialog.build-condensed-dialog::backdrop,
+:root:not([data-theme="night"]) dialog.build-condensed-dialog::backdrop {
+  background: rgba(5, 8, 18, 0.28);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* ☀ 日间弹窗（3A 拍板！）：300g 洁净冷压棉纸（CodexSheet 由 codex-shell.css 专享棉纸圆角质感） */
+:root:not([data-theme="night"]) dialog:is(
+  .studio-glass-dialog:not(.codex-sheet-dialog),
+  .cabinet-sheet,
+  [id="studio-guide"],
+  .pro-dialog,
+  .ld-dialog,
+  .edition-modal,
+  .build-condensed-dialog,
+  .ws-dialog,
+  .era-dialog,
+  .bench-dialog,
+  .md-sim-dialog,
+  .build-inspector,
+  .rehearsal-adoption-dialog,
+  .rehearsal-ref-dialog,
+  .portrait-manager-dialog
+) {
+  border: 1px solid rgba(140, 96, 42, 0.30);
+  background-color: #f8f3ea;
+  background-image:
+    linear-gradient(90deg, rgba(136, 98, 52, 0.06) 0%, transparent 4%, transparent 96%, rgba(136, 98, 52, 0.04) 100%),
+    url("/assets/paper-cotton-day.webp");
+  background-size: 100% 100%, 440px 440px;
+  background-repeat: no-repeat, repeat;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow:
+    0 24px 60px rgba(46, 32, 18, 0.24),
+    inset 0 1px 0 rgba(255, 254, 248, 0.85);
+}
+:root:not([data-theme="night"]) dialog::backdrop {
+  background: radial-gradient(ellipse at 50% 42%, rgba(36, 26, 18, 0.34), rgba(24, 17, 11, 0.48));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* 日间撤掉旧版弹窗里的星轨暗纹背景，保持 300g 纯净冷压棉纸 */
+:root:not([data-theme="night"]) :is(dialog.cabinet-sheet, dialog.build-inspector)::before {
+  display: none;
+}
+
+/* 弹窗内部标题栏与侧栏无缝融入双世界材质 */
+:root[data-theme="night"] :is(.cabinet-sheet-header, .pro-dialog-head, .edition-modal-head, .ld-dialog-head, .ws-dialog-head) {
+  background: linear-gradient(115deg, rgba(16, 22, 46, 0.56), transparent);
+  border-block-end-color: var(--codex-gold-hairline);
+}
+:root[data-theme="night"] :is(.cabinet-sheet-rail, .pro-dialog-foot, .ld-workbench-dialog > .ld-wb-footer) {
+  background: linear-gradient(135deg, rgba(14, 20, 42, 0.48), rgba(10, 14, 30, 0.26));
+  border-color: var(--codex-gold-hairline);
+}
+:root:not([data-theme="night"]) :is(.cabinet-sheet-header, .pro-dialog-head, .edition-modal-head, .ld-dialog-head, .ws-dialog-head) {
+  background: linear-gradient(180deg, rgba(255, 253, 248, 0.45), transparent);
+  border-block-end-color: rgba(140, 96, 42, 0.20);
+}
+:root:not([data-theme="night"]) :is(.cabinet-sheet-rail, .pro-dialog-foot, .ld-workbench-dialog > .ld-wb-footer) {
+  background: linear-gradient(180deg, rgba(242, 234, 220, 0.48), rgba(248, 243, 233, 0.32));
+  border-color: rgba(140, 96, 42, 0.18);
+}
+
+/* 线 C 注入：弹窗左右装饰层（夜间雕金星轴双杆 45°菱头 / 日间 3A 古铜装订书脊细边） */
+.codex-dialog-layer {
+  position: absolute;
+  pointer-events: none;
+}
+
+.codex-dialog-layer.codex-pole {
+  top: -12px;
+  bottom: -12px;
+  width: 14px;
+  margin-left: -7px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+.codex-dialog-layer.codex-pole.left {
+  left: 0;
+}
+/* 夜间右轴改由纯 GPU transform: translate3d 驱动（0 layout 触碰，严禁每帧修改 left） */
+.codex-dialog-layer.codex-pole.right {
+  left: 0;
+  width: 100%;
+  margin-left: 0;
+  align-items: flex-end;
+  transform: translate3d(calc((var(--unroll, 1) - 1) * 100%), 0, 0);
+  will-change: transform;
+}
+.codex-dialog-layer.codex-pole.right::before {
+  left: auto;
+  right: 0;
+  transform: translateX(50%);
+}
+.codex-dialog-layer.codex-pole.right .finial {
+  margin-right: -6.5px;
+}
+.codex-dialog-layer.codex-pole::before {
+  content: "";
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 50%;
+  width: 3px;
+  transform: translateX(-50%);
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--codex-gold-dim), var(--codex-gold-bright) 50%, var(--codex-gold-dim));
+  box-shadow: 0 0 12px var(--codex-gold-dim);
+}
+.codex-dialog-layer.codex-pole .finial {
+  position: relative;
+  z-index: 2;
+  width: 13px;
+  height: 13px;
+  border: 1px solid var(--codex-gold-bright);
+  transform: rotate(45deg);
+  background: #090d1b;
+  box-shadow: 0 0 10px var(--codex-gold-dim);
+}
+.codex-dialog-layer.codex-pole .finial::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  background: var(--codex-gold-bright);
+  opacity: 0.72;
+}
+
+/* ☀ 日间 3A 纯血书册化：固定左侧古铜装订书脊细边 + 固定右侧细书页边线（零菱头、零滑动右杆、零硬阴影线） */
+:root:not([data-theme="night"]) .codex-dialog-layer.codex-pole {
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  margin-left: -4px;
+}
+:root:not([data-theme="night"]) .codex-dialog-layer.codex-pole.right {
+  left: auto;
+  right: 0;
+  width: 8px;
+  margin-left: 0;
+  margin-right: -4px;
+  align-items: center;
+  transform: none;
+}
+:root:not([data-theme="night"]) .codex-dialog-layer.codex-pole.right::before {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+}
+:root:not([data-theme="night"]) .codex-dialog-layer.codex-pole .finial {
+  display: none !important;
+}
+:root:not([data-theme="night"]) .codex-dialog-layer.codex-pole::before {
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  border-radius: 0;
+  background: linear-gradient(90deg, rgba(116, 76, 30, 0.78), rgba(196, 152, 82, 0.64) 48%, rgba(116, 76, 30, 0.78));
+  box-shadow: 0 0 8px rgba(84, 52, 22, 0.14);
+}
+:root:not([data-theme="night"]) .codex-dialog-layer.codex-pole.right::before {
+  width: 2px;
+  background: linear-gradient(180deg, rgba(140, 96, 42, 0.56), rgba(182, 134, 66, 0.72), rgba(140, 96, 42, 0.56));
+  box-shadow: none;
+}
+
+/* 卷轴铺收前沿柔和阴影（仅夜间双星轴使用，纯 GPU translate3d，日间彻底隐藏） */
+.codex-dialog-layer.codex-roll-shadow {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  z-index: 12;
+  background: linear-gradient(90deg, transparent calc(100% - 48px), rgba(0, 0, 0, 0.24) 100%);
+  transform: translate3d(calc((var(--unroll, 1) - 1) * 100%), 0, 0);
+  opacity: calc(1 - var(--unroll, 1));
+  will-change: transform, opacity;
+}
+:root:not([data-theme="night"]) .codex-dialog-layer.codex-roll-shadow {
+  display: none !important;
+}
+
+/* 无框立绘灯箱（.character-gallery-dialog）：昼夜均纯透明无框居中画作，零白框、零轴杆、零毛玻璃 */
+dialog.character-gallery-dialog,
+:root[data-theme="night"] dialog.character-gallery-dialog,
+:root:not([data-theme="night"]) dialog.character-gallery-dialog {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  clip-path: none;
+}
+:root[data-theme="night"] dialog.character-gallery-dialog::backdrop {
+  background: radial-gradient(ellipse at center, rgba(16, 15, 32, 0.78), rgba(7, 9, 20, 0.92));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root:not([data-theme="night"]) dialog.character-gallery-dialog::backdrop {
+  background: radial-gradient(ellipse at center, rgba(24, 18, 13, 0.66), rgba(14, 10, 7, 0.78));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+dialog.character-gallery-dialog > .codex-dialog-layer {
+  display: none !important;
+}
+:root[data-theme="night"] dialog.character-gallery-dialog[data-codex-lightbox-anim] .character-gallery-preview {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(var(--lb-beam, 124%) - 22%), transparent calc(var(--lb-beam, 124%) + 4%));
+  mask-image: linear-gradient(90deg, #000 calc(var(--lb-beam, 124%) - 22%), transparent calc(var(--lb-beam, 124%) + 4%));
+  will-change: mask-image, -webkit-mask-image;
+}
+:root:not([data-theme="night"]) dialog.character-gallery-dialog[data-codex-lightbox-anim] .character-gallery-preview {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(var(--lb-wash, 155%) - 42%), transparent calc(var(--lb-wash, 155%) + 12%));
+  mask-image: linear-gradient(90deg, #000 calc(var(--lb-wash, 155%) - 42%), transparent calc(var(--lb-wash, 155%) + 12%));
+  will-change: mask-image, -webkit-mask-image;
+}
+
+/* ☽ 夜间左下角四芒星闪集群（日间彻底隐藏，保持端庄留白） */
+.codex-dialog-layer.codex-corner-stars {
+  left: -20px;
+  bottom: -18px;
+  z-index: 22;
+  width: 46px;
+  height: 46px;
+  color: var(--codex-gold-bright);
+  opacity: clamp(0, calc(var(--unroll, 1) * 2.2), 1);
+  pointer-events: none;
+}
+.codex-dialog-layer.codex-corner-stars svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.codex-dialog-layer.codex-corner-stars .star-main {
+  transform-origin: 24px 24px;
+  opacity: 0.92;
+  filter: drop-shadow(0 0 6px var(--codex-gold-bright));
+  animation: codexStarTwinkle 1.8s ease-in-out 0s 3 forwards;
+  animation-iteration-count: 3;
+  animation-fill-mode: forwards;
+}
+.codex-dialog-layer.codex-corner-stars .star-sub1 {
+  transform-origin: 36px 12px;
+  opacity: 0.82;
+  animation: codexStarTwinkle 2.1s ease-in-out 0.35s 3 forwards;
+  animation-iteration-count: 3;
+  animation-fill-mode: forwards;
+}
+.codex-dialog-layer.codex-corner-stars .star-sub2 {
+  transform-origin: 11px 35px;
+  opacity: 0.74;
+  animation: codexStarTwinkle 2.4s ease-in-out 0.7s 3 forwards;
+  animation-iteration-count: 3;
+  animation-fill-mode: forwards;
+}
+:root:not([data-theme="night"]) .codex-dialog-layer.codex-corner-stars {
+  display: none !important;
+}
+
+/* 全站弹窗关闭钮分流：夜间星穹镂金方扣 / 日间古典绛红亚麻燕尾书签闭卷丝带 */
+:root[data-theme="night"] :is(
+  #studio-guide [data-guide-close],
+  #studio-new-draft .cabinet-sheet-close,
+  dialog.cabinet-sheet .cabinet-sheet-close,
+  dialog.pro-dialog .pro-dialog-close,
+  dialog.edition-modal .edition-modal-close,
+  dialog.ld-dialog .ld-dialog-head > button:last-child
+) {
+  border-radius: 2px;
+  border: 1px solid var(--codex-gold-dim);
+  background: rgba(9, 13, 27, 0.88);
+  color: var(--codex-gold-bright);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.34), 0 0 12px var(--codex-gold-glow);
+}
+:root[data-theme="night"] :is(
+  #studio-guide [data-guide-close],
+  #studio-new-draft .cabinet-sheet-close,
+  dialog.cabinet-sheet .cabinet-sheet-close,
+  dialog.pro-dialog .pro-dialog-close,
+  dialog.edition-modal .edition-modal-close,
+  dialog.ld-dialog .ld-dialog-head > button:last-child
+):hover {
+  border-color: var(--codex-gold-bright);
+  background: rgba(24, 34, 68, 0.94);
+  color: #fffaf0;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.44), 0 0 18px var(--codex-gold-dim);
+}
+
+/* ☀ 日间古典绛红亚麻燕尾书签关闭丝带：5 类弹窗统一焊死顶边(0px 缝隙)、纯高度向下自然拉长 */
+:root:not([data-theme="night"]) :is(
+  #studio-guide .guide-heading,
+  dialog.pro-dialog .pro-dialog-head,
+  dialog.edition-modal .edition-modal-head,
+  dialog.ld-dialog .ld-dialog-head,
+  dialog.cabinet-sheet .cabinet-sheet-header
+) {
+  position: relative;
+  z-index: 4;
+  overflow: visible;
+}
+:root:not([data-theme="night"]) #studio-guide .guide-heading {
+  align-items: flex-start;
+}
+:root:not([data-theme="night"]) dialog.ld-dialog .ld-dialog-head {
+  flex-wrap: nowrap;
+}
+:root:not([data-theme="night"]) dialog.cabinet-sheet .cabinet-sheet-actions {
+  align-self: stretch;
+  align-items: center;
+}
+:root:not([data-theme="night"]) :is(
+  #studio-guide [data-guide-close],
+  dialog.pro-dialog .pro-dialog-close,
+  dialog.edition-modal .edition-modal-close,
+  dialog.ld-dialog .ld-dialog-head > button:last-child,
+  dialog.cabinet-sheet .cabinet-sheet-close
+) {
+  box-sizing: border-box;
+  position: relative;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  flex: none;
+  width: 34px;
+  inline-size: 34px;
+  height: 46px;
+  block-size: 46px;
+  min-block-size: 0;
+  padding: 0 0 11px;
+  margin-bottom: -14px;
+  border: 0;
+  border-radius: 0;
+  color: #f4e2bd;
+  font-family: var(--destiny-serif);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 3px, rgba(255, 240, 210, 0.04) 3px 4px),
+    linear-gradient(180deg, #641e24 0%, #822b33 38%, #6d2229 100%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 11px), 0 100%);
+  box-shadow: none;
+  transform: none;
+  filter: drop-shadow(0 4px 7px rgba(56, 26, 16, 0.24));
+  transition:
+    height 240ms var(--codex-ease-glide),
+    block-size 240ms var(--codex-ease-glide),
+    margin-bottom 240ms var(--codex-ease-glide),
+    padding-top 240ms var(--codex-ease-glide),
+    filter 240ms ease,
+    color 200ms ease;
+}
+:root:not([data-theme="night"]) #studio-guide [data-guide-close] {
+  margin-top: calc(-1 * clamp(18px, 2.8vw, 28px));
+}
+:root:not([data-theme="night"]) dialog.pro-dialog .pro-dialog-close {
+  margin-top: -0.85rem;
+}
+:root:not([data-theme="night"]) dialog.edition-modal .edition-modal-close {
+  margin-top: -0.95rem;
+}
+:root:not([data-theme="night"]) dialog.ld-dialog .ld-dialog-head > button:last-child {
+  margin-top: -0.8rem;
+}
+:root:not([data-theme="night"]) dialog.cabinet-sheet .cabinet-sheet-close {
+  margin-top: -8px;
+}
+:root:not([data-theme="night"]) :is(
+  #studio-guide [data-guide-close],
+  dialog.pro-dialog .pro-dialog-close,
+  dialog.edition-modal .edition-modal-close,
+  dialog.ld-dialog .ld-dialog-head > button:last-child,
+  dialog.cabinet-sheet .cabinet-sheet-close
+)::before {
+  content: "";
+  position: absolute;
+  inset: 0 3px 10px 3px;
+  border-left: 1px solid rgba(235, 202, 138, 0.36);
+  border-right: 1px solid rgba(235, 202, 138, 0.36);
+  pointer-events: none;
+}
+:root:not([data-theme="night"]) :is(
+  #studio-guide [data-guide-close],
+  dialog.pro-dialog .pro-dialog-close,
+  dialog.edition-modal .edition-modal-close,
+  dialog.ld-dialog .ld-dialog-head > button:last-child,
+  dialog.cabinet-sheet .cabinet-sheet-close
+):hover {
+  height: 58px;
+  block-size: 58px;
+  margin-bottom: -26px;
+  padding-top: 6px;
+  transform: none;
+  color: #fff3d6;
+  filter: drop-shadow(0 7px 10px rgba(56, 26, 16, 0.32));
+}
+
+/* =====================================================================
+   § 09 · 深层内页元件统御（面板、构筑技能卡、真 HP/MP/SP 色标与协议灯）
+   严守：零破坏 build-board.css 瀑布流布局与 HP/MP/SP + [data-dlc-tag] 语义
+   ===================================================================== */
+
+/* 1) 全站主要面板与卡片底衬大一统 */
+:root[data-theme="night"] :is(
+  .list,
+  .reading-copy,
+  .proposal-entry,
+  .update-issue,
+  .edition-combat-design-card,
+  .edition-toolbar,
+  .edition-hero,
+  .cabinet-items > .cabinet-item:not(.gallery-poster),
+  [data-cabinet-group="sheet"] .cabinet-item,
+  .preference-section,
+  .preference-principle,
+  .preference-custom-rule,
+  .pro-roster-tools,
+  .pro-roster-note,
+  .pro-empty-tome,
+  .pro-archive-card,
+  .pro-filter-bar,
+  button.pro-official-card,
+  .pro-chapter-card,
+  .pro-opening-toolbar,
+  .pro-manuscript-card,
+  .pro-arc-card,
+  .pro-config-strip,
+  .ws-card,
+  .ws-skeleton-fold,
+  .ws-manager-entry,
+  .ld-family-box,
+  .ld-rejected-pool,
+  .ld-item,
+  .era-audit-top,
+  .era-generation,
+  .era-source,
+  .era-preview-banner,
+  .era-advanced,
+  .bc-pin-slot--active,
+  .bc-pin-matrix,
+  .build-holdings-forms-bar,
+  .event-raw-meta,
+  .edition-collab-guide,
+  .edition-baseline-note,
+  .rm-motif-stale-banner,
+  .build-comparison,
+  .build-skill,
+  .build-ascension,
+  .build-skill-filters,
+  .build-equipment-map,
+  .build-equipment-dock,
+  .build-equipment-dormant,
+  .build-coverage,
+  .build-diff-row,
+  .build-diff-card,
+  .build-review-filters,
+  .build-style-copy,
+  .build-character-skills .build-local-rail
+) {
+  border-radius: 2px;
+  background: var(--codex-surface-panel);
+  box-shadow: 0 12px 32px rgba(3, 6, 18, 0.36), inset 0 1px 0 rgba(250, 227, 168, 0.11);
+}
+:root[data-theme="night"] :is(
+  .list,
+  .reading-copy,
+  .proposal-entry,
+  .preference-section,
+  .ws-card,
+  .pro-empty-tome,
+  .pro-manuscript-card,
+  .edition-hero,
+  .era-preview-banner,
+  .era-advanced,
+  .bc-pin-slot--active,
+  .edition-collab-guide,
+  .build-comparison
+) {
+  border: 1px solid var(--codex-gold-hairline);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root:not([data-theme="night"]) :is(
+  .list,
+  .reading-copy,
+  .proposal-entry,
+  .update-issue,
+  .edition-combat-design-card,
+  .edition-toolbar,
+  .edition-hero,
+  .cabinet-items > .cabinet-item:not(.gallery-poster),
+  [data-cabinet-group="sheet"] .cabinet-item,
+  .preference-section,
+  .preference-principle,
+  .preference-custom-rule,
+  .pro-roster-tools,
+  .pro-roster-note,
+  .pro-empty-tome,
+  .pro-archive-card,
+  .pro-filter-bar,
+  button.pro-official-card,
+  .pro-chapter-card,
+  .pro-opening-toolbar,
+  .pro-manuscript-card,
+  .pro-arc-card,
+  .pro-config-strip,
+  .ws-card,
+  .ws-skeleton-fold,
+  .ws-manager-entry,
+  .ld-family-box,
+  .ld-rejected-pool,
+  .ld-item,
+  .era-audit-top,
+  .era-generation,
+  .era-source,
+  .era-preview-banner,
+  .era-advanced,
+  .bc-pin-slot--active,
+  .bc-pin-matrix,
+  .build-holdings-forms-bar,
+  .event-raw-meta,
+  .edition-collab-guide,
+  .edition-baseline-note,
+  .rm-motif-stale-banner,
+  .build-comparison,
+  .build-skill,
+  .build-ascension,
+  .build-skill-filters,
+  .build-equipment-map,
+  .build-equipment-dock,
+  .build-equipment-dormant,
+  .build-coverage,
+  .build-diff-row,
+  .build-diff-card,
+  .build-review-filters,
+  .build-style-copy,
+  .build-character-skills .build-local-rail
+) {
+  border-radius: 1px;
+  background: var(--codex-surface-panel);
+  box-shadow: 0 8px 22px rgba(74, 52, 28, 0.06), inset 0 1px 0 rgba(255, 254, 250, 0.90);
+}
+/* 日间主要典籍大面板加细腻书页内压双线（经由 box-shadow，零冲突既有伪元素） */
+:root:not([data-theme="night"]) :is(
+  .reading-copy,
+  .preference-section,
+  .ws-card,
+  .pro-empty-tome,
+  .pro-manuscript-card,
+  .edition-hero,
+  .era-advanced,
+  .bc-pin-slot--active,
+  .edition-collab-guide
+) {
+  border: 1px solid rgba(140, 96, 42, 0.24);
+  box-shadow:
+    0 10px 26px rgba(74, 52, 28, 0.07),
+    inset 0 0 0 4px transparent,
+    inset 0 0 0 5px rgba(140, 96, 42, 0.09);
+}
+
+/* 保留构筑/审阅卡片的质量色与告警色左缘条，不覆盖其语义色 */
+:is(.build-skill, .build-diff-card)[data-quality] {
+  border-inline-start-width: 3px;
+}
+
+/* 2) 严格保护并润色 build-board.css 真 HP/MP/SP 资源色标与 [data-dlc-tag] */
+:root[data-theme="night"] :is(.build-skill, .build-ascension, .build-diff-card) :is([data-dlc-cost] .resource-tag, .dlc-inline, .dlc-mark, .build-tags .tag) {
+  border-radius: 2px;
+}
+:root[data-theme="night"] :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-cost] .resource-hp {
+  box-shadow: inset 0 0 0 1px rgba(240, 146, 140, 0.28);
+}
+:root[data-theme="night"] :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-cost] .resource-mp {
+  box-shadow: inset 0 0 0 1px rgba(140, 186, 240, 0.28);
+}
+:root[data-theme="night"] :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-cost] .resource-sp {
+  box-shadow: inset 0 0 0 1px rgba(132, 214, 166, 0.28);
+}
+
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) :is([data-dlc-cost] .resource-tag, .dlc-inline, .dlc-mark, .build-tags .tag) {
+  border-radius: 1px;
+}
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-cost] .resource-hp {
+  background: #f5dcd6;
+  color: #7a2922;
+  box-shadow: inset 0 0 0 1px rgba(176, 58, 53, 0.26);
+}
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-cost] .resource-mp {
+  background: #dce5f4;
+  color: #1f4473;
+  box-shadow: inset 0 0 0 1px rgba(47, 102, 163, 0.26);
+}
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-cost] .resource-sp {
+  background: #daecdf;
+  color: #1d5634;
+  box-shadow: inset 0 0 0 1px rgba(48, 126, 81, 0.26);
+}
+
+/* 3) 全站协议审阅绿/黄/红三态灯号双世界润色 */
+:root[data-theme="night"] :is(.build-compliance-badge, .cabinet-status, .ws-chip, .edition-status-pill, .ld-state-badge, .pro-chip, .studio-highlight-chip, .build-protocol > :is(strong, span)) {
+  border-radius: 2px;
+}
+:root[data-theme="night"] .build-compliance-badge[data-compliance="green"] {
+  --compliance-ink: #9de0bc;
+  --compliance-surface: rgba(42, 92, 68, 0.36);
+  --compliance-line: rgba(114, 214, 168, 0.34);
+}
+:root[data-theme="night"] :is(.build-compliance-badge, .build-compliance-note)[data-compliance="yellow"] {
+  --compliance-ink: #f2cf8c;
+  --compliance-surface: rgba(112, 82, 34, 0.36);
+  --compliance-line: rgba(232, 187, 130, 0.36);
+}
+:root[data-theme="night"] :is(.build-compliance-badge, .build-compliance-note)[data-compliance="red"] {
+  --compliance-ink: #f5a6ae;
+  --compliance-surface: rgba(116, 42, 52, 0.40);
+  --compliance-line: rgba(234, 114, 106, 0.38);
+}
+
+:root:not([data-theme="night"]) :is(.build-compliance-badge, .cabinet-status, .ws-chip, .edition-status-pill, .ld-state-badge, .pro-chip, .studio-highlight-chip, .build-protocol > :is(strong, span)) {
+  border-radius: 1px;
+}
+:root:not([data-theme="night"]) .build-compliance-badge[data-compliance="green"] {
+  --compliance-ink: #26593b;
+  --compliance-surface: #e6f0e4;
+  --compliance-line: rgba(44, 110, 82, 0.28);
+}
+:root:not([data-theme="night"]) :is(.build-compliance-badge, .build-compliance-note)[data-compliance="yellow"] {
+  --compliance-ink: #7a4e16;
+  --compliance-surface: #f6ebd4;
+  --compliance-line: rgba(140, 96, 42, 0.32);
+}
+:root:not([data-theme="night"]) :is(.build-compliance-badge, .build-compliance-note)[data-compliance="red"] {
+  --compliance-ink: #8c2a24;
+  --compliance-surface: #f6dfd9;
+  --compliance-line: rgba(158, 53, 48, 0.30);
+}
+/* 日间协议灯与状态标改用典雅 45° 小菱形标 */
+:root:not([data-theme="night"]) :is(.build-compliance-badge, .edition-status-pill, .ld-state-badge)::before {
+  border-radius: 0;
+  transform: rotate(45deg);
+  inline-size: 5px;
+  block-size: 5px;
+}
+
+/* 4) 浮动通知条、回顶钮与统一悬浮目录球大一统 */
+:root[data-theme="night"] :is(.studio-sync-notice, .build-collect-toast, button.back-to-top, button.reading-index-toggle) {
+  border-radius: 2px;
+  border-color: var(--codex-gold-dim);
+  background: linear-gradient(160deg, rgba(16, 23, 48, 0.95), rgba(10, 15, 34, 0.96));
+}
+:root[data-theme="night"] :is(button.back-to-top, button.reading-index-toggle) {
+  box-sizing: border-box;
+  border-radius: var(--destiny-radius-pill, 999px);
+  color: var(--codex-gold-bright);
+  box-shadow: 0 12px 28px rgba(2, 4, 14, 0.52), inset 0 1px 0 rgba(250, 227, 168, 0.20);
+}
+:root[data-theme="night"] :is(button.back-to-top, button.reading-index-toggle):hover {
+  border-color: var(--codex-gold-bright);
+  background: linear-gradient(160deg, rgba(24, 34, 68, 0.96), rgba(16, 23, 48, 0.97));
+}
+:root:not([data-theme="night"]) :is(.studio-sync-notice, .build-collect-toast, button.back-to-top, button.reading-index-toggle) {
+  border-radius: 1px;
+  border-color: rgba(140, 96, 42, 0.34);
+  background:
+    url("/assets/paper-cotton-day.webp") 0 0 / 320px 320px repeat,
+    #faf6ee;
+  color: #34251c;
+  box-shadow: 0 10px 26px rgba(68, 48, 28, 0.16);
+}
+:root:not([data-theme="night"]) :is(button.back-to-top, button.reading-index-toggle) {
+  box-sizing: border-box;
+  border-radius: var(--destiny-radius-pill, 999px);
+  color: #462e1e;
+}
+:root:not([data-theme="night"]) :is(button.back-to-top, button.reading-index-toggle):hover {
+  border-color: #8c602a;
+  color: #21120a;
+}
+
+/* 5) 试金石试验台（benchmark-lab）去药丸 + 双世界典籍刻度与方正印签 */
+.bench-tiers button,
+.bench-priority,
+.bench-origin-tag,
+.bench-chassis-badge.is-precise,
+.studio-cabinet[data-cabinet="report"] .cabinet-item > .bench-report-badge {
+  border-radius: var(--destiny-radius-card);
+  font-family: var(--destiny-serif);
+}
+:root[data-theme="night"] .bench-tiers button {
+  border-radius: 2px;
+  border: 1px solid var(--codex-gold-hairline);
+  background: rgba(14, 20, 42, 0.44);
+  color: var(--destiny-muted);
+  transition: border-color 200ms ease, color 200ms ease, background 220ms ease, box-shadow 220ms ease;
+}
+:root[data-theme="night"] .bench-tiers button:hover:not(:disabled) {
+  border-color: var(--codex-gold-dim);
+  color: var(--codex-gold-bright);
+  background: rgba(24, 34, 68, 0.62);
+}
+:root[data-theme="night"] .bench-tiers button[aria-pressed="true"],
+:root[data-theme="night"] .bench-tiers button[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: var(--codex-gold-bright);
+  background: linear-gradient(155deg, rgba(64, 84, 152, 0.52), rgba(24, 34, 68, 0.88));
+  color: #fff3d1;
+  font-weight: 700;
+  box-shadow: 0 0 14px -3px rgba(217, 181, 110, 0.38), inset 0 1px 0 rgba(250, 227, 168, 0.28);
+}
+:root:not([data-theme="night"]) .bench-tiers button {
+  border-radius: 1px;
+  border: 1px solid rgba(140, 96, 42, 0.24);
+  background: rgba(255, 253, 248, 0.56);
+  color: #5c4636;
+  transition: border-color 200ms ease, color 200ms ease, background 220ms ease;
+}
+:root:not([data-theme="night"]) .bench-tiers button:hover:not(:disabled) {
+  border-color: rgba(140, 96, 42, 0.56);
+  color: #23160f;
+  background: rgba(246, 236, 218, 0.78);
+}
+:root:not([data-theme="night"]) .bench-tiers button[aria-pressed="true"],
+:root:not([data-theme="night"]) .bench-tiers button[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: #8c602a;
+  border-bottom: 2px solid #8c2a24;
+  background: linear-gradient(180deg, rgba(244, 232, 206, 0.92), rgba(238, 222, 190, 0.86));
+  color: #23160f;
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 254, 250, 0.82);
+}
+
+:root[data-theme="night"] .bench-priority {
+  border-radius: 2px;
+  border: 1px solid var(--codex-gold-hairline);
+  background: rgba(14, 20, 42, 0.46);
+  color: var(--destiny-muted);
+}
+:root[data-theme="night"] .bench-priority:is(:hover, :focus-visible) {
+  border-color: var(--codex-gold);
+  color: var(--codex-gold-bright);
+  background: var(--codex-gold-glow);
+}
+:root[data-theme="night"] .bench-priority[aria-pressed="true"] {
+  border-color: var(--codex-gold-bright);
+  background: linear-gradient(180deg, rgba(217, 181, 110, 0.20), rgba(18, 26, 54, 0.82));
+  color: var(--codex-gold-bright);
+  font-weight: 700;
+}
+:root:not([data-theme="night"]) .bench-priority {
+  border-radius: 1px;
+  border: 1px solid rgba(140, 96, 42, 0.30);
+  background: rgba(255, 253, 248, 0.62);
+  color: #5c4636;
+}
+:root:not([data-theme="night"]) .bench-priority:is(:hover, :focus-visible) {
+  border-color: #8c602a;
+  color: #23160f;
+  background: rgba(244, 232, 206, 0.72);
+}
+:root:not([data-theme="night"]) .bench-priority[aria-pressed="true"] {
+  border-color: #8c602a;
+  background: #f4e6cb;
+  color: #6a3614;
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 #8c602a;
+}
+
+:root[data-theme="night"] .bench-origin-tag {
+  border-radius: 2px;
+  border: 1px solid rgba(217, 181, 110, 0.38);
+  background: rgba(112, 82, 34, 0.34);
+  color: #fae3a8;
+  font-family: var(--destiny-meta-font);
+  letter-spacing: 0.04em;
+}
+:root:not([data-theme="night"]) .bench-origin-tag {
+  border-radius: 1px;
+  border: 1px solid rgba(140, 96, 42, 0.36);
+  background: #f6ebd4;
+  color: #6a4419;
+  font-family: var(--destiny-meta-font);
+  font-variant-caps: var(--destiny-meta-caps);
+}
+:root[data-theme="night"] .bench-chassis-badge.is-precise {
+  border-radius: 2px;
+}
+:root:not([data-theme="night"]) .bench-chassis-badge.is-precise {
+  border-radius: 1px;
+  background: #e6f0e4;
+  border-color: rgba(44, 110, 82, 0.34);
+  color: #26593b;
+}
+:root[data-theme="night"] .bench-card {
+  border-radius: 2px;
+  border-color: var(--codex-gold-hairline);
+  background: var(--codex-surface-panel);
+  box-shadow: 0 12px 30px rgba(3, 6, 18, 0.34), inset 0 1px 0 rgba(250, 227, 168, 0.10);
+}
+:root:not([data-theme="night"]) .bench-card {
+  border-radius: 1px;
+  border-color: rgba(140, 96, 42, 0.24);
+  background: var(--codex-surface-panel);
+  box-shadow: 0 8px 22px rgba(74, 52, 28, 0.06), inset 0 1px 0 rgba(255, 254, 250, 0.90);
+}
+
+/* 6) 三张全屏图（人物关系网 / 角色演化图 / 事件脉络图）顶栏渐隐雾效与双世界纯血材质大一统 */
+:is(dialog.relation-fullscreen-dialog, #character-relations-fullscreen, dialog.ld-evo-fullscreen-dialog, dialog.event-graph-fs-dialog) > .codex-dialog-layer {
+  display: none !important;
+}
+:is(dialog.relation-fullscreen-dialog, #character-relations-fullscreen, dialog.ld-evo-fullscreen-dialog, dialog.event-graph-fs-dialog)[open] {
+  display: block;
+}
+:is(.relation-fullscreen-dialog, #character-relations-fullscreen) .relation-graph-viewport,
+.ld-evo-fullscreen-dialog .ld-fs-viewport,
+.event-graph-fs-dialog .event-graph-fs-viewport {
+  inline-size: 100%;
+  block-size: 100%;
+}
+:root[data-theme="night"] :is(dialog.relation-fullscreen-dialog, #character-relations-fullscreen, dialog.ld-evo-fullscreen-dialog, dialog.event-graph-fs-dialog) {
+  border: 0;
+  border-radius: 0;
+  background:
+    radial-gradient(ellipse 68% 48% at 84% 6%, rgba(84, 96, 178, 0.22) 0%, transparent 64%),
+    radial-gradient(ellipse 52% 40% at 14% 88%, rgba(164, 128, 72, 0.10) 0%, transparent 60%),
+    #090d1b;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+:root[data-theme="night"] :is(.relation-fullscreen-dialog .relation-graph-viewport, .ld-evo-fullscreen-dialog .ld-fs-viewport, .event-graph-fs-dialog .event-graph-fs-viewport) {
+  background:
+    radial-gradient(ellipse at center, transparent 42%, rgba(5, 8, 18, 0.42) 100%),
+    radial-gradient(circle, rgba(217, 181, 110, 0.22) 1px, transparent 1px) 0 0 / 24px 24px,
+    transparent;
+}
+
+.relation-fullscreen-dialog .relation-graph-header,
+.ld-evo-fullscreen-dialog .ld-fs-head,
+.event-graph-fs-dialog .event-graph-fs-head {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 6;
+  isolation: isolate;
+  border-bottom: none;
+  border-block-end: none;
+  background: linear-gradient(180deg, var(--codex-masthead-top), var(--codex-masthead-mid) 72%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.relation-fullscreen-dialog .relation-graph-header::before,
+.ld-evo-fullscreen-dialog .ld-fs-head::before,
+.event-graph-fs-dialog .event-graph-fs-head::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -12px;
+  z-index: -1;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(10px) saturate(1.06);
+  backdrop-filter: blur(10px) saturate(1.06);
+  -webkit-mask-image: linear-gradient(180deg, black 48%, transparent);
+  mask-image: linear-gradient(180deg, black 48%, transparent);
+}
+:root[data-theme="night"] :is(.relation-fullscreen-dialog, #character-relations-fullscreen) .relation-graph-scale,
+:root[data-theme="night"] .ld-evo-fullscreen-dialog .ld-fs-scale,
+:root[data-theme="night"] .event-graph-fs-dialog .event-graph-fs-scale {
+  color: var(--codex-gold);
+  font-family: var(--destiny-meta-font);
+}
+:root[data-theme="night"] .character-relations :is(.relation-fullscreen-dialog, #character-relations-fullscreen) .relation-graph-control,
+:root[data-theme="night"] :is(.relation-fullscreen-dialog, #character-relations-fullscreen) .relation-graph-control,
+:root[data-theme="night"] .ld-evo-fullscreen-dialog .ld-fs-ctrl,
+:root[data-theme="night"] .event-graph-fs-dialog :is(.event-graph-fs-ctrl, .event-graph-fs-reset) {
+  border-radius: 2px;
+  border: 1px solid var(--codex-gold-hairline);
+  background: rgba(14, 20, 42, 0.56);
+  color: var(--codex-gold-bright);
+  box-shadow: none;
+  transition: border-color 200ms ease, background 220ms ease, color 200ms ease, box-shadow 220ms ease;
+}
+:root[data-theme="night"] .character-relations :is(.relation-fullscreen-dialog, #character-relations-fullscreen) .relation-graph-control:is(:hover, :focus-visible),
+:root[data-theme="night"] :is(.relation-fullscreen-dialog, #character-relations-fullscreen) .relation-graph-control:is(:hover, :focus-visible),
+:root[data-theme="night"] .ld-evo-fullscreen-dialog .ld-fs-ctrl:is(:hover, :focus-visible),
+:root[data-theme="night"] .event-graph-fs-dialog :is(.event-graph-fs-ctrl, .event-graph-fs-reset):is(:hover, :focus-visible) {
+  border-color: var(--codex-gold-bright);
+  background: rgba(217, 181, 110, 0.18);
+  color: #fffaf0;
+  box-shadow: 0 0 14px -3px rgba(217, 181, 110, 0.36);
+}
+:root[data-theme="night"] :is(.relation-fullscreen-dialog, #character-relations-fullscreen) .relation-graph-control:is(:hover, :focus-visible)::after,
+:root[data-theme="night"] .ld-evo-fullscreen-dialog .ld-fs-ctrl:is(:hover, :focus-visible)::after,
+:root[data-theme="night"] .event-graph-fs-dialog .event-graph-fs-ctrl:is(:hover, :focus-visible)::after {
+  border-radius: 2px;
+  border-color: var(--codex-gold-dim);
+  background: rgba(12, 17, 36, 0.94);
+  color: #fbf4e4;
+}
+:root[data-theme="night"] :is(.relation-fullscreen-dialog, #character-relations-fullscreen) .relation-fullscreen-evidence,
+:root[data-theme="night"] .ld-evo-fullscreen-dialog .ld-fs-drawer,
+:root[data-theme="night"] .event-graph-fs-dialog .event-graph-fs-drawer {
+  border-radius: 2px;
+  border: 1px solid var(--codex-gold-dim);
+  background: rgba(12, 17, 36, 0.90);
+  -webkit-backdrop-filter: blur(14px) saturate(1.12);
+  backdrop-filter: blur(14px) saturate(1.12);
+}
+
+:root:not([data-theme="night"]) :is(dialog.relation-fullscreen-dialog, #character-relations-fullscreen, dialog.ld-evo-fullscreen-dialog, dialog.event-graph-fs-dialog) {
+  border: 0;
+  border-radius: 0;
+  background-color: #f6f1e7;
+  background-image: url("/assets/paper-cotton-day.webp");
+  background-size: 440px 440px;
+  background-repeat: repeat;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+:root:not([data-theme="night"]) :is(.relation-fullscreen-dialog .relation-graph-viewport, .ld-evo-fullscreen-dialog .ld-fs-viewport, .event-graph-fs-dialog .event-graph-fs-viewport) {
+  background:
+    radial-gradient(ellipse at center, transparent 48%, rgba(140, 96, 42, 0.06) 100%),
+    radial-gradient(circle, rgba(140, 96, 42, 0.20) 1px, transparent 1px) 0 0 / 24px 24px,
+    transparent;
+}
+:root:not([data-theme="night"]) :is(.relation-fullscreen-dialog, #character-relations-fullscreen) .relation-graph-scale,
+:root:not([data-theme="night"]) .ld-evo-fullscreen-dialog .ld-fs-scale,
+:root:not([data-theme="night"]) .event-graph-fs-dialog .event-graph-fs-scale {
+  color: #6a4419;
+  font-family: var(--destiny-meta-font);
+  font-variant-caps: var(--destiny-meta-caps);
+}
+:root:not([data-theme="night"]) .character-relations :is(.relation-fullscreen-dialog, #character-relations-fullscreen) .relation-graph-control,
+:root:not([data-theme="night"]) :is(.relation-fullscreen-dialog, #character-relations-fullscreen) .relation-graph-control,
+:root:not([data-theme="night"]) .ld-evo-fullscreen-dialog .ld-fs-ctrl,
+:root:not([data-theme="night"]) .event-graph-fs-dialog :is(.event-graph-fs-ctrl, .event-graph-fs-reset) {
+  border: 0;
+  border-bottom: 1px solid rgba(140, 96, 42, 0.34);
+  border-radius: 0;
+  background: transparent;
+  color: #462e1e;
+  box-shadow: none;
+  transition: color 200ms ease, border-color 200ms ease, background 220ms ease;
+}
+:root:not([data-theme="night"]) .character-relations :is(.relation-fullscreen-dialog, #character-relations-fullscreen) .relation-graph-control:is(:hover, :focus-visible),
+:root:not([data-theme="night"]) :is(.relation-fullscreen-dialog, #character-relations-fullscreen) .relation-graph-control:is(:hover, :focus-visible),
+:root:not([data-theme="night"]) .ld-evo-fullscreen-dialog .ld-fs-ctrl:is(:hover, :focus-visible),
+:root:not([data-theme="night"]) .event-graph-fs-dialog :is(.event-graph-fs-ctrl, .event-graph-fs-reset):is(:hover, :focus-visible) {
+  color: #21120a;
+  border-bottom-color: #8c602a;
+  background: radial-gradient(ellipse 84% 72% at 50% 62%, rgba(168, 120, 56, 0.15) 0%, transparent 78%);
+}
+:root:not([data-theme="night"]) :is(.relation-fullscreen-dialog, #character-relations-fullscreen) .relation-graph-control:is(:hover, :focus-visible)::after,
+:root:not([data-theme="night"]) .ld-evo-fullscreen-dialog .ld-fs-ctrl:is(:hover, :focus-visible)::after,
+:root:not([data-theme="night"]) .event-graph-fs-dialog .event-graph-fs-ctrl:is(:hover, :focus-visible)::after {
+  border-radius: 1px;
+  border: 1px solid rgba(140, 96, 42, 0.34);
+  background: #faf6ee;
+  color: #34251c;
+  box-shadow: 0 6px 16px rgba(56, 38, 20, 0.14);
+}
+:root:not([data-theme="night"]) :is(.relation-fullscreen-dialog, #character-relations-fullscreen) .relation-fullscreen-evidence,
+:root:not([data-theme="night"]) .ld-evo-fullscreen-dialog .ld-fs-drawer,
+:root:not([data-theme="night"]) .event-graph-fs-dialog .event-graph-fs-drawer {
+  border-radius: 1px;
+  border: 1px solid rgba(140, 96, 42, 0.32);
+  background:
+    url("/assets/paper-cotton-day.webp") 0 0 / 360px 360px repeat,
+    #faf6ee;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow:
+    0 16px 38px rgba(56, 38, 20, 0.18),
+    inset 0 0 0 4px transparent,
+    inset 0 0 0 5px rgba(140, 96, 42, 0.10);
+}
+
+/* 7) WO-52 新增深度体验组件（事件原地三页签、后世编年只读预览与高级微调、双角 1v1 槽、修订引导、OC 母题保鲜）双世界精修 */
+:root[data-theme="night"] :is(.event-sheet-tabs, .era-subtabs) {
+  border-bottom: 1px solid var(--codex-gold-hairline);
+}
+:root[data-theme="night"] :is(.event-sheet-tab, .era-subtabs button) {
+  border-radius: 2px 2px 0 0;
+  font-family: var(--destiny-serif);
+}
+:root[data-theme="night"] :is(.event-sheet-tab[aria-selected="true"], .era-subtabs button[aria-selected="true"]) {
+  color: var(--codex-gold-bright);
+  background: rgba(205, 174, 112, 0.14);
+  border-color: rgba(217, 181, 110, 0.32);
+  border-bottom-color: var(--codex-gold-bright);
+  box-shadow: inset 0 1px 0 rgba(250, 227, 168, 0.16);
+}
+:root[data-theme="night"] .cabinet-sheet-toc [data-sheet-target] {
+  border-radius: var(--destiny-radius-ctrl, 2px);
+}
+:root[data-theme="night"] .cabinet-sheet-toc [data-sheet-target]:hover {
+  background: rgba(205, 174, 112, 0.08);
+  border-color: rgba(217, 181, 110, 0.24);
+  color: var(--codex-gold-bright);
+}
+:root[data-theme="night"] .cabinet-sheet-toc [data-sheet-target][aria-current]:not([aria-current="false"]) {
+  background: rgba(205, 174, 112, 0.14);
+  border-color: rgba(217, 181, 110, 0.42);
+  box-shadow: inset 2px 0 0 var(--codex-gold-bright), inset 0 1px 0 rgba(250, 227, 168, 0.14);
+  color: var(--codex-gold-bright);
+}
+:root[data-theme="night"] .era-preview-banner {
+  border-color: color-mix(in srgb, var(--era-blue, #7cb4ea) 52%, var(--codex-gold-hairline));
+}
+:root[data-theme="night"] .rm-motif-stale-banner {
+  border-color: color-mix(in srgb, var(--destiny-amber, #e0aa5c) 48%, var(--codex-gold-hairline));
+}
+:root[data-theme="night"] .event-raw-code {
+  border-radius: 2px;
+  border-color: var(--codex-gold-hairline);
+  background: rgba(8, 12, 26, 0.86);
+}
+
+:root:not([data-theme="night"]) :is(.event-sheet-tabs, .era-subtabs) {
+  border-bottom: 1px solid rgba(140, 96, 42, 0.24);
+}
+:root:not([data-theme="night"]) :is(.event-sheet-tab, .era-subtabs button) {
+  border-radius: 0;
+  font-family: var(--destiny-serif);
+  background: transparent;
+}
+:root:not([data-theme="night"]) :is(.event-sheet-tab[aria-selected="true"], .era-subtabs button[aria-selected="true"]) {
+  color: #6a3614;
+  border-bottom-color: #8c2a24;
+  font-weight: 700;
+}
+:root:not([data-theme="night"]) .era-preview-banner {
+  border-color: color-mix(in srgb, #2f66a3 48%, var(--destiny-hairline));
+}
+:root:not([data-theme="night"]) .rm-motif-stale-banner {
+  border-color: color-mix(in srgb, #a06620 48%, var(--destiny-hairline));
+}
+:root:not([data-theme="night"]) .event-raw-code {
+  border-radius: 1px;
+  border-color: rgba(140, 96, 42, 0.24);
+  background: #fbf7ef;
+  color: #2f2118;
+}
+
+/* =====================================================================
+   § 10 · 全站点击微反馈节点（线 C 注入 .codex-burst-node）
+   - ☽ 夜间：细腻四芒星芒微闪 + 细金星环
+   - ☀ 日间：温润茶金水彩墨韵涟漪 + 哑光金箔微尘片
+   ===================================================================== */
+.codex-burst-node {
+  position: fixed;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  z-index: 120;
+}
+.codex-burst-ring {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  border: 1px solid var(--codex-gold-bright);
+  animation: codexBurstRing 560ms var(--codex-ease-unfold) forwards;
+}
+.codex-burst-ring.whisper {
+  width: 34px;
+  height: 34px;
+  border-color: var(--codex-gold-dim);
+}
+.codex-burst-star {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 22px;
+  height: 22px;
+  transform: translate(-50%, -50%);
+  color: var(--codex-gold-bright);
+  animation: codexBurstStar 520ms var(--codex-ease-unfold) forwards;
+}
+.codex-burst-star.whisper {
+  width: 14px;
+  height: 14px;
+  opacity: 0.72;
+}
+.codex-ink-ripple {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 1px solid rgba(140, 96, 42, 0.44);
+  background: radial-gradient(circle, rgba(202, 154, 78, 0.12) 0%, transparent 72%);
+  animation: codexInkRipple 640ms var(--codex-ease-unfold) forwards;
+}
+.codex-ink-ripple.whisper {
+  width: 36px;
+  height: 36px;
+  border-color: rgba(140, 96, 42, 0.30);
+}
+.codex-foil-fleck {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4.5px;
+  height: 4.5px;
+  background: linear-gradient(135deg, #d8ad5e, #8c602a);
+  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+  animation: codexFoilDrift 660ms var(--codex-ease-unfold) forwards;
+}
+
+/* =====================================================================
+   § 11 · 移动端 < 768px 专项保护（紧凑单行顶栏 + 双世界抽屉 + 精简横幅 + 零溢出）
+   ===================================================================== */
+@media (max-width: 1180px) and (min-width: 768px) {
+  .masthead-inner {
+    flex-wrap: wrap;
+    padding-block: 6px;
+  }
+  #studio-nav.tool-nav {
+    order: 2;
+    width: 100%;
+    height: 46px;
+    justify-content: center;
+    gap: clamp(10px, 2.2vw, 24px);
+  }
+}
+
+@media (max-width: 767.98px) {
+  .masthead::before {
+    inset: 0 0 -10px 0;
+  }
+  .masthead-inner {
+    min-block-size: 52px;
+    padding: 6px 10px;
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+  .masthead .wordmark {
+    font-size: 0.94rem;
+    gap: 7px;
+  }
+  .masthead .wordmark-detail {
+    display: none;
+  }
+  .brand-seal:has(> svg.codex-brand-sigil),
+  .brand-seal > svg.codex-brand-sigil {
+    width: 30px;
+    height: 30px;
+    flex-basis: 30px;
+  }
+
+  /* 桌面动效钮在窄屏顶栏隐藏，由抽屉内 .mobile-nav-extras [data-motion-toggle] 接管 */
+  .studio-header-actions .desktop-motion-toggle {
+    display: none;
+  }
+  .studio-header-actions .theme-switch {
+    min-block-size: 32px;
+    padding: 3px 8px;
+    font-size: 0.76rem;
+  }
+  .mobile-current-view {
+    border-radius: var(--destiny-radius-card);
+    border-color: var(--codex-gold-hairline);
+    background: var(--codex-surface-panel);
+    font-family: var(--destiny-serif);
+    font-size: 0.76rem;
+  }
+  .mobile-nav-toggle {
+    border-radius: var(--destiny-radius-card);
+    min-block-size: 32px;
+    padding: 3px 9px;
+    font-family: var(--destiny-serif);
+  }
+  :root[data-theme="night"] .mobile-nav-toggle {
+    border: 1px solid var(--codex-gold-dim);
+    background: rgba(14, 20, 42, 0.76);
+    color: var(--codex-gold-bright);
+  }
+  :root:not([data-theme="night"]) .mobile-nav-toggle {
+    border: 1px solid rgba(140, 96, 42, 0.36);
+    background: rgba(252, 248, 240, 0.86);
+    color: #684014;
+  }
+
+  /* 移动端抽屉菜单双世界材质 */
+  #studio-nav.tool-nav {
+    border-radius: var(--destiny-radius-card);
+  }
+  :root[data-theme="night"] #studio-nav.tool-nav[data-mobile-open="true"] {
+    border: 1px solid var(--codex-gold-dim);
+    background:
+      radial-gradient(ellipse 90% 60% at 85% 0%, rgba(84, 92, 168, 0.26) 0%, transparent 68%),
+      rgba(10, 15, 32, 0.95);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    box-shadow: 0 22px 48px rgba(2, 4, 14, 0.68);
+  }
+  :root:not([data-theme="night"]) #studio-nav.tool-nav[data-mobile-open="true"] {
+    border: 1px solid rgba(140, 96, 42, 0.34);
+    background:
+      url("/assets/paper-cotton-day.webp") 0 0 / 340px 340px repeat,
+      #faf6ee;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow:
+      0 20px 44px rgba(56, 38, 20, 0.22),
+      inset 0 0 0 4px transparent,
+      inset 0 0 0 5px rgba(140, 96, 42, 0.12);
+  }
+
+  /* 抽屉内主 5 导航呈优雅单行 + 行内古典前缀，隐藏桌面磁吸底线 */
+  #studio-nav.tool-nav > a {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 10px;
+    border-radius: var(--destiny-radius-card);
+    font-family: var(--destiny-serif);
+  }
+  #studio-nav.tool-nav > a::before {
+    min-inline-size: 4.8rem;
+    font-family: var(--destiny-meta-font);
+    font-variant-caps: var(--destiny-meta-caps);
+    font-size: 0.62rem;
+    letter-spacing: 0.12em;
+    color: var(--codex-gold);
+    opacity: 0.78;
+  }
+  #studio-nav.tool-nav > a::before { content: none; }
+  #studio-nav.tool-nav > a[aria-current="page"] {
+    background: var(--codex-gold-glow);
+    box-shadow: inset 2px 0 0 var(--codex-gold-bright);
+    color: var(--codex-gold-bright);
+  }
+  #studio-nav.tool-nav > :is(.codex-nav-pin, .codex-nav-glide) {
+    display: none;
+  }
+  .mobile-nav-extras [data-motion-toggle] {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-block-size: 32px;
+    padding: 3px 10px;
+    font-size: 0.78rem;
+  }
+  .mobile-workshop-tools {
+    border-radius: var(--destiny-radius-card);
+    border-color: var(--codex-gold-hairline);
+  }
+
+  /* 移动端横幅精简收紧，首屏直出正文卡片；子导航隐藏多余滚动条 */
+  .studio-subnav {
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    padding-bottom: 12px;
+  }
+  .studio-subnav::-webkit-scrollbar {
+    display: none;
+  }
+  .studio-subnav > :is(.codex-nav-pin, .codex-nav-glide) {
+    bottom: 4px;
+  }
+  .studio-banner {
+    min-height: 0;
+    padding: 0.72rem 0.95rem;
+  }
+  .studio-banner > .codex-banner-astrolabe {
+    display: none !important;
+  }
+  .studio-banner > .cabinet-eyebrow::before {
+    width: 18px;
+  }
+  .studio-banner h1 {
+    font-size: 1.38rem;
+    line-height: 1.24;
+  }
+
+  /* 移动端竖卡双列齐整不溢出 */
+  :root:not([data-theme="night"]) :is(.gallery-grid, .pro-poster-slot) > .gallery-poster {
+    padding: 5px 5px 0;
+    aspect-ratio: 2 / 3.26;
+  }
+  :root:not([data-theme="night"]) .gallery-poster :is(.gallery-caption, .cabinet-build-caption) {
+    padding: 7px 4px 8px 9px;
+  }
+  :root:not([data-theme="night"]) .gallery-poster .cabinet-build-lamp {
+    inset-block-start: 9px;
+    inset-inline-end: 9px;
+  }
+
+  /* 移动端彻底关闭横向卷轴裁剪与横幅扫幕，清爽即开零硬拉 */
+  :root[data-theme="night"] dialog.codex-dialog-enhanced[data-codex-unrolling],
+  :root:not([data-theme="night"]) dialog.codex-dialog-enhanced[data-codex-unrolling],
+  .studio-banner[data-codex-curtain="active"] {
+    clip-path: none !important;
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    will-change: auto;
+  }
+  .studio-banner > .codex-banner-beam {
+    display: none !important;
+  }
+  .codex-dialog-layer.codex-pole,
+  .codex-dialog-layer.codex-corner-stars {
+    display: none !important;
+  }
+  :root:not([data-theme="night"]) :is(
+    #studio-guide [data-guide-close],
+    dialog.pro-dialog .pro-dialog-close,
+    dialog.edition-modal .edition-modal-close,
+    dialog.ld-dialog .ld-dialog-head > button:last-child,
+    dialog.cabinet-sheet .cabinet-sheet-close
+  ) {
+    width: 32px;
+    inline-size: 32px;
+    height: 42px;
+    block-size: 42px;
+    margin-bottom: -12px;
+    padding: 0 0 10px;
+  }
+  :root:not([data-theme="night"]) :is(
+    #studio-guide [data-guide-close],
+    dialog.pro-dialog .pro-dialog-close,
+    dialog.edition-modal .edition-modal-close,
+    dialog.ld-dialog .ld-dialog-head > button:last-child,
+    dialog.cabinet-sheet .cabinet-sheet-close
+  ):hover {
+    height: 52px;
+    block-size: 52px;
+    margin-bottom: -22px;
+    padding-top: 5px;
+  }
+}
+
+@media (max-width: 439.98px) {
+  :root:not([data-theme="night"]) [data-cabinet="build"] .cabinet-sheet-header:has([data-sheet-tactics]:not([hidden])) .cabinet-sheet-heading {
+    padding-inline-end: 42px;
+  }
+  :root:not([data-theme="night"]) [data-cabinet="build"] .cabinet-sheet-header:has([data-sheet-tactics]:not([hidden])) .cabinet-sheet-close {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 12px;
+    margin-top: 0;
+    margin-bottom: 0;
+  }
+  :root:not([data-theme="night"]) [data-cabinet="build"] .cabinet-sheet-header:has([data-sheet-tactics]:not([hidden])) .cabinet-sheet-close:hover {
+    margin-bottom: 0;
+  }
+}
+
+/* =====================================================================
+   § 12 · 关键帧动画与无障碍低动态降级守卫
+   ===================================================================== */
+@keyframes codexSpinSlow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes codexSpinReverse {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+@keyframes codexSkyBreath {
+  0%, 100% { opacity: 0.78; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.03); }
+}
+@keyframes codexBurstRing {
+  0% { transform: scale(0.2); opacity: 0.95; }
+  100% { transform: scale(1.5); opacity: 0; }
+}
+@keyframes codexBurstStar {
+  0% { transform: translate(-50%, -50%) scale(0.35) rotate(0deg); opacity: 1; }
+  55% { transform: translate(-50%, -50%) scale(1.18) rotate(24deg); opacity: 0.95; }
+  100% { transform: translate(-50%, -50%) scale(0.75) rotate(48deg); opacity: 0; }
+}
+@keyframes codexInkRipple {
+  0% { transform: scale(0.24); opacity: 0.85; }
+  60% { opacity: 0.42; }
+  100% { transform: scale(1.48); opacity: 0; }
+}
+@keyframes codexFoilDrift {
+  0% { transform: translate(-50%, -50%) scale(0.6) rotate(0deg); opacity: 0.95; }
+  100% { transform: translate(calc(-50% + var(--fx, 0px)), calc(-50% + var(--fy, 0px))) scale(0.3) rotate(var(--fr, 45deg)); opacity: 0; }
+}
+@keyframes codexStarTwinkle {
+  0% { opacity: 0.68; transform: scale(0.90) rotate(0deg); }
+  45% { opacity: 1; transform: scale(1.16) rotate(12deg); }
+  75% { opacity: 0.62; transform: scale(0.90) rotate(4deg); }
+  100% { opacity: 0.92; transform: scale(1) rotate(0deg); }
+}
+
+/* =====================================================================
+   § WO-62 · ☀ 日间世界真 300g 冷压棉纸肌理 × 全站洁净 multiply 矿物水彩晕染
+   根治奶油膏块糊死纸纹与除横幅外无水彩晕染，正文墨字对比度始终 ≥ 10:1
+   ===================================================================== */
+:root:not([data-theme="night"]) dialog.codex-sheet-dialog {
+  background-color: #f6f0e4;
+  background-image:
+    linear-gradient(90deg, rgba(140, 96, 42, 0.055) 0%, transparent 3.5%, transparent 96.5%, rgba(140, 96, 42, 0.045) 100%),
+    url("/assets/day-cotton-grain.svg"),
+    url("/assets/paper-cotton-day.webp");
+  background-size: 100% 100%, 180px 180px, 340px 340px;
+  background-repeat: no-repeat, repeat, repeat;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* 宽小窗角隅清雅 multiply 水彩晕染（纯装饰零遮挡，不叠加实时模糊滤镜） */
+:root:not([data-theme="night"]) dialog.codex-sheet-dialog::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  border-radius: inherit;
+  background: url("/assets/day-watercolor-wash.svg") center / cover no-repeat;
+  mix-blend-mode: multiply;
+  opacity: 0.62;
+}
+:root:not([data-theme="night"]) dialog.codex-sheet-dialog > .codex-sheet-shell {
+  position: relative;
+  z-index: 1;
+}
+
+/* 聚焦镜同步真冷压棉纸 + 极轻角隅水彩 */
+:root:not([data-theme="night"]) .codex-focus-frame {
+  position: relative;
+  background-color: #f6f0e4;
+  background-image:
+    url("/assets/day-cotton-grain.svg"),
+    url("/assets/paper-cotton-day.webp");
+  background-size: 180px 180px, 340px 340px;
+  background-repeat: repeat, repeat;
+}
+:root:not([data-theme="night"]) .codex-focus-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse 52% 24% at 92% 4%, rgba(78, 121, 167, 0.14) 0%, transparent 72%),
+    radial-gradient(ellipse 42% 20% at 8% 6%, rgba(201, 142, 70, 0.12) 0%, transparent 70%),
+    radial-gradient(ellipse 44% 18% at 88% 96%, rgba(93, 140, 110, 0.10) 0%, transparent 72%);
+  mix-blend-mode: multiply;
+}
+:root:not([data-theme="night"]) .codex-focus-frame > :not(.reading-index-toggle):not(.back-to-top):not(dialog) {
+  position: relative;
+  z-index: 1;
+}
+
+/* 左侧元信息标签禁止孤字折行（如「最近更新」「归属形态」） */
+.edition-identity-meta dt {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* 降低日间书眉与内部表面奶油不透明度，让冷压棉纸纤维与水彩自然透出 */
+:root:not([data-theme="night"]) :is(.codex-sheet-header, .codex-focus-header) {
+  background:
+    linear-gradient(108deg, rgba(201, 142, 70, 0.08) 0%, rgba(252, 248, 240, 0.42) 48%, rgba(78, 121, 167, 0.09) 100%);
+  border-bottom-color: rgba(140, 96, 42, 0.22);
+}
+:root:not([data-theme="night"]) :is(.codex-sheet-body, .codex-sheet-rail, .codex-focus-body) {
+  background-color: transparent;
+}
+
+/* 日间站内卡片与面板：去奶油盖板，改通透棉纸微承托 */
+:root:not([data-theme="night"]) :is(
+  .studio-panel,
+  .edition-card,
+  .edition-hero,
+  .edition-section-card,
+  .build-card,
+  .build-skill-card,
+  .build-panel-card,
+  .build-equipment-card,
+  .event-showcase-card,
+  .ws-pack-card,
+  .ws-detail-card,
+  .pro-card,
+  .pro-section-card,
+  .pro-sheet-card,
+  .pro-hero-card,
+  .era-card,
+  .pref-card,
+  .cabinet-card
+) {
+  background-color: rgba(252, 248, 240, 0.52);
+  background-image: linear-gradient(180deg, rgba(255, 253, 248, 0.42), rgba(246, 239, 226, 0.28));
+  border-color: rgba(140, 96, 42, 0.22);
+  color: #23160f;
+}
+
+/* 日间目录分区题头：清雅湿画法水彩笔痕晕染（零塑料条块） */
+:root:not([data-theme="night"]) :is(
+  .cabinet-section-head,
+  .gallery-section-head,
+  .event-group-head,
+  .ws-section-head,
+  .pro-section-head,
+  .edition-section-head,
+  .studio-section-head
+) {
+  position: relative;
+  background-image:
+    radial-gradient(ellipse 68% 96% at 8% 55%, rgba(201, 142, 70, 0.13) 0%, transparent 70%),
+    radial-gradient(ellipse 46% 86% at 86% 45%, rgba(78, 121, 167, 0.10) 0%, transparent 72%);
+  border-bottom-color: rgba(140, 96, 42, 0.24);
+}
+
+/* 日间轻选中态：清透矿物水彩晕染 + 深墨高对比文字 */
+:root:not([data-theme="night"]) :is(
+  .codex-sheet-tab[aria-selected="true"],
+  .codex-focus-tab[aria-selected="true"],
+  .studio-tabs [role="tab"][aria-selected="true"],
+  .event-sheet-tab[aria-selected="true"],
+  .pro-tabs [role="tab"][aria-selected="true"],
+  .era-subtabs button[aria-selected="true"]
+) {
+  background-color: transparent;
+  background-image:
+    radial-gradient(ellipse 92% 84% at 50% 62%, rgba(78, 121, 167, 0.13) 0%, rgba(201, 142, 70, 0.09) 58%, transparent 100%);
+  color: #21120a;
+  border-bottom-color: #8c602a;
+}
+
+:root:not([data-theme="night"]) :is(
+  .codex-sheet-tab:hover,
+  .codex-focus-tab:hover,
+  .studio-tabs [role="tab"]:hover
+):not([aria-selected="true"]) {
+  background-image: radial-gradient(ellipse 88% 76% at 50% 60%, rgba(201, 142, 70, 0.09) 0%, transparent 82%);
+}
+
+/* 低动态模式全面守卫（同时响应用户显式开关 [data-motion="reduced"] 与系统偏好） */
+:root[data-motion="reduced"] *,
+:root[data-motion="reduced"] *::before,
+:root[data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 120ms !important;
+}
+:root[data-motion="reduced"] .codex-banner-dust,
+:root[data-motion="reduced"] .codex-banner-beam,
+:root[data-motion="reduced"] .codex-burst-node {
+  display: none !important;
+}
+:root[data-motion="reduced"] :is(.gallery-grid, .pro-poster-slot) > .gallery-poster,
+:root[data-motion="reduced"] :is(.gallery-grid, .pro-poster-slot) > .gallery-poster:is(:hover, :focus-visible),
+:root[data-motion="reduced"] .gallery-poster:hover .gallery-art img,
+:root[data-motion="reduced"] body.codex-modal-open .studio-layout {
+  transform: none !important;
+  filter: none !important;
+}
+:root[data-motion="reduced"] dialog.codex-dialog-enhanced {
+  --unroll: 1 !important;
+  --wash: 155% !important;
+  clip-path: none !important;
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+}
+:root[data-motion="reduced"] dialog.character-gallery-dialog .character-gallery-preview {
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+}
+:root[data-motion="reduced"] .studio-banner[data-codex-curtain="active"] > :not(.codex-banner-layer) {
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+}
+:root[data-motion="reduced"] .studio-banner[data-codex-curtain="active"] > .codex-banner-layer.codex-banner-art {
+  --sat: 1 !important;
+  --wash: 155% !important;
+  filter: var(--codex-banner-filter) !important;
+  -webkit-mask-image:
+    linear-gradient(90deg, transparent 0%, transparent 18%, rgba(0, 0, 0, 0.45) 44%, #000 68%, #000 94%, transparent 100%),
+    linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.35) 10%, #000 22%, #000 78%, rgba(0, 0, 0, 0.35) 90%, transparent 100%) !important;
+  -webkit-mask-composite: source-in !important;
+  mask-image:
+    linear-gradient(90deg, transparent 0%, transparent 18%, rgba(0, 0, 0, 0.45) 44%, #000 68%, #000 94%, transparent 100%),
+    linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.35) 10%, #000 22%, #000 78%, rgba(0, 0, 0, 0.35) 90%, transparent 100%) !important;
+  mask-composite: intersect !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .codex-night-aura,
+  .brand-seal > svg.codex-brand-sigil .sigil-outer,
+  .brand-seal > svg.codex-brand-sigil .sigil-inner,
+  .codex-banner-astrolabe .ring-cw,
+  .codex-banner-astrolabe .ring-ccw,
+  .codex-dialog-layer.codex-corner-stars .star-main,
+  .codex-dialog-layer.codex-corner-stars .star-sub1,
+  .codex-dialog-layer.codex-corner-stars .star-sub2 {
+    animation: none !important;
+  }
+  .codex-banner-dust,
+  .codex-banner-beam,
+  .codex-burst-node {
+    display: none !important;
+  }
+  :is(.gallery-grid, .pro-poster-slot) > .gallery-poster,
+  :is(.gallery-grid, .pro-poster-slot) > .gallery-poster:is(:hover, :focus-visible),
+  .gallery-poster:hover .gallery-art img,
+  body.codex-modal-open .studio-layout {
+    transform: none !important;
+    filter: none !important;
+  }
+  dialog.codex-dialog-enhanced {
+    --unroll: 1 !important;
+    --wash: 155% !important;
+    clip-path: none !important;
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+  }
+  dialog.character-gallery-dialog .character-gallery-preview {
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+  }
+  .studio-banner[data-codex-curtain="active"] > :not(.codex-banner-layer) {
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+  }
+  .studio-banner[data-codex-curtain="active"] > .codex-banner-layer.codex-banner-art {
+    --sat: 1 !important;
+    --wash: 155% !important;
+    filter: var(--codex-banner-filter) !important;
+    -webkit-mask-image:
+      linear-gradient(90deg, transparent 0%, transparent 18%, rgba(0, 0, 0, 0.45) 44%, #000 68%, #000 94%, transparent 100%),
+      linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.35) 10%, #000 22%, #000 78%, rgba(0, 0, 0, 0.35) 90%, transparent 100%) !important;
+    -webkit-mask-composite: source-in !important;
+    mask-image:
+      linear-gradient(90deg, transparent 0%, transparent 18%, rgba(0, 0, 0, 0.45) 44%, #000 68%, #000 94%, transparent 100%),
+      linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.35) 10%, #000 22%, #000 78%, rgba(0, 0, 0, 0.35) 90%, transparent 100%) !important;
+    mask-composite: intersect !important;
+  }
+}

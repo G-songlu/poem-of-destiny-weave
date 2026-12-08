@@ -1,0 +1,238 @@
+.tactics-lab {
+  --tactics-space: clamp(.85rem, 2.2vw, 1.35rem);
+  --tactics-columns: 2.5rem minmax(5.4rem, .68fr) minmax(10rem, 1.65fr) minmax(8rem, 1fr) minmax(8rem, 1fr) 8.65rem;
+  min-inline-size: 0;
+}
+.tactics-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: .55rem 1.5rem;
+  margin-block-end: 1.1rem;
+  padding-block: .25rem 1rem;
+  background: var(--destiny-page-rule) left bottom / 100% 1px no-repeat;
+}
+.tactics-heading > p { max-inline-size: 38ch; margin: 0; color: var(--destiny-muted); }
+.tactics-back { display: inline-flex; margin-block-end: .25rem; color: var(--destiny-gold); font-size: .88rem; }
+.tactics-form > fieldset {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--tactics-space);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.tactics-section {
+  min-inline-size: 0;
+  padding: var(--tactics-space);
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius);
+  background: var(--destiny-panel);
+}
+.tactics-section h2 { margin: 0 0 .7rem; font-size: 1.22rem; }
+.tactics-teams, .tactics-members, .tactics-actor-fields {
+  display: grid;
+  gap: .65rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.tactics-team {
+  --team-accent: var(--destiny-blue);
+  min-inline-size: 0;
+}
+.tactics-team[data-tactics-team="enemy"] { --team-accent: var(--destiny-red); }
+.tactics-team-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .45rem .55rem;
+  margin-block-end: .7rem;
+  padding: .35rem 0 .55rem;
+  border-block-end: 1px solid color-mix(in srgb, var(--team-accent) 45%, var(--destiny-line));
+}
+.tactics-team-heading h3 { margin: 0; color: var(--team-accent); font-size: 1rem; }
+.tactics-team-heading [data-tactics-size] { color: var(--destiny-muted); font-size: .82rem; font-variant-numeric: tabular-nums; }
+.tactics-team-heading > button { margin-inline-start: auto; }
+.tactics-form :is(button, input:not([type="checkbox"]), select), .tactics-roster input { min-block-size: 38px; }
+.tactics-form :is(input, select), .tactics-roster input { inline-size: 100%; text-overflow: ellipsis; }
+.tactics-members:has(.tactics-actor:only-child) { grid-template-columns: minmax(0, 1fr); }
+.tactics-members > p {
+  grid-column: 1 / -1;
+  min-block-size: 4rem;
+  margin: 0;
+  padding: .65rem;
+  border: 1px dashed var(--destiny-line);
+  border-radius: var(--destiny-radius-compact);
+}
+.tactics-actor {
+  display: grid;
+  gap: .65rem;
+  min-inline-size: 0;
+  padding: .65rem .75rem;
+  border: 1px solid var(--destiny-line);
+  border-radius: var(--destiny-radius-compact);
+  background: var(--destiny-surface);
+}
+.tactics-actor-heading { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .55rem; }
+.tactics-avatar { inline-size: 2.55rem; block-size: 2.55rem; }
+.tactics-actor-name h4 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.tactics-actor-name small, .tactics-choice small { display: block; color: var(--destiny-muted); font-size: .81rem; }
+.tactics-resources {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .3rem;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.tactics-resources > div {
+  --stat-color: var(--destiny-red);
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 .34rem;
+  min-inline-size: 0;
+  padding: .15rem .4rem;
+  border-radius: .35rem;
+  background: color-mix(in srgb, var(--stat-color) 9%, var(--destiny-input));
+  color: var(--stat-color);
+}
+.tactics-resources > [data-resource="MP"] { --stat-color: var(--destiny-blue); }
+.tactics-resources > [data-resource="SP"] { --stat-color: var(--destiny-green); }
+.tactics-resources dt { font-size: .7rem; font-weight: 650; }
+.tactics-resources dd { margin: 0; font-size: .86rem; overflow-wrap: anywhere; }
+.tactics-actor-fields .field { gap: .2rem; min-inline-size: 0; font-size: .82rem; }
+.tactics-actor-fields .field:only-child { grid-column: 1 / -1; max-inline-size: 9.5rem; }
+.tactics-actor-fields :is(input, select), .tactics-row select { padding: .3rem .42rem; font-size: .86rem; }
+.tactics-actor-fields input { font-variant-numeric: tabular-nums; }
+.tactics-form button.tactics-icon, .tactics-roster button.tactics-icon {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 2rem;
+  min-block-size: 2rem;
+  padding: 0;
+  border-color: transparent;
+  color: var(--destiny-gold);
+  background: transparent;
+  box-shadow: none;
+}
+.tactics-lab button.tactics-icon:hover:not(:disabled) { border-color: var(--destiny-hairline); background: var(--destiny-panel); }
+.tactics-lab button.tactics-icon:disabled { color: var(--destiny-muted); opacity: .45; }
+.tactics-icon svg { inline-size: 1.05rem; block-size: 1.05rem; pointer-events: none; }
+.tactics-rule { margin: -.3rem 0 .8rem; color: var(--destiny-muted); font-size: .88rem; }
+.tactics-tabs, .tactics-unit-tabs, .tactics-table-actions, [data-tactics-strategies] { display: flex; flex-wrap: wrap; gap: .4rem; }
+.tactics-tabs {
+  justify-content: space-between;
+  align-items: center;
+  padding-block-end: .5rem;
+  border-block-end: 1px solid var(--destiny-hairline);
+}
+.tactics-tabs [role="tab"], .tactics-unit-tabs > button {
+  min-inline-size: 5.25rem;
+  border-color: var(--destiny-line);
+  box-shadow: none;
+}
+.tactics-lab :is([role="tab"][aria-selected="true"], .tactics-unit-tabs button[aria-pressed="true"]) {
+  border-color: var(--destiny-gold-line);
+  background: var(--destiny-selected);
+  color: var(--destiny-bright);
+}
+.tactics-unit-tabs { margin-block: .6rem .45rem; }
+.tactics-unit-tabs:empty { display: none; }
+.tactics-unit-tabs span {
+  margin-inline-end: .35rem;
+  color: var(--destiny-muted);
+  font-size: .72rem;
+}
+.tactics-table-head, .tactics-row {
+  display: grid;
+  grid-template-columns: var(--tactics-columns);
+  align-items: center;
+  gap: .4rem;
+  padding-inline: .55rem;
+}
+.tactics-table-head { min-block-size: 2rem; color: var(--destiny-muted); font-size: .78rem; }
+.tactics-rows { display: grid; gap: .3rem; margin: 0; padding: 0; list-style: none; }
+.tactics-row {
+  padding-block: .33rem;
+  border: 1px solid var(--destiny-line);
+  border-radius: .5rem;
+  background: var(--destiny-surface);
+}
+.tactics-row[data-disabled] { background: var(--destiny-panel); }
+.tactics-row[data-disabled] .tactics-priority { color: var(--destiny-muted); }
+.tactics-row-field { min-inline-size: 0; }
+.tactics-row-field > span { display: none; }
+.tactics-priority {
+  color: var(--destiny-gold);
+  text-align: center;
+  font-size: .84rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.tactics-row-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: center;
+  justify-items: center;
+}
+.tactics-enabled { display: grid; place-items: center; min-inline-size: 2rem; min-block-size: 2rem; cursor: pointer; }
+.tactics-enabled input { inline-size: 1rem; block-size: 1rem; margin: 0; accent-color: var(--destiny-gold); }
+.tactics-table-actions { margin-block-start: .75rem; }
+.tactics-empty-table { margin: .6rem 0 0; }
+.tactics-run-fields {
+  display: grid;
+  align-items: end;
+  grid-template-columns: minmax(0, 1fr) minmax(8rem, .25fr) auto;
+  gap: .65rem;
+}
+.tactics-run-fields label { min-inline-size: 0; font-size: .87rem; }
+.tactics-status { margin: .4rem 0; }
+.tactics-status:empty { display: none; }
+.tactics-roster {
+  inline-size: min(35rem, calc(100vw - 1.25rem));
+  max-block-size: 84dvh;
+  padding: var(--tactics-space);
+  overflow: hidden;
+  border-radius: var(--destiny-radius);
+}
+.tactics-roster[open] { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); gap: .6rem; }
+.tactics-roster > header { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.tactics-roster h2 { margin: 0; font-size: 1.2rem; }
+.tactics-picker-count { margin: 0; }
+.tactics-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; padding: .17rem; overflow: auto; overscroll-behavior: contain; }
+.tactics-choices p { grid-column: 1 / -1; }
+.tactics-choices button.tactics-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  justify-items: start;
+  gap: .4rem;
+  min-inline-size: 0;
+  min-block-size: 3.55rem;
+  padding: .32rem .46rem;
+  border-color: var(--destiny-line);
+  background: var(--destiny-surface);
+  text-align: start;
+}
+.tactics-choices button.tactics-choice:hover { border-color: var(--destiny-gold-line); background: var(--destiny-selected); }
+.tactics-choice .tactics-avatar { inline-size: 2.15rem; block-size: 2.15rem; }
+@media (width < 1024px) {
+  .tactics-members { grid-template-columns: minmax(0, 1fr); }
+  .tactics-table-head { display: none; }
+  .tactics-row {
+    grid-template: "priority slot skill buttons" auto ". condition1 condition2 condition2" auto / 2rem minmax(6rem, .72fr) minmax(0, 1.3fr) 8.65rem;
+  }
+  .tactics-priority { grid-area: priority; }
+  .tactics-row-actions { grid-area: buttons; }
+  .tactics-slot { grid-area: slot; }
+  .tactics-skill { grid-area: skill; }
+  .tactics-condition-1 { grid-area: condition1; }
+  .tactics-condition-2 { grid-area: condition2; }
+  .tactics-row-field > span { display: block; margin-block-end: .15rem; color: var(--destiny-muted); font-size: .74rem; }
+}
+@media (width < 640px) {
+  .tactics-teams, .tactics-choices { grid-template-columns: minmax(0, 1fr); }
+  .tactics-team-heading > button { min-block-size: 44px; }
+  .tactics-row { grid-template: "priority slot buttons" auto "skill skill skill" auto "condition1 condition1 condition2" auto / 1.8rem minmax(0, 1fr) minmax(8.5rem, 1fr); }
+  .tactics-run-fields { grid-template-columns: minmax(0, 1fr); }
+  .tactics-run-fields > button { min-block-size: 44px; }
+}

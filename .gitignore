@@ -1,0 +1,57 @@
+# 本机玩家档案、构筑快照、缓存、密钥和导出
+/data/
+/dist/
+*.sqlite*
+*.db-journal
+*.bak.json
+*.pem
+*.key
+.env
+.env.*
+!.env.example
+
+# Python / Node
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.venv/
+venv/
+node_modules/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# unittest 和浏览器用例在 tests 下创建的隔离工作区
+/tests/.*/
+/tests/_tmp*
+/tests/.tmp*
+/tests/tmp*/
+/tests/wo[0-9][0-9]-*/
+/tests/authored-oc-*/
+/tests/clean-*/
+/tests/dossier-graph-*/
+/tests/mingding portable */
+/tests/release-backup-*/
+/tests/workshop-*/
+/tests/worldbook discovery */
+/test-results/
+/playwright-report/
+
+# 本地参考包、附件与临时归档
+/references/第三方工具/*.rar
+/.codex-attachments/
+/docs.zip
+*.tmp
+*.log
+
+# 编辑器与操作系统
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
+*.swp
+*~

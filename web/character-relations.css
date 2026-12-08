@@ -1,0 +1,1062 @@
+.character-relations {
+  container: relations / inline-size;
+  display: grid;
+  gap: .55rem;
+  margin-block: 1.15rem 1rem;
+  padding-block-start: .75rem;
+  border-block-start: 1px solid var(--destiny-line);
+  scroll-margin-block-start: 5rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.character-relations :is(h2, h3, p) { margin-block: 0; }
+.character-relations [hidden] { display: none; }
+.relation-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+}
+
+.relation-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem 1rem;
+}
+
+.relation-view-switch {
+  display: inline-flex;
+  gap: .45rem;
+  border-block-end: 1px solid var(--destiny-line);
+}
+
+.character-relations .relation-view-switch button {
+  min-block-size: 38px;
+  padding: .2rem .38rem;
+  border: 0;
+  border-block-end: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--destiny-muted);
+  box-shadow: none;
+  font-size: .82rem;
+}
+
+.character-relations .relation-view-switch button[aria-pressed="true"] {
+  border-block-end-color: var(--destiny-gold);
+  color: var(--destiny-heading);
+  font-weight: 680;
+}
+
+.character-relations .relation-fullscreen-open {
+  display: inline-flex;
+  align-items: center;
+  gap: .38rem;
+  min-block-size: 40px;
+  padding: .25rem .4rem;
+  border: 0;
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  background: transparent;
+  color: var(--destiny-gold);
+  box-shadow: none;
+  font-size: .82rem;
+  font-weight: 680;
+}
+
+.character-relations .relation-fullscreen-open:hover { background: var(--destiny-selected); }
+
+.character-relations .relation-hop-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: .36rem;
+  min-block-size: 34px;
+  padding: .22rem .72rem;
+  border: 1px solid var(--destiny-gold-line);
+  border-radius: var(--destiny-radius-pill);
+  background: color-mix(in srgb, var(--destiny-panel) 78%, transparent);
+  color: var(--destiny-gold);
+  box-shadow: none;
+  font-size: .8rem;
+  font-weight: 650;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.character-relations .relation-hop-toggle .relation-icon {
+  flex-basis: 15px;
+  inline-size: 15px;
+  block-size: 15px;
+}
+
+.character-relations .relation-hop-toggle:hover {
+  border-color: var(--destiny-gold);
+  background: color-mix(in srgb, var(--destiny-gold) 10%, var(--destiny-panel));
+  color: var(--destiny-heading);
+}
+
+.character-relations .relation-hop-toggle[aria-pressed="true"] {
+  border-color: var(--destiny-gold);
+  background: color-mix(in srgb, var(--destiny-gold) 15%, var(--destiny-panel));
+  color: var(--destiny-heading);
+}
+
+.relation-legend-slot,
+.relation-map-slot,
+.relation-compact-slot {
+  display: contents;
+}
+
+.relation-map, .relation-map-view {
+  display: grid;
+  gap: .5rem;
+  min-inline-size: 0;
+}
+
+.relation-map-stage {
+  position: relative;
+  isolation: isolate;
+  padding: .85rem clamp(.65rem, 2cqi, 1.4rem);
+  border: 1px solid var(--destiny-line);
+  border-radius: var(--destiny-radius);
+  background: var(--destiny-surface);
+}
+
+.relation-map-lanes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: clamp(4.7rem, 10cqi, 6.6rem);
+  max-inline-size: 58rem;
+  margin-inline: auto;
+}
+
+.relation-map-view .relation-map-stage:not([data-arrangement]):not(:has(.relation-map-cast > *)) .relation-map-lanes {
+  max-inline-size: 30rem;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+}
+
+.relation-map-stage[data-single] { inline-size: 100%; max-inline-size: 35rem; }
+.relation-map-stage[data-single] .relation-map-lanes { gap: 4.5rem; }
+.relation-map-view .relation-map-stage[data-single] .relation-map-lanes { max-inline-size: none; }
+.relation-map-stage[data-single] .relation-node-group > h3 { display: none; }
+
+.relation-map-lane { display: grid; gap: .8rem; min-inline-size: 0; }
+:is(.relation-map-direct, .relation-map-events, .relation-map-cast):empty { display: none; }
+.relation-node-group { display: grid; gap: .4rem; min-inline-size: 0; }
+.relation-node-group > h3 {
+  padding-inline: .18rem;
+  color: var(--destiny-muted);
+  font: 660 .78rem/1.4 var(--destiny-body);
+}
+
+.character-relations .relation-node {
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: .52rem;
+  min-block-size: 44px;
+  min-inline-size: 0;
+  padding: .27rem .48rem;
+  border: 1px solid var(--destiny-gold-line);
+  border-radius: var(--destiny-radius-card, 2px);
+  background: var(--destiny-panel);
+  color: var(--destiny-text);
+  box-shadow: none;
+  text-align: start;
+  text-decoration: none;
+  line-height: 1.35;
+  cursor: pointer;
+}
+.character-relations .relation-node[data-subject] {
+  cursor: default;
+}
+
+.character-relations .relation-node[data-subject] {
+  background: var(--destiny-selected);
+  padding-block: .4rem;
+  color: var(--destiny-heading);
+}
+.character-relations .relation-node[data-kind="event"] {
+  border-color: var(--destiny-blue);
+  color: var(--destiny-blue);
+}
+.character-relations .relation-node[data-kind="uncertain"] { border-style: dashed; }
+.character-relations .relation-node[data-hop="2"] {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--destiny-gold-line) 76%, transparent);
+  background: color-mix(in srgb, var(--destiny-panel) 84%, var(--destiny-surface));
+  opacity: .92;
+  animation: relation-second-hop-in 200ms ease-out both;
+}
+.character-relations .relation-node[data-hop="2"] .relation-node-label strong {
+  font-size: .83rem;
+  font-weight: 620;
+}
+.character-relations .relation-node[data-hop="2"]:is(:hover, [aria-pressed="true"]) {
+  border-style: solid;
+  border-color: var(--destiny-gold);
+  opacity: 1;
+}
+@keyframes relation-second-hop-in {
+  from { opacity: 0; }
+  to { opacity: .92; }
+}
+.character-relations :is(a, button).relation-node:is(:hover, [aria-pressed="true"]) {
+  border-color: var(--destiny-focus);
+  background: var(--destiny-selected);
+}
+
+.relation-node-label { min-inline-size: 0; }
+.relation-node-label strong { display: block; font-size: .87rem; text-wrap: pretty; overflow-wrap: anywhere; }
+.relation-node-label small { display: block; color: var(--destiny-muted); font-size: .74rem; }
+.relation-node[data-subject] .relation-node-label strong { font: 700 .98rem/1.35 var(--destiny-serif); }
+
+.relation-node-portrait {
+  position: relative;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  overflow: hidden;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  background: var(--destiny-selected);
+  color: var(--destiny-bright);
+  font: 700 .95rem/1 var(--destiny-serif);
+}
+
+.relation-node[data-subject] .relation-node-portrait { inline-size: 38px; block-size: 38px; }
+.relation-node[data-kind="event"] .relation-node-portrait {
+  background: var(--destiny-surface);
+  color: var(--destiny-blue);
+}
+
+.relation-node-portrait img {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+.relation-node-portrait img[data-crop="top"] { object-position: center 18%; }
+.relation-icon {
+  display: block;
+  flex: 0 0 20px;
+  inline-size: 20px;
+  block-size: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.character-relations :is(a.relation-node, button.relation-node, .relation-line-control, .relation-fullscreen-open,
+  .relation-hop-toggle, .relation-compact-label, .relation-graph-control, .relation-view-switch button):focus-visible {
+  outline: 2px solid var(--destiny-focus);
+  outline-offset: 2px;
+}
+
+.relation-lines, .relation-line-controls { position: absolute; inset: 0; pointer-events: none; }
+.relation-lines { inline-size: 100%; block-size: 100%; }
+.relation-lines [data-line-id] {
+  fill: none;
+  stroke: var(--destiny-gold-line);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.relation-lines path[data-kind="event"] { stroke: var(--destiny-blue); stroke-dasharray: 5 4; opacity: .82; }
+.relation-lines path[data-kind="second-hop"] {
+  stroke: color-mix(in srgb, var(--destiny-gold) 68%, var(--destiny-muted));
+  stroke-dasharray: 3 3;
+  stroke-width: 1.3;
+  opacity: .76;
+}
+.relation-lines path[data-selected] { stroke-width: 2.5; opacity: 1; }
+.relation-lines path[data-kind="second-hop"][data-selected] { stroke: var(--destiny-gold); }
+.relation-lines path:has(+ .relation-line-hit:hover) { stroke-width: 2.5; opacity: 1; }
+.relation-line-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 13;
+  vector-effect: non-scaling-stroke;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.relation-line-controls { z-index: 1; }
+.character-relations .relation-line-control {
+  pointer-events: auto;
+  position: absolute;
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  inline-size: max-content;
+  min-inline-size: 44px;
+  min-block-size: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--destiny-radius-pill);
+  background: transparent;
+  box-shadow: none;
+  color: var(--destiny-gold);
+}
+
+.relation-line-control span {
+  max-inline-size: 16ch;
+  padding: .2rem .36rem;
+  border: 1px solid var(--destiny-gold-line);
+  border-radius: var(--destiny-radius-pill);
+  background: var(--destiny-panel);
+  font-size: .75rem;
+  line-height: 1.15;
+  font-weight: 680;
+  font-variant-numeric: tabular-nums;
+}
+
+.character-relations .relation-line-control[data-kind="event"] { color: var(--destiny-blue); }
+.relation-line-control[data-kind="event"] span { border-color: var(--destiny-blue); }
+.character-relations .relation-line-control[data-kind="second-hop"] { color: var(--destiny-muted); }
+.relation-line-control[data-kind="second-hop"] span {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--destiny-gold-line) 76%, transparent);
+  background: color-mix(in srgb, var(--destiny-panel) 90%, transparent);
+  font-size: .71rem;
+  font-weight: 600;
+}
+.relation-line-control[data-kind="second-hop"]:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  color: var(--destiny-heading);
+}
+.relation-line-control[data-kind="second-hop"]:is(:hover, :focus-visible, [aria-pressed="true"]) span {
+  border-style: solid;
+  border-color: var(--destiny-gold);
+}
+.relation-line-control:is(:hover, :focus-visible, [aria-pressed="true"]) span { background: var(--destiny-selected); }
+
+.relation-inspector {
+  display: grid;
+  gap: .4rem;
+  padding: .8rem 1rem;
+  border: 1px solid var(--destiny-line);
+  border-radius: var(--destiny-radius-compact);
+  background: var(--destiny-panel);
+}
+
+.relation-inspector-heading { scroll-margin-block: 3rem; }
+.relation-inspector-heading h3 { font-size: 1rem; color: var(--destiny-heading); }
+.relation-inspector .relation-evidence { border-block-start: 1px solid var(--destiny-line); padding-block-start: .36rem; }
+.relation-announce { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+.relation-unresolved-events { justify-self: start; }
+.relation-unresolved-details {
+  padding: .55rem .8rem;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-compact);
+  background: var(--destiny-surface);
+}
+.relation-unresolved-details > summary {
+  cursor: pointer;
+  color: var(--destiny-gold);
+  font-size: .85rem;
+  font-weight: 650;
+}
+.relation-unresolved-details[open] > summary { margin-block-end: .55rem; }
+.relation-list { display: grid; gap: .85rem; }
+.relation-group { display: grid; gap: .45rem; min-inline-size: 0; }
+.relation-group h3 { color: var(--destiny-heading); font-size: .94rem; }
+.relation-status { color: var(--destiny-muted); }
+.relation-edges { display: grid; gap: .45rem; margin: 0; padding: 0; list-style: none; }
+
+.relation-edge {
+  display: grid;
+  gap: .2rem;
+  padding: .62rem .8rem;
+  border: 1px solid var(--destiny-line);
+  border-radius: var(--destiny-radius-compact);
+  background: var(--destiny-panel);
+  min-inline-size: 0;
+}
+
+.relation-edge-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: .15rem .65rem; }
+.relation-edge-heading > :first-child { color: var(--destiny-heading); font-weight: 680; }
+.relation-direction, .relation-locator, .relation-candidate-note { color: var(--destiny-muted); font-size: .8rem; }
+.relation-unresolved { color: var(--destiny-amber); font-size: .81rem; }
+.relation-event-link { font-size: .87rem; }
+
+.relation-evidence > summary {
+  padding-block: .18rem;
+  color: var(--destiny-muted);
+  font-size: .86rem;
+  cursor: pointer;
+  transition: color 160ms ease;
+}
+.relation-evidence > summary:hover { color: var(--destiny-heading); }
+.relation-evidence[open] > summary { margin-block-end: .45rem; color: var(--destiny-heading); }
+.relation-evidence > a { display: inline-flex; align-items: center; gap: .32rem; margin-block: .25rem; font-size: .85rem; }
+.relation-quote {
+  margin-block: .38rem;
+  padding: .48rem .74rem;
+  border: 1px solid color-mix(in srgb, var(--destiny-gold-line) 56%, transparent);
+  border-inline-start: 2px solid var(--destiny-gold-line);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--destiny-surface) 82%, transparent);
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+.relation-quote blockquote { margin: .18rem 0 0; color: var(--destiny-text); white-space: pre-wrap; font-size: .89rem; line-height: 1.62; }
+.relation-candidates { margin: .25rem 0; padding-inline-start: 1.3rem; color: var(--destiny-muted); font-size: .85rem; }
+
+/* ☽ 夜间星穹深空质感：彻底去除关系证据区不透明塑料蓝底，改用星穹微透底 + 细金描边 */
+:root[data-theme="night"] .relation-inspector {
+  border: 1px solid rgba(226, 189, 122, 0.22);
+  border-radius: var(--destiny-radius-card, 2px);
+  background:
+    radial-gradient(ellipse 72% 48% at 92% 0%, rgba(92, 106, 196, 0.14) 0%, transparent 66%),
+    rgba(12, 18, 38, 0.72);
+  box-shadow: 0 10px 26px rgba(2, 5, 16, 0.26), inset 0 1px 0 rgba(250, 227, 168, 0.08);
+}
+:root[data-theme="night"] .relation-inspector .relation-evidence,
+:root[data-theme="night"] .relation-compact-evidence {
+  border-block-start-color: rgba(226, 189, 122, 0.16);
+}
+:root[data-theme="night"] .relation-edge,
+:root[data-theme="night"] .relation-compact-row,
+:root[data-theme="night"] .relation-unresolved-details {
+  border-color: rgba(226, 189, 122, 0.18);
+  background: rgba(14, 21, 44, 0.68);
+  box-shadow: inset 0 1px 0 rgba(250, 227, 168, 0.06);
+}
+:root[data-theme="night"] .relation-quote {
+  border: 1px solid rgba(226, 189, 122, 0.20);
+  border-inline-start: 2px solid rgba(226, 189, 122, 0.52);
+  border-radius: 6px;
+  background: rgba(14, 21, 44, 0.72);
+  box-shadow: inset 0 1px 0 rgba(250, 227, 168, 0.06);
+}
+:root[data-theme="night"] .relation-quote:hover {
+  border-color: rgba(226, 189, 122, 0.34);
+  background: rgba(18, 27, 54, 0.80);
+}
+:root[data-theme="night"] .relation-evidence > a,
+:root[data-theme="night"] .relation-evidence a.studio-action,
+:root[data-theme="night"] .relation-inspector-actions :is(a, button) {
+  border: 1px solid rgba(226, 189, 122, 0.24);
+  border-radius: 6px;
+  background: rgba(14, 21, 44, 0.64);
+  color: var(--codex-gold-bright, #fae3a8);
+  transition: border-color 180ms ease, background 180ms ease, color 180ms ease, box-shadow 180ms ease;
+}
+:root[data-theme="night"] .relation-evidence > a:hover,
+:root[data-theme="night"] .relation-evidence a.studio-action:hover,
+:root[data-theme="night"] .relation-inspector-actions :is(a, button):hover {
+  border-color: rgba(226, 189, 122, 0.56);
+  background: rgba(226, 189, 122, 0.14);
+  color: #fff6dc;
+  box-shadow: 0 0 12px -4px rgba(226, 189, 122, 0.30);
+}
+
+/* ☀ 日间温润棉纸质感：羊皮微透底 + 古铜金细线 */
+:root:not([data-theme="night"]) .relation-inspector {
+  border: 1px solid rgba(140, 96, 42, 0.22);
+  border-radius: var(--destiny-radius-card, 2px);
+  background: linear-gradient(180deg, rgba(253, 249, 241, 0.88), rgba(246, 239, 226, 0.78));
+  box-shadow: 0 6px 18px rgba(74, 52, 28, 0.06), inset 0 1px 0 rgba(255, 254, 250, 0.88);
+}
+:root:not([data-theme="night"]) .relation-quote {
+  border: 1px solid rgba(140, 96, 42, 0.20);
+  border-inline-start: 2px solid rgba(140, 96, 42, 0.52);
+  border-radius: 6px;
+  background: rgba(244, 236, 221, 0.74);
+  box-shadow: inset 0 1px 0 rgba(255, 254, 250, 0.76);
+}
+:root:not([data-theme="night"]) .relation-quote:hover {
+  border-color: rgba(140, 96, 42, 0.36);
+  background: rgba(241, 231, 213, 0.88);
+}
+
+.relation-compact-map { display: none; min-inline-size: 0; }
+.relation-compact-group { display: grid; gap: .4rem; min-inline-size: 0; }
+.relation-compact-group h3 {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  color: var(--destiny-heading);
+  font: 700 .95rem/1.4 var(--destiny-serif);
+}
+.relation-compact-group h3::after {
+  content: "";
+  flex: 1;
+  block-size: 1px;
+  background: var(--destiny-line);
+}
+.relation-compact-group h4 { margin: .2rem 0 0; color: var(--destiny-muted); font-size: .78rem; }
+.relation-compact-rows { display: grid; gap: .35rem; margin: 0; padding: 0; list-style: none; }
+.relation-compact-row {
+  --relation-accent: var(--destiny-gold);
+  --relation-accent-line: var(--destiny-gold-line);
+  min-inline-size: 0;
+  border: 1px solid var(--destiny-line);
+  border-inline-start: 2px solid var(--relation-accent-line);
+  border-radius: var(--destiny-radius-card, 2px);
+  background: var(--destiny-panel);
+}
+.relation-compact-row[data-kind="event"] {
+  --relation-accent: var(--destiny-blue);
+  --relation-accent-line: color-mix(in srgb, var(--destiny-blue) 64%, transparent);
+}
+.relation-compact-row[data-kind="second-hop"] {
+  --relation-accent: color-mix(in srgb, var(--destiny-gold) 78%, var(--destiny-muted));
+  --relation-accent-line: color-mix(in srgb, var(--destiny-gold-line) 72%, transparent);
+  border-inline-start-style: dashed;
+}
+.relation-compact-row-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(40%);
+  align-items: center;
+  gap: .35rem;
+  padding: .21rem .4rem;
+}
+.character-relations .relation-compact-row .relation-node {
+  border-color: transparent;
+  background: transparent;
+  padding-inline: .3rem;
+}
+.character-relations .relation-compact-row a.relation-node:hover {
+  border-color: transparent;
+  background: var(--destiny-selected);
+}
+.character-relations .relation-compact-label {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: .35rem;
+  background: transparent;
+  color: var(--relation-accent);
+  box-shadow: none;
+  font-size: .75rem;
+  font-weight: 680;
+  line-height: 1.3;
+  text-align: center;
+}
+.relation-compact-label span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .37rem;
+  padding: .24rem .48rem;
+  border: 1px solid var(--relation-accent-line);
+  border-radius: var(--destiny-radius-pill);
+}
+.relation-compact-label span::after {
+  content: "";
+  flex: 0 0 .34rem;
+  block-size: .34rem;
+  border-inline-end: 1px solid currentColor;
+  border-block-end: 1px solid currentColor;
+  transform: translateY(-.1rem) rotate(45deg);
+}
+.relation-compact-label[aria-expanded="true"] span::after { transform: translateY(.1rem) rotate(225deg); }
+.relation-compact-label:is([aria-expanded="true"], :hover) span { background: var(--destiny-selected); }
+.relation-compact-evidence { margin-inline: .75rem; padding-block: .42rem .65rem; border-block-start: 1px solid var(--destiny-line); }
+.relation-compact-evidence .relation-evidence + .relation-evidence { margin-block-start: .45rem; }
+
+@container relations (max-width: 639px) {
+  .relation-toolbar-actions { inline-size: 100%; justify-content: flex-end; gap: .35rem .6rem; }
+  .relation-map-view .relation-map { display: none; }
+  .relation-compact-map { display: grid; gap: .85rem; }
+}
+
+@media (max-width: 639px) {
+  .relation-map-view .relation-map { display: none; }
+  .relation-compact-map { display: grid; gap: .85rem; }
+}
+
+@media (max-width: 580px) {
+  .character-relations { margin-inline: 0; }
+  .relation-edge { padding-inline: .65rem; }
+  .relation-event-link { flex-basis: 100%; }
+}
+
+:root:has(.relation-fullscreen-dialog[open]) { overflow: hidden; }
+.relation-fullscreen-dialog {
+  position: fixed;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  max-inline-size: none;
+  max-block-size: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 0;
+  color: var(--destiny-text);
+}
+.relation-fullscreen-dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+
+.relation-graph-header {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 .55rem;
+  padding: max(.35rem, env(safe-area-inset-top)) max(.6rem, env(safe-area-inset-right)) .35rem max(.75rem, env(safe-area-inset-left));
+  background: color-mix(in srgb, var(--destiny-panel) 94%, transparent);
+}
+.relation-graph-header h3 { color: var(--destiny-heading); font: 700 clamp(1rem, 3vw, 1.36rem)/1.35 var(--destiny-serif); }
+.relation-graph-tools { display: flex; align-items: center; flex-wrap: wrap; gap: .15rem; }
+.relation-graph-tools .relation-hop-toggle { margin-inline-end: .45rem; }
+.relation-graph-scale {
+  min-inline-size: 4ch;
+  margin-inline-end: .35rem;
+  color: var(--destiny-muted);
+  text-align: end;
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+}
+.character-relations .relation-graph-control {
+  position: relative;
+  display: grid;
+  flex: 0 0 44px;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  background: transparent;
+  color: var(--destiny-gold);
+  box-shadow: none;
+}
+.character-relations .relation-graph-control:hover { background: var(--destiny-selected); }
+.relation-graph-control:is(:hover, :focus-visible)::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  inset-block-start: calc(100% + .18rem);
+  inset-inline-start: 50%;
+  z-index: 1;
+  inline-size: max-content;
+  padding: .27rem .48rem;
+  transform: translateX(-50%);
+  pointer-events: none;
+  border: 1px solid var(--destiny-gold-line);
+  border-radius: .28rem;
+  background: var(--destiny-panel);
+  color: var(--destiny-text);
+  font: 500 .78rem/1.3 var(--destiny-body);
+}
+.relation-graph-tools .relation-graph-control:last-child::after,
+.relation-fullscreen-evidence-head .relation-graph-control::after { inset-inline: auto 0; transform: none; }
+
+.relation-graph-viewport {
+  position: relative;
+  isolation: isolate;
+  min-inline-size: 0;
+  overflow: clip;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  background:
+    radial-gradient(ellipse at center, transparent, var(--destiny-canvas) 86%),
+    radial-gradient(circle, var(--destiny-gold-line) 1px, transparent 1px) 0 0 / 24px 24px,
+    var(--destiny-canvas);
+}
+.relation-graph-viewport[data-panning], .relation-graph-viewport[data-panning] * { cursor: grabbing; }
+.relation-graph-world { position: absolute; inset: 0 auto auto 0; inline-size: 50rem; transform-origin: 0 0; }
+.relation-graph-world[data-has-second-hop] { inline-size: 66rem; }
+.relation-graph-world .relation-map-stage {
+  max-inline-size: none;
+  padding: 1rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.relation-graph-world .relation-map-stage .relation-map-lanes {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5.5rem;
+  max-inline-size: none;
+}
+.relation-graph-hint {
+  position: absolute;
+  inset-inline: max(.65rem, env(safe-area-inset-left)) max(.65rem, env(safe-area-inset-right));
+  inset-block-end: max(.55rem, env(safe-area-inset-bottom));
+  pointer-events: none;
+  color: var(--destiny-muted);
+  font: 500 .76rem/1.4 var(--destiny-body);
+  text-align: center;
+}
+
+.relation-fullscreen-evidence {
+  position: absolute;
+  z-index: 2;
+  inset: auto max(.65rem, env(safe-area-inset-right)) max(.65rem, env(safe-area-inset-bottom)) max(.65rem, env(safe-area-inset-left));
+  max-inline-size: 48rem;
+  max-block-size: 43%;
+  margin-inline: auto;
+  padding: .25rem .8rem .75rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-color: var(--destiny-gold-line);
+  background: color-mix(in srgb, var(--destiny-panel) 96%, transparent);
+  box-shadow: 0 10px 32px rgb(0 0 0 / .28);
+}
+.relation-fullscreen-evidence-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .3rem;
+}
+.relation-fullscreen-evidence-head h3 { color: var(--destiny-heading); font: 700 1rem/1.4 var(--destiny-serif); }
+
+.relation-map-stage[data-arrangement="orbit"] {
+  --node-width: clamp(6.4rem, 14cqi, 9rem);
+  min-height: var(--orbit-height);
+  width: 100%;
+  height: clamp(265px, 46cqi, 520px);
+  box-sizing: border-box;
+  padding: 0;
+}
+.relation-map-stage[data-arrangement="orbit"][data-has-second-hop="true"] {
+  --node-width: clamp(5.8rem, 12cqi, 8.2rem);
+  height: clamp(430px, 58cqi, 620px);
+}
+.relation-map-view .relation-map-stage[data-arrangement="orbit"] {
+  background: radial-gradient(ellipse at center, var(--destiny-selected), transparent 70%), var(--destiny-surface);
+}
+.relation-map-view .relation-map-stage[data-arrangement="orbit"][data-has-second-hop="true"] {
+  background:
+    radial-gradient(ellipse 34% 34% at center, transparent 97%, color-mix(in srgb, var(--destiny-gold-line) 28%, transparent) 98%, transparent 100%),
+    radial-gradient(ellipse 58% 56% at center, transparent 98%, color-mix(in srgb, var(--destiny-gold-line) 20%, transparent) 99%, transparent 100%),
+    radial-gradient(ellipse at center, var(--destiny-selected), transparent 70%),
+    var(--destiny-surface);
+}
+.relation-graph-world .relation-map-stage[data-arrangement="orbit"] {
+  --node-width: 9rem;
+  height: 26rem;
+}
+.relation-graph-world[data-has-second-hop] .relation-map-stage[data-arrangement="orbit"] {
+  --node-width: 8.6rem;
+  height: 40rem;
+}
+.relation-map-stage[data-arrangement="orbit"] .relation-map-lanes { position: absolute; inset: 0; max-inline-size: none; }
+.relation-map-stage[data-arrangement="orbit"] .relation-node {
+  position: absolute;
+  width: var(--node-width);
+  box-sizing: border-box;
+  left: calc(50% + var(--orbit-x, 0) * (50% - var(--node-width) / 2 - 1rem));
+  top: calc(50% + var(--orbit-y, 0) * (50% - 2.5rem));
+  transform: translate(-50%, -50%);
+}
+.relation-map-stage[data-arrangement="orbit"] .relation-node[data-hop="2"] {
+  width: calc(var(--node-width) * .94);
+}
+.relation-map-stage[data-arrangement="orbit"] .relation-lines [data-line-id] {
+  stroke: var(--destiny-gold); opacity: .72; stroke-width: 1.6;
+}
+.relation-map-stage[data-arrangement="orbit"] .relation-lines path[data-kind="peer"] {
+  stroke: var(--destiny-blue); stroke-dasharray: 5 3; opacity: .95;
+}
+.relation-map-stage[data-arrangement="orbit"] .relation-lines path[data-kind="second-hop"] {
+  stroke: color-mix(in srgb, var(--destiny-gold) 68%, var(--destiny-muted));
+  stroke-dasharray: 3 3;
+  stroke-width: 1.3;
+  opacity: .74;
+}
+.relation-map-stage[data-arrangement="orbit"] .relation-lines path[data-selected] { stroke-width: 3; opacity: 1; }
+.relation-line-control[data-kind="peer"] span { color: var(--destiny-blue); border-color: var(--destiny-blue); }
+.relation-map-stage[data-arrangement="orbit"] .relation-line-control span {
+  display: block; max-inline-size: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.relation-legend { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; align-items: center; color: var(--destiny-muted); font-size: .8rem; }
+.relation-legend span::before { content: ""; display: inline-block; width: 1.5rem; margin-right: .35rem; vertical-align: middle; border-top: 2px solid var(--destiny-gold); }
+.relation-legend .relation-legend-peer::before { border-top: 2px dashed var(--destiny-blue); }
+.relation-legend .relation-legend-second::before { border-top: 2px dotted color-mix(in srgb, var(--destiny-gold) 74%, var(--destiny-muted)); }
+
+.relation-map-stage[data-arrangement="orbit"] a.relation-node > .relation-icon { display: none; }
+
+/* ==================== WO-64 支线 C：双击漫游面包屑 · 世界线切换 · 异构节点诚实提示 ==================== */
+
+.relation-toolbar-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.relation-worldline-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: .38rem;
+  color: var(--destiny-muted);
+  font-size: .78rem;
+  font-weight: 600;
+}
+
+.relation-worldline-select {
+  min-block-size: 32px;
+  max-inline-size: 14rem;
+  padding: .18rem .52rem;
+  border: 1px solid var(--destiny-gold-line);
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  background: var(--destiny-input);
+  color: var(--destiny-text);
+  font: 600 .78rem/1.3 var(--destiny-body);
+}
+
+.relation-breadcrumb-slot[hidden],
+.relation-notice-slot[hidden] {
+  display: none;
+}
+
+.relation-roam-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem .55rem;
+  padding: .34rem .55rem;
+  border: 1px solid var(--destiny-hairline);
+  border-inline-start: 2px solid var(--destiny-gold);
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: color-mix(in srgb, var(--destiny-panel) 84%, transparent);
+}
+
+.relation-roam-origin-btn {
+  min-block-size: 28px;
+  padding: .14rem .56rem;
+  font-size: .78rem;
+  white-space: nowrap;
+}
+
+.relation-roam-trail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .2rem .32rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: .82rem;
+}
+
+.relation-roam-trail > li {
+  display: inline-flex;
+  align-items: center;
+  gap: .32rem;
+}
+
+.relation-roam-crumb {
+  margin: 0;
+  padding: .12rem .34rem;
+  border: 0;
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  background: transparent;
+  box-shadow: none;
+  color: var(--destiny-gold);
+  font: 600 .82rem/1.35 var(--destiny-body);
+  cursor: pointer;
+}
+
+.relation-roam-crumb:is(:hover, :focus-visible) {
+  background: var(--destiny-selected);
+  color: var(--destiny-heading);
+}
+
+.relation-roam-current {
+  color: var(--destiny-heading);
+  font-weight: 700;
+}
+
+.relation-roam-sep {
+  color: var(--destiny-muted);
+  opacity: .72;
+}
+
+.relation-focus-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .45rem .75rem;
+  padding: .52rem .78rem;
+  border: 1px solid var(--destiny-hairline);
+  border-inline-start: 3px solid var(--destiny-gold);
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: color-mix(in srgb, var(--destiny-gold) 7%, var(--destiny-panel));
+  color: var(--destiny-text);
+  font-size: .84rem;
+  line-height: 1.5;
+}
+
+.relation-focus-notice.relation-event-notice {
+  border-inline-start-color: var(--destiny-blue);
+  background: color-mix(in srgb, var(--destiny-blue) 8%, var(--destiny-panel));
+}
+
+.relation-inspector-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem .55rem;
+  padding-block: .22rem .35rem;
+}
+
+.relation-roam-btn,
+.relation-open-card-btn {
+  min-block-size: 32px;
+  padding: .2rem .64rem;
+  font-size: .8rem;
+}
+
+.relation-roam-btn .relation-icon,
+.relation-open-card-btn .relation-icon {
+  flex-basis: 15px;
+  inline-size: 15px;
+  block-size: 15px;
+}
+
+.relation-inline-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: .12rem .48rem;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  font-size: .74rem;
+  font-weight: 600;
+  color: var(--destiny-muted);
+  background: var(--destiny-surface);
+}
+
+.relation-inline-badge--unindexed {
+  border-style: dashed;
+  color: var(--destiny-amber);
+}
+
+.relation-inline-badge--event {
+  border-color: color-mix(in srgb, var(--destiny-blue) 52%, transparent);
+  color: var(--destiny-blue);
+}
+
+.relation-graph-head-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem .75rem;
+  min-inline-size: 0;
+}
+
+.relation-fs-breadcrumb-slot .relation-roam-breadcrumb {
+  padding: .2rem .45rem;
+}
+
+.relation-fs-actions:empty {
+  display: none;
+}
+
+/* 全屏弹窗挂在 document.body 时仍保持一致的按钮与节点样式 */
+.relation-fullscreen-dialog .relation-node {
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: .52rem;
+  min-block-size: 44px;
+  min-inline-size: 0;
+  padding: .27rem .48rem;
+  border: 1px solid var(--destiny-gold-line);
+  border-radius: var(--destiny-radius-card, 2px);
+  background: var(--destiny-panel);
+  color: var(--destiny-text);
+  box-shadow: none;
+  text-align: start;
+  text-decoration: none;
+  line-height: 1.35;
+  cursor: pointer;
+}
+.relation-fullscreen-dialog .relation-node[data-subject] {
+  background: var(--destiny-selected);
+  padding-block: .4rem;
+  color: var(--destiny-heading);
+  cursor: default;
+}
+.relation-fullscreen-dialog .relation-node[data-kind="event"] {
+  border-color: var(--destiny-blue);
+  color: var(--destiny-blue);
+}
+.relation-fullscreen-dialog .relation-node[data-kind="uncertain"] { border-style: dashed; }
+.relation-fullscreen-dialog .relation-node[data-hop="2"] {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--destiny-gold-line) 76%, transparent);
+  background: color-mix(in srgb, var(--destiny-panel) 84%, var(--destiny-surface));
+  opacity: .92;
+}
+.relation-fullscreen-dialog .relation-node:not([data-subject]):is(:hover, [aria-pressed="true"]) {
+  border-color: var(--destiny-focus);
+  background: var(--destiny-selected);
+}
+.relation-fullscreen-dialog .relation-line-control {
+  pointer-events: auto;
+  position: absolute;
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  inline-size: max-content;
+  min-inline-size: 44px;
+  min-block-size: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--destiny-radius-pill);
+  background: transparent;
+  box-shadow: none;
+  color: var(--destiny-gold);
+}
+.relation-fullscreen-dialog .relation-graph-control {
+  position: relative;
+  display: grid;
+  flex: 0 0 44px;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  background: transparent;
+  color: var(--destiny-gold);
+  box-shadow: none;
+}
+.relation-fullscreen-dialog .relation-graph-control:hover { background: var(--destiny-selected); }
+.relation-fullscreen-dialog .relation-hop-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: .36rem;
+  min-block-size: 34px;
+  padding: .22rem .72rem;
+  border: 1px solid var(--destiny-gold-line);
+  border-radius: var(--destiny-radius-pill);
+  background: color-mix(in srgb, var(--destiny-panel) 78%, transparent);
+  color: var(--destiny-gold);
+  box-shadow: none;
+  font-size: .8rem;
+  font-weight: 650;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.relation-fullscreen-dialog .relation-hop-toggle[aria-pressed="true"] {
+  border-color: var(--destiny-gold);
+  background: color-mix(in srgb, var(--destiny-gold) 15%, var(--destiny-panel));
+  color: var(--destiny-heading);
+}

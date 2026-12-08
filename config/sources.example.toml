@@ -1,0 +1,26 @@
+# 命定织谱来源配置模板（酒馆原件全程只读，绝不写入或修改原件）
+# 复制为同目录下的 sources.toml 后，仅填写下面 1 行 live_data_root 即可开箱：
+# 命定织谱会自动发现官方角色卡与内嵌世界书、settings.json、OpenAI Settings 预设、chats 存档与 User Avatars 人设头像。
+
+[tavern]
+# 原版 SillyTavern 默认用户目录示例（按你本机实际目录修改）：
+live_data_root = 'D:\SillyTavern\data\default-user'
+# 如使用 TauriTavern，可替换为类似下面的用户目录路径：
+# live_data_root = 'C:\Users\<你的用户名>\AppData\Roaming\com.tauritavern.client\data\default-user'
+mode = "readonly"
+
+[sources]
+# 以下各项均为可选项；默认留空即可自动发现。
+# 仅在需要显式指定某本世界书、预设配置或存档时，再取消对应行注释：
+# official_worldbook = 'characters\v4.3.4.png'
+# candlc_framework = 'worlds\更复杂与全面的战斗协议.json'
+# primary_dlc = 'worlds\DLC合集.json'
+# database_worldbook = 'worlds\数据库.json'
+# summary_worldbook = 'worlds\总结世界书.json'
+# chats_dir = 'chats\命定之诗与黄昏之歌v4.3'
+# primary_chat = 'chats\命定之诗与黄昏之歌v4.3\当前存档.jsonl'
+# settings_file = 'settings.json'
+
+[protected_oc]
+lock_local_native = true
+protected_names = []

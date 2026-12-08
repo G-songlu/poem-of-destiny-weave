@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="960" viewBox="0 0 1440 960">
+  <g fill="none" stroke="#d4b072" stroke-opacity="0.145">
+    <path d="M160 0 C520 260, 1180 620, 160 960" stroke-width="0.95"/>
+    <path d="M1260 0 C900 310, 260 650, 1260 960" stroke-width="0.8" stroke-opacity="0.11"/>
+    <path d="M780 0 C980 280, 520 680, 780 960" stroke-width="0.65" stroke-dasharray="4 8" stroke-opacity="0.1"/>
+    <g transform="translate(1150 280)">
+      <circle r="268" stroke-width="0.9"/>
+      <circle r="254" stroke-width="0.6" stroke-opacity="0.09"/>
+      <circle r="244" stroke-width="4.5" stroke-dasharray="1 14" stroke-opacity="0.11"/>
+      <circle r="212" stroke-width="0.75"/>
+      <path d="M-254 0h24M230 0h24M0-254v24M0 230v24" stroke-width="0.9"/>
+    </g>
+    <g transform="translate(230 710)" opacity="0.82">
+      <circle r="174" stroke-width="0.8"/>
+      <circle r="160" stroke-width="4" stroke-dasharray="1 13" stroke-opacity="0.1"/>
+      <circle r="142" stroke-width="0.65"/>
+    </g>
+  </g>
+  <g fill="#fae3a8" fill-opacity="0.22">
+    <path d="M322 142q0 9 9 9-9 1-9 9 0-9-9-9 9-1 9-9Z"/>
+    <path d="M986 588q0 8 8 8-8 1-8 8 0-8-8-8 8-1 8-8Z"/>
+    <path d="M674 362q0 6 6 6-6 1-6 6 0-6-6-6 6-1 6-6Z"/>
+    <circle cx="492" cy="256" r="1.3"/>
+    <circle cx="884" cy="198" r="1.1"/>
+    <circle cx="1206" cy="762" r="1.4"/>
+    <circle cx="182" cy="462" r="1.1"/>
+  </g>
+</svg>

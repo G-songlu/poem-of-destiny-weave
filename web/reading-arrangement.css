@@ -1,0 +1,28 @@
+.reading-arrangement { margin-block: .2rem 1.15rem; }
+.reading-arrangement-actions { display: flex; flex-wrap: wrap; gap: .4rem .6rem; }
+.reading-arrangement-actions button { font-size: .9rem; min-block-size: 2.5rem; }
+.reading-arrangement-status { margin: .35rem 0 0; color: var(--destiny-muted); font-size: .85rem; }
+.reading-arrangement-instruction { display: block; inline-size: min(100%, 64ch); margin-block-start: .55rem; }
+
+.reading-arrangement-part + .reading-arrangement-part,
+.reading-arrangement-category + .reading-arrangement-category { margin-block-start: .65rem; }
+.reading-arrangement-part .reading-arrangement-copy {
+  margin: 0;
+  max-inline-size: 72ch;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.reading-arrangement-part .reading-arrangement-copy + .reading-arrangement-copy { margin-block-start: .55rem; }
+.reading-arrangement-line { display: block; color: var(--destiny-muted); font-size: .76em; font-variant-numeric: tabular-nums; }
+.reading-arrangement-part strong + p { margin-block-start: .2rem; }
+.reading-arrangement-type { margin-block: .5rem .15rem; color: var(--destiny-bright); font-size: .85rem; font-weight: 650; }
+.reading-arrangement-signals { margin-block: .7rem; }
+.reading-arrangement-signals summary { margin-block-end: .5rem; }
+.reading-arrangement-event-heading { color: var(--destiny-heading); margin: 0 0 .65rem; }
+.cabinet-sheet-toc [data-arrangement-depth] { margin-inline-start: calc(var(--event-chapter-depth) * .55rem); }
+.reading-arrangement-notes { margin-block: 1rem .25rem; color: var(--destiny-muted); font-size: .9rem; }
+.reading-arrangement-notes summary { cursor: pointer; color: var(--destiny-bright); font-weight: 650; }
+.reading-arrangement-notes ul { margin-block: .55rem; padding-inline-start: 1.15rem; }
+.reading-arrangement-notes li { margin-block: .3rem; }
+.reading-arrangement-notes li p { margin: .1rem 0 .55rem; }

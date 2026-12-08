@@ -1,0 +1,4 @@
+interface:
+  display_name: "命定织谱"
+  short_description: "在聊天中查设定、试戏、打磨角色与剧情，续写旧稿并交付可挂载的酒馆作品。"
+  default_prompt: "用 $mingding-dlc-studio 找到我的《命定之诗》旧稿，和我接着写。"

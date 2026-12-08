@@ -1,0 +1,1740 @@
+/* Shared studio tokens follow the player's day/night preference. */
+.ld-page, .ld-dialog, .ld-version-lineage-head, .ld-family-box, .ld-origin-badge, .ld-evo-workspace, .ld-evo-fullscreen-dialog {
+  --ld-line: var(--destiny-hairline);
+  --ld-ink: var(--destiny-text);
+  --ld-faint: var(--destiny-muted);
+  --ld-gold: var(--destiny-gold);
+  color: var(--ld-ink);
+  min-width: 0;
+}
+.ld-page *, .ld-dialog *, .ld-family-box *, .ld-evo-workspace *, .ld-evo-fullscreen-dialog * { box-sizing: border-box; }
+.ld-page .studio-banner { margin-bottom: 1rem; }
+
+.ld-migration-note {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  margin: 0 0 1rem;
+  padding: .65rem .95rem;
+  border-radius: var(--destiny-radius-compact, 2px);
+  border: 1px solid color-mix(in srgb, var(--ld-gold) 36%, var(--ld-line));
+  background: color-mix(in srgb, var(--ld-gold) 8%, var(--destiny-panel));
+  font-size: .86rem;
+  line-height: 1.55;
+}
+.ld-migration-note svg { flex: none; color: var(--ld-gold); }
+.ld-migration-note a { color: var(--ld-gold); text-decoration: none; font-weight: 600; }
+.ld-migration-note a:hover { color: var(--destiny-bright, var(--ld-gold)); text-decoration: none; }
+
+.ld-tabs {
+  display: flex;
+  gap: .45rem;
+  flex-wrap: wrap;
+  margin: 0 0 1rem;
+  border-bottom: 1px solid var(--ld-line);
+  padding-bottom: .6rem;
+}
+.ld-tabs button {
+  color: var(--ld-faint);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  padding: .5rem .95rem;
+  display: inline-flex;
+  gap: .45rem;
+  align-items: center;
+  font: inherit;
+  cursor: pointer;
+}
+.ld-tabs button small { opacity: .8; font-variant-numeric: tabular-nums; }
+.ld-tabs button[aria-pressed="true"] {
+  color: var(--ld-gold);
+  border-color: var(--destiny-gold-line);
+  background: color-mix(in srgb, var(--ld-gold) 10%, transparent);
+}
+.ld-tabs svg, .ld-origin svg, .ld-item-source svg, .ld-section-head svg, .ld-origin-badge svg { flex: none; }
+
+.ld-section-head, .ld-version-lineage-head, .ld-dialog-head, .ld-item footer, .ld-dialog footer, .ld-actions, .ld-origin, .ld-legend, .ld-tags, .ld-tools {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  flex-wrap: wrap;
+}
+.ld-section-head, .ld-version-lineage-head, .ld-dialog-head { justify-content: space-between; }
+.ld-section-head { margin: .45rem 0 .9rem; align-items: flex-end; }
+.ld-page h2, .ld-dialog h2, .ld-version-lineage-head h2 {
+  font-family: var(--destiny-display, serif);
+  letter-spacing: .04em;
+  font-size: clamp(1.1rem, 2vw, 1.42rem);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+.ld-section-head h2 svg, .ld-version-lineage-head h2 svg { color: var(--ld-gold); }
+.ld-section-head p, .ld-dialog p, .ld-tools label, .ld-sub, .ld-hint {
+  margin: .3rem 0 0;
+  color: var(--ld-faint);
+  font-size: .86rem;
+  line-height: 1.6;
+}
+.ld-count, .ld-origin { font-size: .82rem; color: var(--ld-gold); }
+
+.ld-tools { margin: 0 0 1rem; }
+.ld-tools input, .ld-tools select, .ld-dialog select, .ld-dialog input, .ld-dialog textarea {
+  max-width: 100%;
+  min-width: 0;
+  padding: .5rem .72rem;
+  color: var(--ld-ink);
+  background: var(--destiny-input);
+  border: 1px solid var(--destiny-control-line);
+  border-radius: 7px;
+  font: inherit;
+}
+.ld-tools label { display: inline-flex; align-items: center; gap: .45rem; white-space: nowrap; flex: none; }
+.ld-tools label > span { flex: none; white-space: nowrap; }
+.ld-search-field { flex: 1 1 240px !important; }
+.ld-search-field input { flex: 1 1 180px; }
+.ld-tools select, .ld-tools [data-studio-select] { min-width: 8.5rem; max-width: 15rem; }
+.ld-tools button[data-studio-select-proxy] { inline-size: auto; min-inline-size: 8.5rem; max-inline-size: 15rem; flex: 0 0 auto; }
+.ld-tools .ld-count { margin-inline-start: auto; white-space: nowrap; }
+
+/* 版本与谱系（档案页内归位组件） */
+.ld-origin-badge {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  flex-wrap: wrap;
+  margin-top: .75rem;
+  padding: .6rem .9rem;
+  border-radius: var(--destiny-radius-compact, 2px);
+  border: 1px solid var(--destiny-gold-line);
+  background: color-mix(in srgb, var(--ld-gold) 9%, var(--destiny-panel));
+  font-size: .88rem;
+}
+.ld-origin-badge svg { color: var(--ld-gold); }
+.ld-origin-badge .studio-action { margin-inline-start: auto; }
+
+.ld-family-box {
+  margin-top: 1rem;
+  border: 1px solid var(--ld-line);
+  border-radius: var(--destiny-radius-card, 2px);
+  background: var(--destiny-panel);
+  overflow: hidden;
+}
+.ld-family-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .55rem .85rem;
+  padding: .68rem .95rem;
+  border-bottom: 1px solid var(--ld-line);
+}
+.ld-family-head-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .45rem 1rem;
+  min-width: 0;
+}
+.ld-family-box-head h3 { margin: 0; font-size: .96rem; color: var(--ld-gold); }
+.ld-family-box-head h3 small { font-weight: 500; opacity: .85; margin-inline-start: .25rem; }
+.ld-fullscreen-open {
+  flex: none;
+  white-space: nowrap;
+}
+.ld-family-hint { margin: 0; padding: .5rem .95rem .7rem; font-size: .8rem; color: var(--ld-faint); }
+
+.ld-graph {
+  position: relative;
+  overflow: auto;
+  max-width: 100%;
+  max-height: 44dvh;
+  background-color: color-mix(in srgb, var(--destiny-panel) 55%, var(--destiny-canvas));
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--ld-gold) 18%, transparent) 1px, transparent 1.3px);
+  background-size: 18px 18px;
+}
+.ld-graph svg, .ld-fs-world svg { display: block; max-width: none; margin: 0; font-family: var(--destiny-body); }
+.ld-edge { fill: none; stroke: var(--destiny-blue); stroke-width: 1.65; opacity: .84; }
+.ld-edge[data-kind="fork"] { stroke: var(--ld-gold); stroke-width: 2.4; }
+.ld-edge[data-kind="branch"] { stroke: var(--destiny-violet); stroke-dasharray: 4 3; }
+.ld-graph [role="button"], .ld-fs-world [role="button"] { cursor: pointer; outline: none; }
+
+/* 节点基态、当前稿态与点击选中强金光晕态（严格区分 data-current 与 data-picked） */
+.ld-node-halo {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 2;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+.ld-node-bg {
+  fill: var(--destiny-panel);
+  stroke: var(--destiny-control-line);
+  stroke-width: 1.25;
+  transition: stroke 150ms ease, fill 150ms ease, stroke-width 150ms ease;
+}
+g[data-current="true"] .ld-node-bg {
+  stroke: color-mix(in srgb, var(--ld-gold) 65%, var(--destiny-control-line));
+  stroke-width: 1.65;
+  fill: color-mix(in srgb, var(--ld-gold) 6%, var(--destiny-panel));
+}
+g[data-compare-role="left"] .ld-node-bg { stroke: var(--destiny-blue); stroke-width: 1.9; }
+g[data-compare-role="right"] .ld-node-bg { stroke: color-mix(in srgb, var(--ld-gold) 85%, var(--destiny-amber)); stroke-width: 1.9; }
+g[data-compare-role="both"] .ld-node-bg { stroke: var(--destiny-violet); stroke-width: 1.9; }
+g[data-family-node]:is(:hover, :focus-visible) .ld-node-bg {
+  stroke: var(--ld-gold);
+  fill: var(--destiny-selected);
+  stroke-width: 2.1;
+}
+g[data-picked="true"] .ld-node-halo {
+  opacity: 1;
+  fill: color-mix(in srgb, var(--ld-gold) 16%, transparent);
+  stroke: var(--ld-gold);
+  stroke-width: 2;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--ld-gold) 58%, transparent));
+}
+g[data-picked="true"] .ld-node-bg {
+  stroke: var(--ld-gold);
+  stroke-width: 2.75;
+  fill: color-mix(in srgb, var(--ld-gold) 15%, var(--destiny-panel));
+}
+.ld-current-pill {
+  fill: color-mix(in srgb, var(--ld-gold) 18%, var(--destiny-surface));
+  stroke: color-mix(in srgb, var(--ld-gold) 68%, transparent);
+  stroke-width: 1;
+}
+.ld-current-text {
+  fill: var(--ld-gold);
+  font-size: 9.8px;
+  font-weight: 700;
+}
+.ld-node-name { fill: var(--ld-ink); font-weight: 650; font-size: 13.8px; }
+.ld-node-detail { fill: var(--ld-faint); font-size: 12.2px; }
+.ld-node-caption { fill: var(--ld-faint); font-size: 11px; }
+.ld-tier-dot { fill: var(--destiny-muted); stroke: var(--destiny-control-line); stroke-width: .65px; }
+.ld-tier-dot[data-tier="1"], .ld-tier-dot-chip[data-tier="1"], .ld-compact-rail-dot[data-tier="1"] { fill: #57595d; background: #57595d; }
+.ld-tier-dot[data-tier="2"], .ld-tier-dot-chip[data-tier="2"], .ld-compact-rail-dot[data-tier="2"] { fill: #50c878; background: #50c878; }
+.ld-tier-dot[data-tier="3"], .ld-tier-dot-chip[data-tier="3"], .ld-compact-rail-dot[data-tier="3"] { fill: #2196f3; background: #2196f3; }
+.ld-tier-dot[data-tier="4"], .ld-tier-dot-chip[data-tier="4"], .ld-compact-rail-dot[data-tier="4"] { fill: #9932cc; background: #9932cc; }
+.ld-tier-dot[data-tier="5"], .ld-tier-dot-chip[data-tier="5"], .ld-compact-rail-dot[data-tier="5"] { fill: #ffd700; background: #ffd700; }
+.ld-tier-dot[data-tier="6"], .ld-tier-dot-chip[data-tier="6"], .ld-compact-rail-dot[data-tier="6"] { fill: #dc143c; background: #dc143c; }
+.ld-tier-dot[data-tier="7"], .ld-tier-dot-chip[data-tier="7"], .ld-compact-rail-dot[data-tier="7"] { fill: #0ff; background: #0ff; }
+.ld-tier-dot-chip {
+  display: inline-block;
+  flex: none;
+  inline-size: .56rem;
+  block-size: .56rem;
+  border-radius: 50%;
+  background: var(--destiny-muted);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--destiny-control-line) 75%, transparent);
+}
+.ld-legend { color: var(--ld-faint); font-size: .76rem; column-gap: 1rem; }
+.ld-legend span { display: inline-flex; align-items: center; gap: .35rem; }
+.ld-legend i { width: 1.15rem; border-top: 2px solid var(--destiny-blue); }
+.ld-legend span:nth-child(2) i { border-color: var(--destiny-violet); border-top-style: dashed; }
+.ld-legend span:nth-child(3) i { border-color: var(--ld-gold); }
+
+/* 演化树节点排雷灯与对比角色标记 */
+.ld-pf-dot[data-tone="green"] { fill: var(--destiny-green); }
+.ld-pf-dot[data-tone="yellow"] { fill: var(--destiny-amber); }
+.ld-pf-dot[data-tone="red"] { fill: var(--destiny-red); }
+.ld-role-pill[data-role="left"] { fill: var(--destiny-blue); }
+.ld-role-pill[data-role="right"] { fill: var(--ld-gold); }
+.ld-role-pill[data-role="both"] { fill: var(--destiny-violet); }
+.ld-role-text { fill: #fff; font-size: 10.5px; font-weight: 700; }
+
+/* 窄屏结构化竖向演化节点紧凑卡片清单（桌面端默认隐藏，仅 < 768px 展示） */
+.ld-compact-tree-wrap { display: none; padding: .62rem .68rem .78rem; }
+.ld-compact-tree {
+  position: relative;
+  display: grid;
+  gap: .42rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ld-compact-tree::before {
+  content: "";
+  position: absolute;
+  inset-block: .72rem;
+  inset-inline-start: .48rem;
+  inline-size: 1.5px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ld-gold) 48%, var(--ld-line)), color-mix(in srgb, var(--destiny-blue) 42%, var(--ld-line)));
+}
+.ld-compact-node {
+  --ld-branch-color: var(--destiny-blue);
+  --ld-indent-step: 0px;
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.05rem minmax(0, 1fr);
+  gap: .36rem;
+  align-items: start;
+  padding-inline-start: var(--ld-indent-step);
+}
+.ld-compact-node[data-indent="1"] { --ld-indent-step: .75rem; }
+.ld-compact-node[data-indent="2"] { --ld-indent-step: 1.4rem; }
+.ld-compact-node[data-branch-tone="origin"] { --ld-branch-color: var(--ld-gold); }
+.ld-compact-node[data-branch-tone="main"] { --ld-branch-color: var(--destiny-blue); }
+.ld-compact-node[data-branch-tone="branch"] { --ld-branch-color: var(--destiny-violet); }
+.ld-compact-node[data-branch-tone="branch"][data-branch-slot="1"] { --ld-branch-color: #2f9e95; }
+.ld-compact-node[data-branch-tone="branch"][data-branch-slot="2"] { --ld-branch-color: var(--destiny-amber); }
+.ld-compact-node[data-branch-tone="fork"] { --ld-branch-color: var(--destiny-amber); }
+
+.ld-compact-node[data-indent="1"]::before,
+.ld-compact-node[data-indent="2"]::before {
+  content: "";
+  position: absolute;
+  inset-block: -.22rem -.22rem;
+  inset-inline-start: calc(var(--ld-indent-step) - .34rem);
+  inline-size: 2px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ld-branch-color) 55%, transparent);
+  pointer-events: none;
+}
+
+.ld-compact-rail-dot {
+  position: relative;
+  z-index: 1;
+  display: block;
+  inline-size: .64rem;
+  block-size: .64rem;
+  margin-top: .78rem;
+  margin-inline-start: .2rem;
+  border-radius: 50%;
+  background: var(--ld-branch-color);
+  border: 2px solid var(--destiny-panel);
+  box-shadow: 0 0 0 1.25px color-mix(in srgb, var(--ld-branch-color) 62%, var(--ld-line));
+}
+.ld-compact-node:is([data-picked="true"], [data-selected="true"]) .ld-compact-rail-dot {
+  box-shadow: 0 0 0 2px var(--ld-gold), 0 0 9px color-mix(in srgb, var(--ld-gold) 65%, transparent);
+}
+.ld-compact-card {
+  min-width: 0;
+  border: 1px solid var(--ld-line);
+  border-inline-start: 3px solid var(--ld-branch-color);
+  border-radius: var(--destiny-radius-card, 2px);
+  background: var(--destiny-surface);
+  overflow: hidden;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+.ld-compact-node[data-current="true"] .ld-compact-card {
+  border-color: color-mix(in srgb, var(--ld-gold) 48%, var(--ld-line));
+  border-inline-start-color: var(--ld-branch-color);
+}
+.ld-compact-node:is([data-picked="true"], [data-selected="true"]) .ld-compact-card {
+  border-color: var(--ld-gold);
+  border-inline-start: 3.5px solid var(--ld-gold);
+  background: color-mix(in srgb, var(--ld-gold) 9%, var(--destiny-panel));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ld-gold) 45%, transparent), 0 6px 18px color-mix(in srgb, var(--ld-gold) 14%, transparent);
+}
+.ld-compact-trigger {
+  display: grid;
+  gap: .18rem;
+  inline-size: 100%;
+  min-block-size: 42px;
+  padding: .46rem .68rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+.ld-compact-head {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .36rem;
+  min-width: 0;
+}
+.ld-compact-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: .32rem;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.ld-compact-title {
+  min-width: 0;
+  font-weight: 680;
+  font-size: .86rem;
+  line-height: 1.32;
+  color: var(--destiny-heading, var(--ld-ink));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ld-compact-node:is([data-picked="true"], [data-selected="true"]) .ld-compact-head {
+  flex-wrap: wrap;
+}
+.ld-compact-node:is([data-picked="true"], [data-selected="true"]) .ld-compact-title {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+.ld-compact-badges {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: .24rem;
+}
+.ld-compact-badges .ld-evo-current-tag,
+.ld-compact-badges .ld-evo-role-tag {
+  padding: .04rem .36rem;
+  font-size: .68rem;
+  line-height: 1.35;
+}
+.ld-compact-branch {
+  flex: none;
+  padding: .03rem .36rem;
+  border-radius: 999px;
+  font-size: .68rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ld-faint);
+  border: 1px solid color-mix(in srgb, var(--ld-branch-color) 42%, var(--ld-line));
+  background: color-mix(in srgb, var(--ld-branch-color) 10%, var(--destiny-panel));
+  white-space: nowrap;
+}
+.ld-compact-pf-dot {
+  flex: none;
+  inline-size: .46rem;
+  block-size: .46rem;
+  border-radius: 50%;
+  background: var(--ld-line);
+}
+.ld-compact-pf-dot[data-tone="green"] { background: var(--destiny-green); }
+.ld-compact-pf-dot[data-tone="yellow"] { background: var(--destiny-amber); }
+.ld-compact-pf-dot[data-tone="red"] { background: var(--destiny-red); }
+.ld-compact-summary {
+  margin: 0;
+  font-size: .75rem;
+  line-height: 1.38;
+  color: var(--ld-faint);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ld-compact-actions {
+  display: grid;
+  gap: .42rem;
+  padding: .52rem .68rem .64rem;
+  border-top: 1px solid color-mix(in srgb, var(--ld-gold) 28%, var(--ld-line));
+  background: color-mix(in srgb, var(--ld-gold) 5%, var(--destiny-panel));
+}
+.ld-compact-full-reason {
+  margin: 0;
+  font-size: .8rem;
+  line-height: 1.5;
+  color: var(--ld-ink);
+  overflow-wrap: anywhere;
+}
+.ld-compact-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .24rem .62rem;
+  font-size: .75rem;
+  color: var(--ld-faint);
+}
+.ld-compact-detail-meta time { font-variant-numeric: tabular-nums; opacity: .92; }
+.ld-compact-tier {
+  display: inline-flex;
+  align-items: center;
+  gap: .28rem;
+  color: var(--ld-gold);
+  font-weight: 600;
+}
+.ld-compact-pf-detail {
+  margin: 0;
+  font-size: .76rem;
+  font-weight: 600;
+}
+.ld-compact-pf-detail[data-tone="green"] { color: var(--destiny-green); }
+.ld-compact-pf-detail[data-tone="yellow"] { color: var(--destiny-amber); }
+.ld-compact-pf-detail[data-tone="red"] { color: var(--destiny-red); }
+.ld-compact-actions .ld-actions { gap: .38rem; }
+.ld-compact-actions .studio-action { min-block-size: 36px; padding: .34rem .64rem; font-size: .79rem; }
+
+/* 长链自动折叠典籍切换条 */
+.ld-compact-fold-row {
+  --ld-indent-step: 0px;
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.05rem minmax(0, 1fr);
+  gap: .36rem;
+  align-items: center;
+  padding-inline-start: var(--ld-indent-step);
+}
+.ld-compact-fold-row[data-indent="1"] { --ld-indent-step: .75rem; }
+.ld-compact-fold-row[data-indent="2"] { --ld-indent-step: 1.4rem; }
+.ld-compact-fold-row::before {
+  content: "";
+  justify-self: center;
+  inline-size: .34rem;
+  block-size: .34rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ld-gold) 72%, var(--ld-line));
+  box-shadow: 0 -6px 0 color-mix(in srgb, var(--ld-gold) 36%, transparent), 0 6px 0 color-mix(in srgb, var(--ld-gold) 36%, transparent);
+}
+.ld-compact-fold-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  inline-size: 100%;
+  min-block-size: 36px;
+  padding: .34rem .75rem;
+  border: 1px dashed color-mix(in srgb, var(--ld-gold) 52%, var(--ld-line));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ld-gold) 7%, var(--destiny-surface));
+  color: var(--ld-gold);
+  font: 600 .78rem/1.3 var(--destiny-body);
+  letter-spacing: .02em;
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+}
+.ld-compact-fold-btn:is(:hover, :focus-visible) {
+  border-style: solid;
+  border-color: var(--ld-gold);
+  background: color-mix(in srgb, var(--ld-gold) 15%, var(--destiny-panel));
+  color: var(--destiny-heading, var(--ld-gold));
+}
+.ld-compact-fold-btn.is-subtle {
+  min-block-size: 32px;
+  padding: .24rem .62rem;
+  font-size: .74rem;
+  font-weight: 550;
+  color: var(--ld-faint);
+  border-color: color-mix(in srgb, var(--ld-gold) 34%, var(--ld-line));
+  background: color-mix(in srgb, var(--destiny-panel) 72%, transparent);
+}
+.ld-compact-fold-btn.is-collapse {
+  margin-top: .16rem;
+}
+:root:not([data-theme="night"]) .ld-compact-node[data-branch-tone="main"] { --ld-branch-color: #2f628c; }
+:root:not([data-theme="night"]) .ld-compact-node[data-branch-tone="branch"] { --ld-branch-color: #73498c; }
+:root:not([data-theme="night"]) .ld-compact-node[data-branch-tone="branch"][data-branch-slot="1"] { --ld-branch-color: #2d6f5c; }
+:root:not([data-theme="night"]) .ld-compact-node[data-branch-tone="branch"][data-branch-slot="2"] { --ld-branch-color: #a65a2a; }
+:root:not([data-theme="night"]) .ld-compact-fold-btn {
+  border-color: rgba(140, 96, 42, 0.42);
+  background: rgba(246, 238, 222, 0.72);
+  color: #6a4419;
+}
+:root:not([data-theme="night"]) .ld-compact-fold-btn:is(:hover, :focus-visible) {
+  border-color: #8c602a;
+  background: rgba(242, 228, 200, 0.92);
+  color: #3a200d;
+}
+
+/* 就地演化工作区：分支栏、单分支纯文字标签、选中节点详情操作栏、任意两节点对比 */
+.ld-evo-workspace {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.ld-branch-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem;
+}
+.ld-branch-label {
+  font-size: .82rem;
+  color: var(--ld-faint);
+  font-weight: 600;
+  margin-inline-end: .15rem;
+}
+.ld-branch-pill[aria-current="page"] {
+  border-color: var(--destiny-gold-line);
+  color: var(--ld-gold);
+  background: color-mix(in srgb, var(--ld-gold) 14%, var(--destiny-panel));
+  font-weight: 700;
+}
+.ld-branch-single {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  margin: 0;
+  padding: 0;
+  font-size: .84rem;
+  color: var(--ld-faint);
+  font-weight: 500;
+  cursor: default;
+}
+.ld-branch-single svg { color: var(--ld-gold); opacity: .78; flex: none; }
+
+.ld-evo-node-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .65rem 1rem;
+  padding: .75rem .95rem;
+  border-top: 1px solid color-mix(in srgb, var(--ld-gold) 42%, var(--ld-line));
+  background: color-mix(in srgb, var(--ld-gold) 8%, var(--destiny-surface));
+}
+.ld-evo-node-details {
+  display: grid;
+  gap: .28rem;
+  min-width: 0;
+  flex: 1 1 280px;
+}
+.ld-evo-node-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem .48rem;
+  font-size: .86rem;
+}
+.ld-evo-node-info strong { color: var(--destiny-heading, var(--ld-ink)); }
+.ld-evo-meta-chip {
+  color: var(--ld-faint);
+  font-size: .78rem;
+}
+.ld-evo-current-tag {
+  padding: .06rem .46rem;
+  border-radius: 999px;
+  font-size: .72rem;
+  font-weight: 700;
+  color: var(--ld-gold);
+  border: 1px solid color-mix(in srgb, var(--ld-gold) 58%, transparent);
+  background: color-mix(in srgb, var(--ld-gold) 12%, transparent);
+}
+.ld-evo-role-tag {
+  padding: .06rem .46rem;
+  border-radius: 999px;
+  font-size: .72rem;
+  font-weight: 700;
+  color: #fff;
+}
+.ld-evo-role-tag[data-role="left"] { background: var(--destiny-blue); }
+.ld-evo-role-tag[data-role="right"] { background: var(--ld-gold); color: var(--destiny-primary-ink, #1b150b); }
+.ld-evo-role-tag[data-role="both"] { background: var(--destiny-violet); }
+.ld-evo-pf-tag {
+  padding: .06rem .5rem;
+  border-radius: 999px;
+  font-size: .73rem;
+  font-weight: 650;
+  border: 1px solid currentColor;
+}
+.ld-evo-pf-tag[data-tone="green"] { color: var(--destiny-green); }
+.ld-evo-pf-tag[data-tone="yellow"] { color: var(--destiny-amber); }
+.ld-evo-pf-tag[data-tone="red"] { color: var(--destiny-red); }
+.ld-evo-node-subline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem .8rem;
+  font-size: .8rem;
+  line-height: 1.5;
+  color: var(--ld-ink);
+}
+.ld-evo-node-reason.ld-muted { color: var(--ld-faint); }
+.ld-evo-node-time {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  color: var(--ld-faint);
+  font-size: .77rem;
+  font-variant-numeric: tabular-nums;
+}
+.ld-evo-node-time svg { width: 13px; height: 13px; opacity: .82; }
+.ld-evo-node-bar .studio-action[aria-pressed="true"],
+.ld-compact-actions .studio-action[aria-pressed="true"],
+.ld-fs-drawer .studio-action[aria-pressed="true"] {
+  border-color: var(--destiny-gold-line);
+  color: var(--ld-gold);
+  background: color-mix(in srgb, var(--ld-gold) 14%, var(--destiny-panel));
+  font-weight: 650;
+}
+.ld-restore-btn {
+  border-color: color-mix(in srgb, var(--destiny-amber) 62%, var(--ld-line));
+  color: var(--destiny-amber);
+  background: color-mix(in srgb, var(--destiny-amber) 9%, var(--destiny-panel));
+}
+.ld-restore-btn:hover {
+  border-color: var(--destiny-amber);
+  background: color-mix(in srgb, var(--destiny-amber) 16%, var(--destiny-panel));
+}
+.ld-evo-clear-pick {
+  min-inline-size: 34px;
+  padding-inline: .55rem;
+  justify-content: center;
+}
+.ld-restore-reason {
+  margin: 0 !important;
+  padding: .55rem .78rem;
+  border-radius: var(--destiny-radius-compact, 2px);
+  border: 1px solid var(--ld-line);
+  background: var(--destiny-canvas);
+  color: var(--ld-ink) !important;
+  font-size: .85rem !important;
+  line-height: 1.55;
+}
+
+/* 历史节点原地只读快照预览区（点击任意演化节点直接展开，不改动当前生效版） */
+.ld-evo-snapshot-panel {
+  display: grid;
+  gap: .72rem;
+  padding: .85rem .95rem 1rem;
+  border-top: 1px solid var(--ld-line);
+  background: color-mix(in srgb, var(--destiny-surface) 78%, var(--destiny-canvas));
+}
+.ld-evo-snapshot-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem .8rem;
+}
+.ld-evo-snapshot-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem;
+  font-size: .9rem;
+  color: var(--destiny-heading, var(--ld-ink));
+}
+.ld-evo-snapshot-title svg {
+  color: var(--ld-gold);
+  flex: none;
+}
+.ld-evo-readonly-tag {
+  padding: .06rem .46rem;
+  border-radius: 999px;
+  font-size: .72rem;
+  font-weight: 650;
+  color: var(--destiny-blue);
+  border: 1px solid color-mix(in srgb, var(--destiny-blue) 45%, transparent);
+  background: color-mix(in srgb, var(--destiny-blue) 10%, transparent);
+}
+.ld-evo-snapshot-body {
+  display: grid;
+  gap: .75rem;
+  min-width: 0;
+}
+.ld-snap-card {
+  display: grid;
+  gap: .36rem;
+  padding: .68rem .82rem;
+  border-inline-start: 2px solid var(--destiny-gold-line);
+  background: color-mix(in srgb, var(--destiny-panel) 72%, transparent);
+}
+.ld-snap-card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .42rem;
+  font-size: .86rem;
+  font-weight: 700;
+  color: var(--ld-gold);
+}
+.ld-snap-card-title small {
+  font-weight: 500;
+  color: var(--ld-faint);
+}
+.ld-snap-stat-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .32rem .65rem;
+  margin: 0;
+  font-size: .83rem;
+  line-height: 1.55;
+  color: var(--ld-ink);
+}
+.ld-snap-stat-line strong {
+  color: var(--ld-faint);
+  font-size: .78rem;
+  min-width: 2.6rem;
+}
+.ld-snap-prose-wrap {
+  display: grid;
+  gap: .48rem;
+  min-width: 0;
+}
+.ld-snap-prose-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .5rem;
+  padding-bottom: .32rem;
+  border-bottom: 1px solid var(--ld-line);
+  font-size: .82rem;
+  font-weight: 650;
+  color: var(--ld-gold);
+}
+.ld-snap-prose-head small {
+  font-weight: 500;
+  color: var(--ld-faint);
+}
+.ld-snap-prose {
+  max-height: 46dvh;
+  overflow-y: auto;
+  padding-inline-end: .25rem;
+  font-size: .9rem;
+  line-height: 1.78;
+  color: var(--ld-ink);
+  min-width: 0;
+}
+
+/* 底部低调折叠历史时间线（替代铺屏的独立历史小版本大区块） */
+.ld-version-timeline-fold {
+  border: 1px solid var(--ld-line);
+  border-radius: var(--destiny-radius-card, 2px);
+  background: color-mix(in srgb, var(--destiny-panel) 84%, var(--destiny-canvas));
+  overflow: hidden;
+}
+.ld-version-timeline-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .68rem .95rem;
+  cursor: pointer;
+  font-size: .86rem;
+  font-weight: 650;
+  color: var(--ld-faint);
+  list-style: none;
+  user-select: none;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+.ld-version-timeline-fold > summary::-webkit-details-marker { display: none; }
+.ld-version-timeline-fold > summary svg { color: var(--ld-gold); flex: none; }
+.ld-version-timeline-fold > summary::after {
+  content: "";
+  margin-inline-start: auto;
+  inline-size: .44rem;
+  block-size: .44rem;
+  border-inline-end: 1.6px solid currentColor;
+  border-block-end: 1.6px solid currentColor;
+  transform: translateY(-.12rem) rotate(45deg);
+  transition: transform 160ms ease;
+}
+.ld-version-timeline-fold[open] > summary {
+  color: var(--ld-gold);
+  border-bottom: 1px solid var(--ld-line);
+  background: color-mix(in srgb, var(--ld-gold) 6%, var(--destiny-surface));
+}
+.ld-version-timeline-fold[open] > summary::after { transform: translateY(.12rem) rotate(225deg); }
+.ld-timeline-body { padding: .45rem .75rem .7rem; }
+.ld-timeline-list {
+  display: grid;
+  gap: .4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ld-timeline-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .45rem .8rem;
+  padding: .55rem .72rem;
+  border: 1px solid var(--ld-line);
+  border-radius: var(--destiny-radius-card, 2px);
+  background: var(--destiny-panel);
+}
+.ld-timeline-row[data-current="true"] {
+  border-color: color-mix(in srgb, var(--ld-gold) 48%, var(--ld-line));
+  background: color-mix(in srgb, var(--ld-gold) 5%, var(--destiny-panel));
+}
+.ld-timeline-main {
+  display: flex;
+  align-items: flex-start;
+  gap: .55rem;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+.ld-timeline-pf-dot {
+  flex: none;
+  inline-size: .56rem;
+  block-size: .56rem;
+  margin-top: .36rem;
+  border-radius: 50%;
+  background: var(--ld-line);
+}
+.ld-timeline-pf-dot[data-tone="green"] { background: var(--destiny-green); }
+.ld-timeline-pf-dot[data-tone="yellow"] { background: var(--destiny-amber); }
+.ld-timeline-pf-dot[data-tone="red"] { background: var(--destiny-red); }
+.ld-timeline-copy { display: grid; gap: .18rem; min-width: 0; }
+.ld-timeline-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem .5rem;
+  font-size: .86rem;
+}
+.ld-timeline-title-row strong { color: var(--destiny-heading, var(--ld-ink)); }
+.ld-timeline-reason { color: var(--ld-ink); font-size: .83rem; overflow-wrap: anywhere; }
+.ld-timeline-time { color: var(--ld-faint); font-size: .76rem; font-variant-numeric: tabular-nums; }
+.ld-timeline-actions { gap: .38rem; }
+.ld-timeline-actions .studio-action { padding: .3rem .62rem; font-size: .78rem; }
+
+/* 全屏触控可缩放演化图典籍毛玻璃弹窗（看齐 character-relations.css） */
+:root:has(.ld-evo-fullscreen-dialog[open]) { overflow: hidden; }
+.ld-evo-fullscreen-dialog {
+  position: fixed;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  max-inline-size: none;
+  max-block-size: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  color: var(--destiny-text);
+  background: radial-gradient(ellipse at 88% 0%, color-mix(in srgb, var(--ld-gold) 12%, transparent), transparent 46%),
+    color-mix(in srgb, var(--destiny-panel) 95%, transparent);
+  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
+}
+.ld-evo-fullscreen-dialog::backdrop {
+  background: var(--destiny-scrim);
+  backdrop-filter: blur(6px);
+}
+.ld-evo-fullscreen-dialog[open] {
+  display: block;
+}
+.ld-evo-fullscreen-dialog .ld-fs-head {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 6;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .3rem .75rem;
+  padding: max(.4rem, env(safe-area-inset-top)) max(.65rem, env(safe-area-inset-right)) .5rem max(.85rem, env(safe-area-inset-left));
+  border-bottom: none;
+  background: linear-gradient(
+    180deg,
+    var(--codex-masthead-top, color-mix(in srgb, var(--destiny-panel) 92%, transparent)),
+    var(--codex-masthead-mid, color-mix(in srgb, var(--destiny-panel) 58%, transparent)) 72%,
+    transparent
+  );
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.ld-evo-fullscreen-dialog .ld-fs-head::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -12px;
+  z-index: -1;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(10px) saturate(1.06);
+  backdrop-filter: blur(10px) saturate(1.06);
+  -webkit-mask-image: linear-gradient(180deg, black 48%, transparent);
+  mask-image: linear-gradient(180deg, black 48%, transparent);
+}
+.ld-fs-title-wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .35rem .95rem;
+  min-width: 0;
+}
+.ld-fs-head h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  margin: 0;
+  color: var(--destiny-heading, var(--ld-ink));
+  font: 700 clamp(1rem, 2.8vw, 1.24rem)/1.35 var(--destiny-serif);
+}
+.ld-fs-head h3 svg { color: var(--ld-gold); flex: none; }
+.ld-fs-tools { display: flex; align-items: center; gap: .12rem; }
+.ld-fs-scale {
+  min-inline-size: 4ch;
+  margin-inline-end: .3rem;
+  color: var(--ld-faint);
+  text-align: end;
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+}
+.ld-fs-ctrl, .ld-fs-drawer-close {
+  position: relative;
+  display: grid;
+  flex: 0 0 44px;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: .45rem;
+  background: transparent;
+  color: var(--ld-gold);
+  cursor: pointer;
+}
+.ld-fs-ctrl:hover, .ld-fs-drawer-close:hover { background: var(--destiny-selected); }
+.ld-fs-ctrl:is(:hover, :focus-visible)::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  inset-block-start: calc(100% + .2rem);
+  inset-inline-start: 50%;
+  z-index: 8;
+  inline-size: max-content;
+  padding: .26rem .5rem;
+  transform: translateX(-50%);
+  pointer-events: none;
+  border: 1px solid var(--destiny-gold-line);
+  border-radius: .32rem;
+  background: var(--destiny-panel);
+  color: var(--destiny-text);
+  font: 500 .76rem/1.3 var(--destiny-body);
+}
+.ld-fs-tools .ld-fs-ctrl:last-child::after { inset-inline: auto 0; transform: none; }
+
+.ld-fs-viewport {
+  position: relative;
+  isolation: isolate;
+  inline-size: 100%;
+  block-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: clip;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  background:
+    radial-gradient(ellipse at center, transparent, var(--destiny-canvas) 86%),
+    radial-gradient(circle, var(--destiny-gold-line) 1px, transparent 1px) 0 0 / 24px 24px,
+    var(--destiny-canvas);
+}
+.ld-fs-viewport[data-panning], .ld-fs-viewport[data-panning] * { cursor: grabbing; }
+.ld-fs-world {
+  position: absolute;
+  inset: 0 auto auto 0;
+  transform-origin: 0 0;
+}
+.ld-fs-hint {
+  position: absolute;
+  inset-inline: max(.65rem, env(safe-area-inset-left)) max(.65rem, env(safe-area-inset-right));
+  inset-block-end: max(.6rem, env(safe-area-inset-bottom));
+  margin: 0;
+  pointer-events: none;
+  color: var(--ld-faint);
+  font: 500 .76rem/1.4 var(--destiny-body);
+  text-align: center;
+}
+.ld-fs-drawer {
+  position: absolute;
+  z-index: 7;
+  inset: auto max(.65rem, env(safe-area-inset-right)) max(.65rem, env(safe-area-inset-bottom)) max(.65rem, env(safe-area-inset-left));
+  max-inline-size: 46rem;
+  max-block-size: 44%;
+  margin-inline: auto;
+  padding: .75rem 3.2rem .8rem .95rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--destiny-gold-line);
+  border-radius: var(--destiny-radius-card, 2px);
+  background: radial-gradient(ellipse at 95% 0%, color-mix(in srgb, var(--ld-gold) 14%, transparent), transparent 54%),
+    color-mix(in srgb, var(--destiny-panel) 95%, transparent);
+  box-shadow: 0 14px 36px var(--destiny-shadow-color), inset 0 1px 0 var(--destiny-highlight);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+.ld-fs-drawer-close {
+  position: absolute;
+  inset-block-start: .3rem;
+  inset-inline-end: .3rem;
+  inline-size: 38px;
+  block-size: 38px;
+}
+.ld-fs-drawer-body { display: grid; gap: .6rem; }
+.ld-fs-drawer-actions { gap: .45rem; }
+.ld-fs-notice {
+  position: absolute;
+  z-index: 7;
+  inset-block-start: 4.4rem;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  max-inline-size: calc(100vw - 2rem);
+  margin: 0;
+  padding: .38rem .85rem;
+  border-radius: 999px;
+  border: 1px solid var(--destiny-gold-line);
+  background: color-mix(in srgb, var(--destiny-panel) 95%, transparent);
+  color: var(--ld-gold);
+  font-size: .8rem;
+  font-weight: 600;
+  box-shadow: 0 6px 20px var(--destiny-shadow-color);
+  pointer-events: none;
+}
+.ld-fs-notice:empty { display: none; }
+
+.ld-branch-tip {
+  margin: .32rem 0 0;
+  color: var(--ld-faint);
+  font-size: .8rem;
+  line-height: 1.45;
+}
+
+/* WO-64 支线 C：拆除就地版本对比 4 层圆角实底方框套娃，改用留白 + 细分割线双世界质感 */
+.ld-evo-compare {
+  display: grid;
+  gap: .95rem;
+  padding: 1.05rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--destiny-hairline, var(--ld-line));
+  border-radius: 0;
+  background: transparent;
+  min-width: 0;
+}
+.ld-evo-compare-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .65rem 1rem;
+}
+.ld-evo-compare-head h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  margin: 0;
+  font-family: var(--destiny-serif);
+  font-size: 1.05rem;
+  color: var(--destiny-heading);
+}
+.ld-evo-compare-head h3 svg { color: var(--ld-gold); }
+.ld-evo-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .42rem;
+}
+.ld-evo-presets button[aria-pressed="true"] {
+  border-color: var(--destiny-gold-line);
+  color: var(--ld-gold);
+  background: color-mix(in srgb, var(--ld-gold) 13%, var(--destiny-panel));
+}
+.ld-evo-compare-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  align-items: end;
+  gap: .55rem .65rem;
+  padding: .25rem 0 .8rem;
+  border: 0;
+  border-bottom: 1px solid var(--destiny-hairline, var(--ld-line));
+  border-radius: 0;
+  background: transparent;
+}
+.ld-evo-select-wrap {
+  display: grid;
+  gap: .25rem;
+  min-width: 0;
+  font-size: .78rem;
+  color: var(--ld-faint);
+}
+.ld-evo-select-wrap select, .ld-evo-select-wrap [data-studio-select-proxy] {
+  inline-size: 100%;
+  max-inline-size: none;
+}
+.ld-evo-swap-btn {
+  margin: 0;
+  min-inline-size: 38px;
+  min-block-size: 38px;
+  padding: .35rem;
+  justify-content: center;
+}
+.ld-evo-only-changed {
+  display: inline-flex;
+  align-items: center;
+  gap: .38rem;
+  min-block-size: 38px;
+  font-size: .84rem;
+  font-weight: 600;
+  color: var(--destiny-heading);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ld-evo-only-changed input {
+  inline-size: 1rem;
+  block-size: 1rem;
+  accent-color: var(--destiny-gold);
+}
+.ld-evo-compare-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .45rem .85rem;
+  padding: .2rem 0 .2rem .75rem;
+  border: 0;
+  border-inline-start: 2px solid var(--destiny-gold-line);
+  border-radius: 0;
+  background: transparent;
+  font-size: .85rem;
+}
+.ld-evo-pair-title {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem;
+  color: var(--destiny-heading);
+}
+.ld-evo-stat-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+}
+.ld-evo-stat-chips > span {
+  padding: .1rem .5rem;
+  border-radius: 999px;
+  border: 1px solid var(--ld-line);
+  background: transparent;
+  color: var(--ld-gold);
+  font-size: .76rem;
+  font-weight: 650;
+}
+.ld-evo-summary-note {
+  flex: 1 1 100%;
+  margin: .15rem 0 0;
+  color: var(--ld-faint);
+  font-size: .82rem;
+}
+.ld-evo-text-section {
+  display: grid;
+  gap: .85rem;
+  min-width: 0;
+}
+.ld-evo-identical {
+  padding: .65rem .85rem;
+  border-radius: var(--destiny-radius-compact, 2px);
+  border: 0;
+  border-inline-start: 2px solid var(--destiny-green);
+  background: color-mix(in srgb, var(--destiny-green) 7%, transparent);
+  color: var(--destiny-green);
+  font-size: .88rem;
+  font-weight: 600;
+}
+.ld-diff-chapter {
+  border: 0;
+  border-top: 1px solid var(--destiny-hairline, var(--ld-line));
+  border-radius: 0;
+  overflow: visible;
+  background: transparent;
+  padding-top: .55rem;
+  min-width: 0;
+}
+.ld-diff-chapter:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.ld-diff-chapter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .25rem 0 .45rem;
+  border-bottom: 1px solid var(--destiny-hairline, var(--ld-line));
+  background: transparent;
+}
+.ld-diff-chapter-head h4 {
+  margin: 0;
+  font-size: .94rem;
+  color: var(--destiny-heading);
+}
+.ld-diff-status-pill {
+  padding: .08rem .52rem;
+  border-radius: 999px;
+  font-size: .74rem;
+  font-weight: 650;
+  border: 1px solid var(--ld-line);
+  color: var(--ld-faint);
+}
+.ld-diff-status-pill[data-status="added"] {
+  color: var(--destiny-green);
+  border-color: color-mix(in srgb, var(--destiny-green) 48%, transparent);
+  background: color-mix(in srgb, var(--destiny-green) 11%, transparent);
+}
+.ld-diff-status-pill[data-status="removed"] {
+  color: var(--destiny-red);
+  border-color: color-mix(in srgb, var(--destiny-red) 48%, transparent);
+  background: color-mix(in srgb, var(--destiny-red) 11%, transparent);
+}
+.ld-diff-status-pill[data-status="changed"] {
+  color: var(--destiny-amber);
+  border-color: color-mix(in srgb, var(--destiny-amber) 48%, transparent);
+  background: color-mix(in srgb, var(--destiny-amber) 11%, transparent);
+}
+.ld-diff-lines {
+  max-block-size: 38vh;
+  overflow: auto;
+  margin-top: .32rem;
+  border-inline-start: 1px solid var(--destiny-hairline, var(--ld-line));
+  font: .84rem/1.6 ui-monospace, Consolas, "Microsoft YaHei UI", monospace;
+}
+.ld-diff-line {
+  display: grid;
+  grid-template-columns: 1.45rem minmax(0, 1fr);
+  gap: .35rem;
+  padding: .1rem .65rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ld-diff-line[data-type="insert"] {
+  background: color-mix(in srgb, var(--destiny-green) 12%, transparent);
+  color: var(--destiny-green);
+}
+.ld-diff-line[data-type="delete"] {
+  background: color-mix(in srgb, var(--destiny-red) 12%, transparent);
+  color: var(--destiny-red);
+}
+.ld-diff-line[data-type="equal"] {
+  color: var(--ld-ink);
+}
+.ld-diff-sign {
+  user-select: none;
+  opacity: .78;
+  text-align: center;
+  font-weight: 700;
+}
+.ld-evo-build-section {
+  display: grid;
+  gap: .65rem;
+  padding-top: .85rem;
+  border-top: 1px solid var(--ld-line);
+  min-width: 0;
+}
+.ld-evo-subhead {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  margin: 0;
+  font-family: var(--destiny-serif);
+  font-size: 1rem;
+  color: var(--destiny-heading);
+}
+.ld-evo-subhead svg { color: var(--ld-gold); }
+.ld-wb-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .55rem;
+}
+
+/* 双分区灵感列表 */
+.ld-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.ld-item {
+  border: 1px solid var(--ld-line);
+  border-radius: var(--destiny-radius-card, 2px);
+  background: var(--destiny-panel);
+  padding: .85rem 1rem 1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ld-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-bottom: .6rem;
+}
+.ld-item-source {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  min-width: 0;
+  color: var(--ld-faint);
+  font-size: .8rem;
+}
+.ld-item-source span { overflow-wrap: anywhere; }
+.ld-state-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: .36rem;
+  flex: none;
+  padding: .16rem .62rem;
+  border-radius: 999px;
+  font-size: .74rem;
+  font-weight: 650;
+  letter-spacing: .02em;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.ld-state-badge::before {
+  content: "";
+  width: .42rem;
+  height: .42rem;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.ld-state-badge[data-state="memo"] {
+  color: var(--destiny-amber);
+  border: 1px solid color-mix(in srgb, var(--destiny-amber) 50%, transparent);
+  background: color-mix(in srgb, var(--destiny-amber) 12%, var(--destiny-amber-soft, transparent));
+}
+.ld-state-badge[data-state="formalized"] {
+  color: var(--destiny-green);
+  border: 1px solid color-mix(in srgb, var(--destiny-green) 50%, transparent);
+  background: color-mix(in srgb, var(--destiny-green) 12%, var(--destiny-green-soft, transparent));
+}
+.ld-item .build-skill, .ld-wb-source-card .build-skill { margin: 0; }
+.ld-memo-card, .ld-persona-card {
+  border: 1px solid var(--ld-line);
+  border-radius: var(--destiny-radius-card, 2px);
+  padding: .82rem .98rem;
+  background: color-mix(in srgb, var(--ld-gold) 4%, var(--destiny-canvas));
+}
+.ld-memo-card {
+  border-inline-start: 3px solid color-mix(in srgb, var(--destiny-amber) 68%, var(--destiny-gold-line));
+  background: color-mix(in srgb, var(--destiny-amber) 5%, var(--destiny-canvas));
+}
+.ld-memo-head, .ld-persona-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .55rem;
+  margin-bottom: .52rem;
+}
+.ld-memo-head h3, .ld-persona-head h3 {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.4;
+  color: var(--destiny-heading, var(--ld-ink));
+}
+.ld-kind-pill {
+  padding: .12rem .52rem;
+  border-radius: 999px;
+  border: 1px solid var(--destiny-gold-line);
+  color: var(--ld-gold);
+  font-size: .74rem;
+  line-height: 1.4;
+  flex: none;
+}
+.ld-memo-body {
+  font-size: .9rem;
+  line-height: 1.66;
+  color: var(--ld-ink);
+  overflow-wrap: anywhere;
+}
+.ld-memo-body.source-reader :is(p, li, blockquote) { white-space: pre-line; }
+.ld-memo-body.source-reader :is(p, ul, ol, blockquote, pre, hr) { margin-block: .48em; }
+.ld-memo-body.source-reader :is(h2, h3, h4, h5, h6) { margin-block: .65em .3em; font-size: .96rem; }
+.ld-memo-body.source-reader > :first-child { margin-block-start: 0; }
+.ld-memo-body.source-reader > :last-child { margin-block-end: 0; }
+.ld-memo-body.source-reader pre { padding: .55rem .7rem; font-size: .82rem; }
+.ld-memo-body.source-reader code {
+  padding: .06em .32em;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ld-gold) 10%, var(--destiny-surface));
+  font-size: .84em;
+}
+.ld-memo-body.source-reader pre code { padding: 0; background: transparent; }
+.ld-memo-body p { margin: 0 0 .35rem; font-size: .9rem; line-height: 1.65; color: var(--ld-ink); }
+.ld-memo-body p:last-child { margin-bottom: 0; }
+.ld-memo-archive {
+  margin-top: .65rem;
+  border: 1px solid var(--ld-line);
+  border-radius: var(--destiny-radius-compact, 2px);
+  padding: .42rem .72rem;
+  background: color-mix(in srgb, var(--destiny-canvas) 75%, transparent);
+}
+.ld-memo-archive > summary {
+  cursor: pointer;
+  font-size: .8rem;
+  font-weight: 600;
+  color: var(--ld-faint);
+}
+.ld-memo-archive[open] > summary { color: var(--ld-gold); margin-bottom: .45rem; }
+.ld-tags { margin-top: .7rem; gap: .35rem; }
+.ld-tags span { padding: .12rem .48rem; border: 1px solid var(--ld-line); border-radius: var(--destiny-radius-pill, 999px); color: var(--ld-gold); font-size: .76rem; }
+.ld-note { color: var(--ld-faint); font-size: .86rem; margin: .55rem 0 0; }
+.ld-item footer { margin-top: .8rem; border-top: 1px solid var(--ld-line); padding-top: .7rem; }
+.ld-item footer button[data-copied="true"] {
+  border-color: color-mix(in srgb, var(--destiny-green) 60%, transparent);
+  color: var(--destiny-green);
+  background: color-mix(in srgb, var(--destiny-green) 14%, var(--destiny-green-soft, transparent));
+}
+.ld-empty { color: var(--ld-faint); font-size: .88rem; }
+
+/* 典籍星盘毛玻璃弹窗 */
+dialog.ld-dialog {
+  width: min(680px, calc(100vw - 1.5rem));
+  max-height: 90dvh;
+  overflow: auto;
+  padding: 0;
+  border: 1px solid var(--destiny-gold-line);
+  border-radius: var(--destiny-radius-card, 2px);
+  color: var(--ld-ink);
+  box-shadow: 0 22px 80px var(--destiny-shadow-color), inset 0 1px 0 var(--destiny-highlight);
+  background: radial-gradient(ellipse at 93% 0%, color-mix(in srgb, var(--ld-gold) 14%, transparent), transparent 48%),
+    color-mix(in srgb, var(--destiny-panel) 94%, transparent);
+  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
+}
+dialog.ld-workbench-dialog { width: min(1060px, calc(100vw - 1.5rem)); }
+dialog.ld-workbench-dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
+dialog.ld-workbench-dialog .ld-dialog-head, dialog.ld-workbench-dialog [data-notice], dialog.ld-workbench-dialog > .ld-wb-footer { flex: none; }
+dialog.ld-workbench-dialog .ld-dialog-body { flex: 1; min-height: 0; overflow: auto; }
+dialog.ld-workbench-dialog > .ld-wb-footer {
+  padding: .75rem 1.2rem;
+  border-top: 1px solid var(--ld-line);
+  background: var(--destiny-highlight);
+}
+dialog.ld-workbench-dialog > .ld-wb-footer:empty { display: none; }
+.ld-dialog::backdrop { background: var(--destiny-scrim); backdrop-filter: blur(4px); }
+.ld-dialog-head { border-bottom: 1px solid var(--ld-line); padding: .8rem 1.2rem; background: var(--destiny-highlight); }
+.ld-dialog-head button {
+  width: 2.3rem;
+  height: 2.3rem;
+  color: var(--ld-faint);
+  border-radius: 50%;
+  font-size: 1.25rem;
+  background: transparent;
+  border: 1px solid var(--ld-line);
+  cursor: pointer;
+}
+.ld-dialog-body { padding: 1rem 1.2rem; min-width: 0; }
+.ld-dialog-body form { display: grid; gap: .8rem; }
+.ld-dialog label { display: grid; gap: .32rem; min-width: 0; font-size: .86rem; color: var(--ld-faint); }
+.ld-dialog footer { justify-content: flex-end; padding-top: .55rem; border-top: 1px solid var(--ld-line); }
+.ld-dialog [data-notice]:not(:empty) { padding: 0 1.2rem 1rem; color: var(--ld-gold); font-size: .86rem; }
+.ld-dialog [data-notice]:empty, .ld-page [data-notice]:empty { display: none; }
+
+.ld-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+.ld-fields-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ld-bucket-switch { display: flex; gap: .5rem; flex-wrap: wrap; }
+.ld-bucket-switch button[aria-pressed="true"] {
+  border-color: var(--destiny-gold-line);
+  color: var(--ld-gold);
+  background: color-mix(in srgb, var(--ld-gold) 13%, transparent);
+  font-weight: 650;
+}
+.ld-form-tip {
+  margin: 0 !important;
+  padding: .48rem .74rem;
+  border-radius: var(--destiny-radius-compact, 2px);
+  border: 1px solid color-mix(in srgb, var(--ld-gold) 30%, var(--ld-line));
+  background: color-mix(in srgb, var(--ld-gold) 7%, var(--destiny-canvas));
+  color: var(--ld-faint);
+  font-size: .82rem !important;
+  line-height: 1.55;
+}
+.ld-field-main textarea {
+  min-height: 9.2rem;
+  line-height: 1.66;
+  resize: vertical;
+}
+.ld-more-fields {
+  border: 1px dashed color-mix(in srgb, var(--destiny-gold-line) 55%, var(--ld-line));
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: color-mix(in srgb, var(--destiny-canvas) 62%, transparent);
+}
+.ld-more-fields > summary {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  padding: .56rem .82rem;
+  cursor: pointer;
+  font-size: .84rem;
+  font-weight: 600;
+  color: var(--ld-gold);
+  list-style: none;
+  user-select: none;
+}
+.ld-more-fields > summary::-webkit-details-marker { display: none; }
+.ld-more-fields > summary::before {
+  content: "";
+  width: .42rem;
+  height: .42rem;
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--destiny-motion, 175ms ease);
+  flex: none;
+}
+.ld-more-fields[open] > summary::before { transform: rotate(45deg); }
+.ld-more-body {
+  display: grid;
+  gap: .7rem;
+  padding: .2rem .82rem .82rem;
+}
+.ld-formalized-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: .5rem;
+  margin: 0 !important;
+  padding: .62rem .8rem;
+  border-radius: var(--destiny-radius-compact, 2px);
+  border: 1px solid color-mix(in srgb, var(--destiny-green) 46%, transparent);
+  background: color-mix(in srgb, var(--destiny-green) 10%, var(--destiny-green-soft, transparent));
+  color: var(--ld-ink) !important;
+  font-size: .84rem !important;
+  line-height: 1.55;
+}
+.ld-formalized-tip svg { flex: none; margin-top: .16rem; color: var(--destiny-green); }
+
+/* 双栏跨阶折算工作台 */
+.ld-workbench-grid {
+  display: grid;
+  grid-template-columns: minmax(0, .92fr) minmax(0, 1.18fr);
+  gap: 1.1rem;
+  align-items: start;
+}
+.ld-wb-col-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-bottom: .65rem;
+}
+.ld-wb-col-head h3 { margin: 0; font-size: .96rem; color: var(--ld-gold); }
+.ld-wb-left {
+  padding: .85rem;
+  border: 1px solid var(--ld-line);
+  border-radius: var(--destiny-radius-card, 2px);
+  background: color-mix(in srgb, var(--destiny-canvas) 70%, transparent);
+}
+.ld-wb-right { min-width: 0; }
+
+.ld-rescale-card {
+  border: 1px solid var(--ld-line);
+  border-radius: var(--destiny-radius-card, 2px);
+  padding: .85rem;
+  background: color-mix(in srgb, var(--destiny-panel) 88%, var(--destiny-canvas));
+  display: grid;
+  gap: .75rem;
+}
+.ld-rescale-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .45rem; }
+.ld-rescale-pill {
+  padding: .18rem .65rem;
+  border-radius: 999px;
+  font-size: .8rem;
+  font-weight: 650;
+  border: 1px solid currentColor;
+}
+.ld-rescale-pill[data-status="compatible"] { color: var(--destiny-green); background: color-mix(in srgb, var(--destiny-green) 11%, transparent); }
+.ld-rescale-pill[data-status="needs_rescale"] { color: var(--destiny-amber); background: color-mix(in srgb, var(--destiny-amber) 12%, transparent); }
+.ld-rescale-pill[data-status="blocked"] { color: var(--destiny-red); background: color-mix(in srgb, var(--destiny-red) 12%, transparent); }
+.ld-rescale-ref { font-size: .76rem; color: var(--ld-faint); }
+
+.ld-rescale-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .55rem;
+}
+.ld-metric {
+  padding: .55rem .7rem;
+  border-radius: var(--destiny-radius-compact, 2px);
+  border: 1px solid var(--ld-line);
+  background: var(--destiny-canvas);
+  display: grid;
+  gap: .2rem;
+}
+.ld-metric[data-over="true"] {
+  border-color: color-mix(in srgb, var(--destiny-amber) 60%, var(--ld-line));
+  background: color-mix(in srgb, var(--destiny-amber) 8%, var(--destiny-canvas));
+}
+.ld-metric small { font-size: .74rem; color: var(--ld-faint); }
+.ld-metric strong { font-size: .9rem; color: var(--ld-ink); }
+.ld-metric[data-over="true"] strong { color: var(--destiny-amber); }
+.ld-metric span { font-size: .77rem; color: var(--ld-faint); line-height: 1.45; }
+
+.ld-ascension-gate {
+  padding: .6rem .75rem;
+  border-radius: var(--destiny-radius-compact, 2px);
+  border: 1px solid var(--destiny-gold-line);
+  background: color-mix(in srgb, var(--ld-gold) 7%, transparent);
+  font-size: .83rem;
+}
+.ld-ascension-gate[data-allowed="false"] {
+  border-color: color-mix(in srgb, var(--destiny-red) 55%, transparent);
+  background: color-mix(in srgb, var(--destiny-red) 9%, transparent);
+}
+.ld-ascension-gate p { margin: .25rem 0 0; }
+
+.ld-review {
+  --grade: var(--destiny-green);
+  padding: .65rem .8rem;
+  border: 1px solid color-mix(in srgb, var(--grade) 52%, transparent);
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: color-mix(in srgb, var(--grade) 7%, var(--destiny-panel));
+}
+.ld-review[data-grade="yellow"] { --grade: var(--destiny-amber); }
+.ld-review[data-grade="red"] { --grade: var(--destiny-red); }
+.ld-review h4 { margin: 0 0 .35rem; font-size: .88rem; color: var(--grade); }
+.ld-review h4 i { display: inline-block; width: .55em; height: .55em; border-radius: 50%; margin-right: .4em; background: currentColor; }
+.ld-review ul { margin: .25rem 0 0; padding-left: 1.2rem; font-size: .84rem; }
+
+.ld-block-note { margin: .55rem 0 0; font-size: .83rem; color: var(--destiny-amber); }
+.ld-prompt-disclosure {
+  margin-top: .65rem;
+  border: 1px solid var(--ld-line);
+  border-radius: var(--destiny-radius-compact, 2px);
+  padding: .5rem .75rem;
+  background: var(--destiny-canvas);
+}
+.ld-prompt-disclosure summary { cursor: pointer; font-size: .82rem; color: var(--ld-gold); font-weight: 600; }
+.ld-prompt-text { margin: .45rem 0 0; max-height: 6.5rem; overflow: auto; font-size: .83rem; line-height: 1.55; color: var(--ld-ink); white-space: pre-wrap; user-select: text; }
+.ld-save-done { padding: 1rem; border-radius: var(--destiny-radius-card, 2px); border: 1px solid color-mix(in srgb, var(--destiny-green) 50%, transparent); background: color-mix(in srgb, var(--destiny-green) 8%, var(--destiny-panel)); display: grid; gap: .65rem; justify-items: start; }
+
+/* 构筑变更亮点卡片 */
+.edition-build-highlight-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: .8rem;
+}
+.edition-highlight-card {
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-card, 2px);
+  padding: .75rem .9rem;
+  background: var(--destiny-panel);
+}
+.edition-highlight-card h3 {
+  margin: 0 0 .5rem;
+  font-size: .92rem;
+  display: flex;
+  justify-content: space-between;
+  gap: .4rem;
+}
+.edition-highlight-card h3 small { color: var(--destiny-gold); font-weight: 500; }
+.edition-highlight-card ul { margin: 0; padding-left: 1rem; font-size: .84rem; display: grid; gap: .25rem; }
+.edition-highlight-card [data-diff-status="added"] { color: var(--destiny-green); font-weight: 600; }
+.edition-highlight-card [data-diff-status="changed"] { color: var(--destiny-amber); font-weight: 600; }
+.edition-highlight-card [data-diff-status="removed"] { color: var(--destiny-red); font-weight: 600; }
+
+.ld-page button, .ld-dialog button { cursor: pointer; }
+.ld-page button:disabled, .ld-dialog button:disabled { opacity: .55; cursor: default; }
+.ld-primary { color: var(--destiny-primary-ink); background: var(--destiny-primary-fill); }
+
+@media (max-width: 767px) {
+  .ld-workbench-grid, .ld-rescale-grid, .ld-fields, .ld-fields-3, .ld-evo-compare-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ld-evo-swap-btn { justify-self: start; }
+  .ld-tabs { flex-wrap: nowrap; gap: .25rem; }
+  .ld-tabs button { flex: 1 1 0; justify-content: center; padding: .48rem .5rem; font-size: .84rem; }
+  .ld-dialog-body, .ld-item { padding: .75rem; }
+  /* 窄屏彻底淘汰挤压 SVG，切换为结构化竖向演化节点卡片清单 + 顶部全屏图入口 */
+  .ld-family-box-head .ld-legend { display: none; }
+  .ld-family-graph { display: none; }
+  .ld-compact-tree-wrap { display: block; }
+  .ld-evo-node-bar { display: none; }
+  .ld-family-hint { padding-top: 0; }
+  .ld-fs-head .ld-legend { display: none; }
+  .ld-fs-drawer { max-block-size: 52%; padding: .68rem 2.9rem .72rem .78rem; }
+  .ld-timeline-row { padding: .52rem .6rem; }
+  .ld-timeline-actions { inline-size: 100%; }
+}

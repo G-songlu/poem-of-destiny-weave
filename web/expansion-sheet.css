@@ -1,0 +1,1879 @@
+/* =====================================================================
+   WO-66 · 扩展工坊典籍宽小窗 & 聚焦镜样式表 (web/expansion-sheet.css)
+   严格遵循 DESIGN.md：
+   - 昼夜双世界纯血材质（夜间深空暗金 2px 棱角 / 日间 300g 棉纸暖象牙 0-1px 书册直角）
+   - 零实时毛玻璃滤镜叠加（杜绝风扇狂转）
+   - 零循环重绘动画（定位脉冲仅 1 次 1.2s 单次呼吸边）
+   - 零塑料蓝块、零框套框、零裸下划线链接、零原生 <select>
+   ===================================================================== */
+
+/* =====================================================================
+   WO-62 · 扩展工坊目录架精修（搜索框防截断 + 编辑中与现装卡严格左对齐）
+   ===================================================================== */
+.exp-directory-controls .character-directory-search {
+  flex: 1 1 22rem;
+  max-width: min(100%, 34rem);
+}
+.exp-dir-section .gallery-section-content > div {
+  padding-inline: 0;
+}
+.exp-dir-grid {
+  justify-items: stretch;
+  align-items: stretch;
+  padding-inline: 0;
+  margin-inline: 0;
+}
+button.exp-dir-card,
+button.exp-dir-card--draft,
+button.exp-dir-card--installed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
+  justify-items: stretch;
+  align-content: start;
+  align-items: start;
+  inline-size: 100%;
+  margin: 0;
+  padding: 0.95rem 1.05rem;
+  text-align: start;
+}
+button.exp-dir-card > * {
+  inline-size: 100%;
+  min-inline-size: 0;
+  justify-self: stretch;
+  text-align: start;
+}
+
+.exp-status-bar {
+  margin-block-end: 0.75rem;
+  padding: 0.55rem 0.85rem;
+  border-radius: var(--destiny-radius-compact, 2px);
+  border: 1px solid var(--destiny-hairline);
+  background: color-mix(in srgb, var(--destiny-surface) 84%, transparent);
+  color: var(--destiny-muted);
+  font-size: 0.86rem;
+}
+.exp-status-bar[data-level="green"] {
+  border-color: color-mix(in srgb, var(--destiny-green) 42%, transparent);
+  background: var(--destiny-green-soft);
+  color: var(--destiny-green);
+}
+.exp-status-bar[data-level="yellow"] {
+  border-color: color-mix(in srgb, var(--destiny-amber) 45%, transparent);
+  background: var(--destiny-amber-soft);
+  color: var(--destiny-amber);
+}
+.exp-status-bar[data-level="red"] {
+  border-color: color-mix(in srgb, var(--destiny-red) 48%, transparent);
+  background: var(--destiny-red-soft);
+  color: var(--destiny-red);
+}
+
+.exp-loading-box,
+.exp-empty-note {
+  margin: 0;
+  padding: 1.25rem 1rem;
+  border-radius: var(--destiny-radius-compact, 2px);
+  border: 1px solid var(--destiny-hairline);
+  background: color-mix(in srgb, var(--destiny-surface) 60%, transparent);
+  color: var(--destiny-muted);
+  font-size: 0.9rem;
+  line-height: 1.65;
+}
+
+.exp-muted {
+  color: var(--destiny-muted);
+  font-size: 0.86rem;
+  line-height: 1.6;
+}
+
+/* 按钮语义统一 */
+.studio-action.exp-btn-primary:not(:disabled) {
+  background: var(--destiny-primary-fill);
+  color: var(--destiny-primary-ink);
+  border-color: var(--destiny-gold-line);
+}
+.studio-action.exp-btn-primary:not(:disabled):hover {
+  background: var(--destiny-primary-hover);
+  color: var(--destiny-primary-hover-ink);
+}
+.studio-action.exp-btn-primary svg {
+  color: inherit;
+}
+.studio-action.exp-btn-quiet {
+  background: transparent;
+  box-shadow: none;
+  border-color: var(--destiny-hairline);
+  color: var(--destiny-muted);
+}
+.studio-action.exp-btn-quiet:hover:not(:disabled) {
+  color: var(--destiny-heading);
+  border-color: var(--destiny-gold-line);
+  background: var(--destiny-selected);
+}
+.studio-action.exp-btn-compact {
+  min-block-size: 32px;
+  padding: 0.24rem 0.65rem;
+  font-size: 0.82rem;
+}
+.studio-action.exp-btn-danger:not(:disabled) {
+  border-color: color-mix(in srgb, var(--destiny-red) 55%, transparent);
+  background: var(--destiny-red-soft);
+  color: var(--destiny-red);
+}
+.studio-action.exp-btn-danger-ghost:not(:disabled):hover {
+  border-color: color-mix(in srgb, var(--destiny-red) 55%, transparent);
+  color: var(--destiny-red);
+  background: var(--destiny-red-soft);
+}
+
+/* 蓝/绿灯与越界/提醒微标 */
+.exp-lamp-dot {
+  display: inline-block;
+  flex: none;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+}
+.exp-lamp-dot.is-blue {
+  background: var(--destiny-blue);
+}
+.exp-lamp-dot.is-green {
+  background: var(--destiny-green);
+}
+
+.exp-lamp-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  padding: 0.1rem 0.48rem;
+  border-radius: var(--destiny-radius-pill, 999px);
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.exp-lamp-badge[data-level="red"] {
+  background: var(--destiny-red-soft);
+  color: var(--destiny-red);
+  border: 1px solid color-mix(in srgb, var(--destiny-red) 48%, transparent);
+}
+.exp-lamp-badge[data-level="yellow"] {
+  background: var(--destiny-amber-soft);
+  color: var(--destiny-amber);
+  border: 1px solid color-mix(in srgb, var(--destiny-amber) 48%, transparent);
+}
+
+/* =====================================================================
+   2A 工作空间：左 260px 分组条目树 × 右 75%+ 沉浸式单条阅览区
+   ===================================================================== */
+.exp-workspace {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+  min-inline-size: 0;
+}
+
+.exp-mobile-bar {
+  display: none;
+}
+
+.exp-tree-rail {
+  position: sticky;
+  inset-block-start: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  max-block-size: calc(min(86dvh, 840px) - 132px);
+  padding-inline-end: 0.9rem;
+  border-inline-end: 1px solid var(--destiny-hairline);
+  min-inline-size: 0;
+}
+
+.exp-tree-toolbar {
+  display: grid;
+  gap: 0.5rem;
+  flex: none;
+}
+
+.exp-tree-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.exp-tree-search-wrap > svg {
+  position: absolute;
+  inset-inline-start: 0.65rem;
+  color: var(--destiny-muted);
+  pointer-events: none;
+}
+.exp-tree-search {
+  width: 100%;
+  min-block-size: 36px;
+  padding: 0.35rem 0.65rem 0.35rem 2rem;
+  font-size: 0.84rem;
+}
+
+.exp-tree-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+}
+.exp-tree-actions .studio-action {
+  flex: 1 1 auto;
+  white-space: nowrap;
+}
+
+.exp-tree-stat-line {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.8rem;
+  color: var(--destiny-muted);
+  padding-inline: 0.15rem;
+}
+.exp-tree-stat-line .exp-lamp-dot {
+  margin-inline-end: 0.25rem;
+}
+
+.exp-tree-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  padding-inline-end: 0.2rem;
+}
+
+.exp-tree-group {
+  display: grid;
+  gap: 0.16rem;
+}
+
+.exp-tree-group-head {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+  width: 100%;
+  min-block-size: 30px;
+  padding: 0.24rem 0.35rem;
+  border: 0;
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: transparent;
+  box-shadow: none;
+  color: var(--destiny-gold);
+  font-family: var(--destiny-serif);
+  font-size: 0.83rem;
+  font-weight: 700;
+  text-align: start;
+  cursor: pointer;
+}
+.exp-tree-group-head:hover {
+  background: var(--destiny-selected);
+}
+.exp-tree-caret {
+  inline-size: 0.38rem;
+  block-size: 0.38rem;
+  border-inline-end: 1.5px solid currentColor;
+  border-block-end: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 160ms ease;
+}
+.exp-tree-group[data-collapsed="true"] .exp-tree-caret {
+  transform: rotate(-45deg);
+}
+.exp-tree-group-name {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.exp-tree-group-count {
+  font-family: var(--destiny-body);
+  font-size: 0.74rem;
+  color: var(--destiny-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.exp-tree-group-items {
+  display: grid;
+  gap: 0.14rem;
+  padding-inline-start: 0.28rem;
+}
+.exp-tree-empty-group {
+  padding: 0.3rem 0.65rem;
+  font-size: 0.78rem;
+  color: var(--destiny-muted);
+}
+
+.exp-tree-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  width: 100%;
+  min-block-size: 0;
+  padding: 0.48rem 0.6rem;
+  border: 1px solid transparent;
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: transparent;
+  box-shadow: none;
+  color: var(--destiny-text);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+.exp-tree-item:hover {
+  background: color-mix(in srgb, var(--destiny-gold) 8%, transparent);
+  border-color: var(--destiny-hairline);
+}
+.exp-tree-item.is-selected {
+  background: var(--destiny-selected);
+  border-color: var(--destiny-gold-line);
+  color: var(--destiny-heading);
+}
+.exp-tree-item.is-disabled {
+  opacity: 0.56;
+}
+.exp-tree-item > .exp-lamp-dot {
+  margin-block-start: 0.36rem;
+}
+.exp-tree-item-copy {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  display: grid;
+  gap: 0.14rem;
+}
+.exp-tree-item-title {
+  font-size: 0.87rem;
+  font-weight: 600;
+  line-height: 1.38;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.exp-tree-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.74rem;
+  color: var(--destiny-muted);
+  font-variant-numeric: tabular-nums;
+}
+.exp-tree-off {
+  color: var(--destiny-muted);
+}
+.exp-tree-ref {
+  color: var(--destiny-gold);
+}
+.exp-tree-ref.is-stale {
+  color: var(--destiny-amber);
+  font-weight: 700;
+}
+.exp-tree-issue-dot {
+  flex: none;
+  inline-size: 7px;
+  block-size: 7px;
+  margin-block-start: 0.38rem;
+  border-radius: 50%;
+}
+.exp-tree-issue-dot[data-level="red"] { background: var(--destiny-red); }
+.exp-tree-issue-dot[data-level="yellow"] { background: var(--destiny-amber); }
+
+/* =====================================================================
+   右侧单条沉浸式典籍阅读区（无多层套娃，舒朗呼吸感）
+   ===================================================================== */
+.exp-detail-stage {
+  min-inline-size: 0;
+}
+
+.exp-reader-pane {
+  display: grid;
+  gap: 1.1rem;
+  min-inline-size: 0;
+  border-radius: var(--destiny-radius-compact, 2px);
+}
+
+/* 体检定位单次 1.2s 柔金呼吸边（单次结束不循环） */
+.exp-locate-pulse {
+  animation: expLocatePulse 1.2s ease-out 1;
+}
+@keyframes expLocatePulse {
+  0% {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--destiny-gold) 78%, transparent);
+    background: color-mix(in srgb, var(--destiny-gold) 10%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+    background: transparent;
+  }
+}
+
+.exp-entry-header {
+  display: grid;
+  gap: 0.78rem;
+  padding-block-end: 0.95rem;
+  border-block-end: 1px solid var(--destiny-hairline);
+}
+
+.exp-entry-header-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+
+.exp-entry-title-block {
+  flex: 1 1 16rem;
+  min-inline-size: 0;
+  display: grid;
+  gap: 0.24rem;
+}
+
+.exp-entry-kicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.38rem;
+  font-size: 0.78rem;
+  color: var(--destiny-gold);
+  font-weight: 600;
+}
+
+.exp-entry-title {
+  margin: 0;
+  font-family: var(--destiny-serif);
+  font-size: clamp(1.18rem, 2vw, 1.45rem);
+  font-weight: 700;
+  line-height: 1.32;
+  color: var(--destiny-heading);
+}
+
+.exp-entry-raw-name {
+  font-size: 0.8rem;
+  color: var(--destiny-muted);
+  overflow-wrap: anywhere;
+}
+
+.exp-entry-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.42rem;
+  flex: none;
+}
+.exp-entry-actions .studio-action {
+  min-block-size: 36px;
+}
+
+.exp-entry-meta-strip {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.72rem 0.9rem;
+  border-inline-start: 2px solid var(--destiny-gold-line);
+  background: color-mix(in srgb, var(--destiny-surface) 58%, transparent);
+}
+
+.exp-meta-row {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.35rem 0.75rem;
+  font-size: 0.86rem;
+}
+.exp-meta-k {
+  color: var(--destiny-muted);
+  font-size: 0.81rem;
+  font-weight: 600;
+}
+.exp-meta-v {
+  color: var(--destiny-text);
+  min-inline-size: 0;
+}
+.exp-strategy-val {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.exp-meta-sep {
+  color: var(--destiny-muted);
+}
+
+.exp-kw-list,
+.exp-directive-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.32rem 0.45rem;
+}
+.exp-kw-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.5rem;
+  border-radius: var(--destiny-radius-compact, 2px);
+  border: 1px solid var(--destiny-hairline);
+  background: color-mix(in srgb, var(--destiny-gold) 9%, var(--destiny-input));
+  color: var(--destiny-heading);
+  font-size: 0.8rem;
+}
+.exp-kw-tag.is-secondary {
+  background: transparent;
+  color: var(--destiny-muted);
+}
+.exp-directive-item {
+  font-size: 0.84rem;
+  color: var(--destiny-heading);
+}
+.exp-directive-item em {
+  font-style: normal;
+  color: var(--destiny-muted);
+}
+
+.exp-link-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem 0.85rem;
+  padding: 0.58rem 0.85rem;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: color-mix(in srgb, var(--destiny-surface) 64%, transparent);
+  font-size: 0.85rem;
+}
+.exp-link-banner.is-stale {
+  border-color: color-mix(in srgb, var(--destiny-amber) 52%, transparent);
+  background: var(--destiny-amber-soft);
+}
+.exp-link-banner-copy {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--destiny-text);
+}
+.exp-inline-dossier-link {
+  color: var(--destiny-gold);
+  font-weight: 650;
+  text-decoration: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--destiny-gold) 38%, transparent);
+}
+.exp-inline-dossier-link:hover {
+  color: var(--destiny-bright);
+  border-bottom-color: currentColor;
+}
+.exp-link-state {
+  font-size: 0.78rem;
+  color: var(--destiny-muted);
+}
+
+.exp-entry-issues {
+  display: grid;
+  gap: 0.4rem;
+}
+.exp-entry-issue-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.46rem 0.72rem;
+  border-radius: var(--destiny-radius-compact, 2px);
+  font-size: 0.84rem;
+  line-height: 1.55;
+}
+.exp-entry-issue-line[data-level="red"] {
+  background: var(--destiny-red-soft);
+  color: var(--destiny-text);
+}
+.exp-entry-issue-line[data-level="yellow"] {
+  background: var(--destiny-amber-soft);
+  color: var(--destiny-text);
+}
+
+.exp-entry-body {
+  min-inline-size: 0;
+  line-height: 1.85;
+  font-size: 0.96rem;
+  color: var(--destiny-text);
+}
+.exp-fallback-prose {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.exp-reader-empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 0.65rem;
+  padding: 3rem 1.25rem;
+  color: var(--destiny-muted);
+}
+.exp-reader-empty h3 {
+  color: var(--destiny-heading);
+  font-family: var(--destiny-serif);
+}
+
+/* =====================================================================
+   原地编辑区 & 通用表单
+   ===================================================================== */
+.exp-editor-wrap {
+  display: grid;
+  gap: 0.9rem;
+}
+.exp-editor-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding-block-end: 0.7rem;
+  border-block-end: 1px solid var(--destiny-hairline);
+}
+.exp-editor-head h3 {
+  font-family: var(--destiny-serif);
+  font-size: 1.15rem;
+  color: var(--destiny-heading);
+}
+
+.exp-form {
+  display: grid;
+  gap: 0.85rem;
+}
+.exp-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1rem;
+}
+.exp-field {
+  display: grid;
+  align-content: start;
+  gap: 0.34rem;
+  min-inline-size: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--destiny-heading);
+}
+.exp-field b {
+  color: var(--destiny-red);
+}
+.exp-field--wide {
+  grid-column: 1 / -1;
+}
+.exp-field :is(input, textarea, [data-studio-select]) {
+  width: 100%;
+  font-size: 0.93rem;
+  font-weight: 400;
+}
+.exp-field textarea {
+  line-height: 1.72;
+  resize: vertical;
+}
+
+.exp-segmented {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+.exp-seg-opt {
+  position: relative;
+  display: block;
+  cursor: pointer;
+}
+.exp-seg-opt input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.exp-seg-opt > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-block-size: 40px;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: var(--destiny-input);
+  color: var(--destiny-muted);
+  font-size: 0.86rem;
+  font-weight: 600;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+.exp-seg-opt input:checked + span {
+  border-color: var(--destiny-gold-line);
+  background: var(--destiny-selected);
+  color: var(--destiny-heading);
+}
+
+.exp-field--inline-nums {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+}
+.exp-sub-num {
+  display: grid;
+  gap: 0.3rem;
+  inline-size: 7.5rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+.exp-sub-num input {
+  min-block-size: 38px;
+}
+.exp-sub-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-block-size: 38px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.exp-sub-toggle input {
+  inline-size: 16px;
+  block-size: 16px;
+  min-block-size: 0;
+  accent-color: var(--destiny-gold);
+}
+
+.exp-form-status {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--destiny-muted);
+}
+.exp-form-status:empty { display: none; }
+.exp-form-status[data-level="red"] { color: var(--destiny-red); }
+.exp-form-status[data-level="green"] { color: var(--destiny-green); }
+
+/* =====================================================================
+   Tab 2：包概览与关联
+   ===================================================================== */
+.exp-overview-wrap {
+  display: grid;
+  gap: 1.5rem;
+}
+.exp-overview-section {
+  display: grid;
+  gap: 0.9rem;
+}
+.exp-overview-section + .exp-overview-section {
+  padding-block-start: 1.25rem;
+  border-block-start: 1px solid var(--destiny-hairline);
+}
+.exp-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.65rem 1rem;
+}
+.exp-section-head h3 {
+  font-family: var(--destiny-serif);
+  font-size: 1.1rem;
+  color: var(--destiny-heading);
+}
+.exp-section-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.exp-overview-dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.78rem 1.4rem;
+  margin: 0;
+}
+.exp-overview-dl > div {
+  display: grid;
+  gap: 0.22rem;
+  padding-block-end: 0.65rem;
+  border-block-end: 1px solid color-mix(in srgb, var(--destiny-hairline) 70%, transparent);
+}
+.exp-overview-dl > div.is-wide {
+  grid-column: 1 / -1;
+}
+.exp-overview-dl dt {
+  font-size: 0.79rem;
+  font-weight: 600;
+  color: var(--destiny-gold);
+}
+.exp-overview-dl dd {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--destiny-text);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.exp-linked-list {
+  display: grid;
+  gap: 0.55rem;
+}
+.exp-linked-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  padding: 0.72rem 0.9rem;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: color-mix(in srgb, var(--destiny-surface) 64%, transparent);
+}
+.exp-linked-row.is-stale {
+  border-color: color-mix(in srgb, var(--destiny-amber) 50%, transparent);
+  background: color-mix(in srgb, var(--destiny-amber-soft) 55%, var(--destiny-surface));
+}
+.exp-linked-row-main {
+  display: grid;
+  gap: 0.24rem;
+  min-inline-size: 0;
+}
+.exp-linked-row-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.48rem;
+}
+.exp-mode-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.48rem;
+  border-radius: var(--destiny-radius-pill, 999px);
+  font-size: 0.73rem;
+  font-weight: 700;
+}
+.exp-mode-tag.is-ref {
+  background: color-mix(in srgb, var(--destiny-gold) 16%, transparent);
+  color: var(--destiny-gold);
+  border: 1px solid var(--destiny-gold-line);
+}
+.exp-mode-tag.is-copy {
+  background: color-mix(in srgb, var(--destiny-surface) 90%, transparent);
+  color: var(--destiny-muted);
+  border: 1px solid var(--destiny-hairline);
+}
+.exp-jump-entry-btn {
+  padding: 0;
+  min-block-size: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--destiny-heading);
+  font-family: var(--destiny-serif);
+  font-size: 0.96rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.exp-jump-entry-btn:hover {
+  background: transparent;
+  color: var(--destiny-gold);
+}
+.exp-linked-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  color: var(--destiny-muted);
+}
+.exp-stale-note {
+  color: var(--destiny-amber);
+  font-weight: 700;
+}
+.exp-linked-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.42rem;
+}
+
+.exp-related-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.exp-related-col h4 {
+  margin: 0 0 0.55rem;
+  font-family: var(--destiny-serif);
+  font-size: 0.94rem;
+  color: var(--destiny-gold);
+}
+.exp-related-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.38rem;
+}
+.exp-related-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.42rem 0.65rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--destiny-hairline) 70%, transparent);
+}
+.exp-related-link {
+  color: var(--destiny-heading);
+  text-decoration: none;
+  font-weight: 600;
+}
+.exp-related-link:hover {
+  color: var(--destiny-gold);
+}
+.exp-related-list small {
+  color: var(--destiny-muted);
+  font-size: 0.76rem;
+}
+
+/* =====================================================================
+   Tab 3：版本与演化（演化树分叉轨 + 点击只读快照预览 / 版本对比互斥）
+   ===================================================================== */
+.exp-versions-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: 1.35rem;
+  align-items: start;
+}
+.exp-versions-timeline,
+.exp-versions-diff {
+  display: grid;
+  gap: 0.78rem;
+  min-inline-size: 0;
+}
+.exp-timeline-head {
+  display: grid;
+  gap: 0.25rem;
+}
+.exp-versions-timeline h3,
+.exp-versions-diff h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  margin: 0;
+  font-family: var(--destiny-serif);
+  font-size: 1.05rem;
+  color: var(--destiny-heading);
+}
+.exp-versions-timeline h3 small {
+  font-family: var(--destiny-body);
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--destiny-muted);
+}
+.exp-version-list {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.52rem;
+}
+.exp-evo-tree::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.9rem;
+  inset-inline-start: 0.42rem;
+  inline-size: 1.5px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--destiny-gold) 55%, var(--destiny-hairline)),
+    color-mix(in srgb, var(--destiny-blue) 40%, var(--destiny-hairline))
+  );
+  pointer-events: none;
+}
+.exp-version-item.exp-evo-node {
+  --exp-evo-indent: 0px;
+  position: relative;
+  display: grid;
+  grid-template-columns: 0.95rem minmax(0, 1fr);
+  gap: 0.42rem;
+  align-items: start;
+  padding: 0;
+  padding-inline-start: var(--exp-evo-indent);
+  border: 0;
+  background: transparent;
+}
+.exp-evo-node[data-evo-depth="1"] { --exp-evo-indent: 1rem; }
+.exp-evo-node[data-evo-depth="2"] { --exp-evo-indent: 1.8rem; }
+.exp-evo-node[data-evo-depth="3"] { --exp-evo-indent: 2.5rem; }
+.exp-evo-node[data-evo-depth="1"]::before,
+.exp-evo-node[data-evo-depth="2"]::before,
+.exp-evo-node[data-evo-depth="3"]::before {
+  content: "";
+  position: absolute;
+  inset-block: -0.25rem;
+  inset-inline-start: calc(var(--exp-evo-indent) - 0.5rem);
+  inline-size: 1.5px;
+  background: color-mix(in srgb, var(--destiny-violet) 52%, var(--destiny-hairline));
+  pointer-events: none;
+}
+.exp-evo-rail-dot {
+  position: relative;
+  z-index: 1;
+  display: block;
+  inline-size: 0.56rem;
+  block-size: 0.56rem;
+  margin-block-start: 0.85rem;
+  margin-inline-start: 0.16rem;
+  border-radius: 50%;
+  background: var(--destiny-blue);
+  border: 2px solid var(--destiny-panel);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--destiny-blue) 55%, var(--destiny-hairline));
+}
+.exp-evo-node.is-fork .exp-evo-rail-dot {
+  background: var(--destiny-violet);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--destiny-violet) 58%, var(--destiny-hairline));
+}
+.exp-evo-node.is-current .exp-evo-rail-dot {
+  background: var(--destiny-gold);
+  box-shadow: 0 0 0 1.5px var(--destiny-gold);
+}
+.exp-evo-node.is-selected .exp-evo-rail-dot {
+  box-shadow: 0 0 0 2px var(--destiny-gold);
+}
+.exp-evo-node-card {
+  display: grid;
+  gap: 0.34rem;
+  min-inline-size: 0;
+  padding: 0.65rem 0.78rem;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: color-mix(in srgb, var(--destiny-surface) 58%, transparent);
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+.exp-evo-node.is-current .exp-evo-node-card {
+  border-color: var(--destiny-gold-line);
+  background: color-mix(in srgb, var(--destiny-gold) 7%, var(--destiny-surface));
+}
+.exp-evo-node.is-selected .exp-evo-node-card {
+  border-color: var(--destiny-gold);
+  background: var(--destiny-selected);
+}
+.exp-evo-node-card:hover {
+  border-color: var(--destiny-gold-line);
+}
+.exp-evo-node-trigger {
+  display: grid;
+  gap: 0.3rem;
+  width: 100%;
+  min-block-size: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.exp-evo-node-trigger:hover {
+  background: transparent;
+}
+.exp-version-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.exp-version-rev {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+.exp-version-rev strong {
+  font-family: var(--destiny-serif);
+  color: var(--destiny-heading);
+}
+.exp-rev-tag {
+  padding: 0.06rem 0.42rem;
+  border-radius: var(--destiny-radius-pill, 999px);
+  font-size: 0.71rem;
+  font-weight: 700;
+  border: 1px solid var(--destiny-hairline);
+  color: var(--destiny-muted);
+}
+.exp-rev-tag.is-current {
+  border-color: var(--destiny-gold-line);
+  color: var(--destiny-gold);
+  background: color-mix(in srgb, var(--destiny-gold) 12%, transparent);
+}
+.exp-rev-tag.is-fork {
+  border-color: color-mix(in srgb, var(--destiny-violet) 48%, transparent);
+  color: var(--destiny-violet);
+  background: color-mix(in srgb, var(--destiny-violet) 10%, transparent);
+}
+.exp-rev-tag.is-readonly {
+  border-color: color-mix(in srgb, var(--destiny-blue) 45%, transparent);
+  color: var(--destiny-blue);
+  background: color-mix(in srgb, var(--destiny-blue) 10%, transparent);
+}
+.exp-version-time,
+.exp-version-meta {
+  font-size: 0.76rem;
+  color: var(--destiny-muted);
+}
+.exp-version-summary {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--destiny-text);
+  line-height: 1.5;
+}
+.exp-version-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding-block-start: 0.35rem;
+  border-block-start: 1px solid color-mix(in srgb, var(--destiny-hairline) 65%, transparent);
+}
+.exp-version-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.32rem;
+}
+
+/* 右侧互斥模式切换栏（只读查看此版内容 ｜ 版本对比） */
+.exp-ver-mode-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding-block-end: 0.45rem;
+  border-block-end: 1px solid var(--destiny-hairline);
+  width: 100%;
+}
+.exp-ver-mode-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-block-size: 34px;
+  padding: 0.32rem 0.78rem;
+  border: 1px solid transparent;
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: transparent;
+  box-shadow: none;
+  color: var(--destiny-muted);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+.exp-ver-mode-tab:hover {
+  color: var(--destiny-heading);
+  background: color-mix(in srgb, var(--destiny-gold) 8%, transparent);
+}
+.exp-ver-mode-tab.is-active {
+  color: var(--destiny-gold);
+  border-color: var(--destiny-gold-line);
+  background: color-mix(in srgb, var(--destiny-gold) 12%, transparent);
+}
+.exp-ver-stage {
+  display: grid;
+  gap: 0.85rem;
+  min-inline-size: 0;
+}
+
+/* 只读快照预览区 */
+.exp-snap-view {
+  display: grid;
+  gap: 0.95rem;
+  min-inline-size: 0;
+}
+.exp-snap-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.7rem 1rem;
+  padding: 0.82rem 0.95rem;
+  border: 1px solid var(--destiny-hairline);
+  border-inline-start: 2.5px solid var(--destiny-gold-line);
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: color-mix(in srgb, var(--destiny-surface) 64%, transparent);
+}
+.exp-snap-header-copy {
+  display: grid;
+  gap: 0.32rem;
+  min-inline-size: 0;
+  flex: 1 1 16rem;
+}
+.exp-snap-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+.exp-snap-title-line h4 {
+  margin: 0;
+  font-family: var(--destiny-serif);
+  font-size: 1.04rem;
+  color: var(--destiny-heading);
+}
+.exp-snap-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  color: var(--destiny-muted);
+}
+.exp-snap-reason {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--destiny-text);
+  line-height: 1.55;
+}
+.exp-snap-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  flex: none;
+}
+.exp-snap-groups {
+  display: grid;
+  gap: 0.9rem;
+}
+.exp-snap-group {
+  display: grid;
+  gap: 0.5rem;
+}
+.exp-snap-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-block-end: 0.32rem;
+  border-block-end: 1px solid var(--destiny-hairline);
+}
+.exp-snap-group-head h4 {
+  margin: 0;
+  font-family: var(--destiny-serif);
+  font-size: 0.94rem;
+  color: var(--destiny-gold);
+}
+.exp-snap-group-head small {
+  font-size: 0.76rem;
+  color: var(--destiny-muted);
+}
+.exp-snap-entry-list {
+  display: grid;
+  gap: 0.55rem;
+}
+.exp-snap-entry {
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: color-mix(in srgb, var(--destiny-surface) 54%, transparent);
+}
+.exp-snap-entry.is-disabled {
+  opacity: 0.68;
+}
+.exp-snap-entry-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.58rem 0.8rem;
+  cursor: pointer;
+  list-style: none;
+}
+.exp-snap-entry-head::-webkit-details-marker { display: none; }
+.exp-snap-entry-head strong {
+  flex: 1 1 12rem;
+  font-family: var(--destiny-serif);
+  font-size: 0.94rem;
+  color: var(--destiny-heading);
+}
+.exp-snap-entry-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  font-size: 0.76rem;
+  color: var(--destiny-muted);
+  font-variant-numeric: tabular-nums;
+}
+.exp-snap-entry-body {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.65rem 0.85rem 0.85rem;
+  border-block-start: 1px solid color-mix(in srgb, var(--destiny-hairline) 75%, transparent);
+}
+.exp-snap-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.42rem;
+  font-size: 0.8rem;
+  color: var(--destiny-muted);
+}
+.exp-snap-prose {
+  min-inline-size: 0;
+  font-size: 0.92rem;
+  line-height: 1.78;
+  color: var(--destiny-text);
+}
+
+.exp-sub-dialog-title h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.exp-sub-title-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--destiny-gold);
+  flex: none;
+}
+
+.exp-diff-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem 0.85rem;
+}
+.exp-diff-selectors,
+.exp-diff-compare-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.6rem;
+}
+.exp-diff-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+}
+.exp-diff-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--destiny-muted);
+  white-space: nowrap;
+  flex: none;
+}
+.exp-diff-selectors [data-studio-select],
+.exp-diff-compare-row [data-studio-select] {
+  width: auto;
+  min-inline-size: 8.2rem;
+  max-inline-size: 11.5rem;
+  min-block-size: 34px;
+  padding-block: 0.24rem;
+}
+.exp-diff-arrow {
+  color: var(--destiny-gold);
+  font-weight: 700;
+  flex: none;
+  line-height: 1;
+}
+.exp-diff-run-btn {
+  min-block-size: 34px;
+  flex: none;
+  white-space: nowrap;
+}
+
+.exp-diff-entries {
+  display: grid;
+  gap: 0.7rem;
+}
+.exp-diff-card {
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: color-mix(in srgb, var(--destiny-surface) 58%, transparent);
+}
+.exp-diff-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.62rem 0.85rem;
+  cursor: pointer;
+  list-style: none;
+}
+.exp-diff-card-head::-webkit-details-marker { display: none; }
+.exp-diff-card-head strong {
+  flex: 1 1 auto;
+  font-family: var(--destiny-serif);
+  color: var(--destiny-heading);
+}
+.exp-diff-status {
+  padding: 0.08rem 0.46rem;
+  border-radius: var(--destiny-radius-pill, 999px);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.exp-diff-status[data-status="added"] {
+  background: var(--destiny-green-soft);
+  color: var(--destiny-green);
+}
+.exp-diff-status[data-status="modified"] {
+  background: var(--destiny-amber-soft);
+  color: var(--destiny-amber);
+}
+.exp-diff-status[data-status="removed"],
+.exp-diff-status[data-status="deleted"] {
+  background: var(--destiny-red-soft);
+  color: var(--destiny-red);
+}
+.exp-diff-card-body {
+  padding: 0.65rem 0.85rem 0.85rem;
+  border-block-start: 1px solid var(--destiny-hairline);
+}
+.exp-diff-lines {
+  display: grid;
+  gap: 0.14rem;
+  font-size: 0.87rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.exp-diff-line {
+  padding: 0.12rem 0.52rem;
+  border-radius: 2px;
+  white-space: pre-wrap;
+}
+.exp-diff-line.is-add {
+  background: var(--destiny-green-soft);
+  color: var(--destiny-text);
+  border-inline-start: 2px solid var(--destiny-green);
+}
+.exp-diff-line.is-del {
+  background: var(--destiny-red-soft);
+  color: var(--destiny-muted);
+  text-decoration: line-through;
+  border-inline-start: 2px solid var(--destiny-red);
+}
+.exp-diff-line.is-ctx {
+  color: var(--destiny-muted);
+}
+
+/* =====================================================================
+   二级弹窗（严格零入场动画、零 backdrop-filter）
+   ===================================================================== */
+dialog.exp-sub-dialog {
+  box-sizing: border-box;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--destiny-gold-line);
+  border-radius: var(--destiny-radius, 2px);
+  color: var(--destiny-text);
+  box-shadow: var(--destiny-shadow);
+  max-block-size: min(86dvh, 760px);
+  overflow: hidden;
+}
+dialog.exp-sub-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog.exp-sub-dialog--sm { inline-size: min(440px, calc(100vw - 24px)); }
+dialog.exp-sub-dialog--md { inline-size: min(600px, calc(100vw - 24px)); }
+dialog.exp-sub-dialog--lg { inline-size: min(740px, calc(100vw - 24px)); }
+
+:root[data-theme="night"] dialog.exp-sub-dialog {
+  background: linear-gradient(164deg, #111834 0%, #0c1228 100%);
+}
+:root:not([data-theme="night"]) dialog.exp-sub-dialog {
+  background: #faf5eb;
+}
+dialog.exp-sub-dialog::backdrop {
+  background: var(--destiny-scrim);
+}
+
+.exp-sub-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.95rem 1.2rem;
+  border-block-end: 1px solid var(--destiny-hairline);
+}
+.exp-sub-dialog-title h3 {
+  margin: 0;
+  font-family: var(--destiny-serif);
+  font-size: 1.08rem;
+  color: var(--destiny-heading);
+}
+.exp-sub-dialog-title p {
+  margin: 0.24rem 0 0;
+  font-size: 0.82rem;
+  color: var(--destiny-muted);
+  line-height: 1.5;
+}
+.exp-sub-close {
+  flex: none;
+  inline-size: 32px;
+  block-size: 32px;
+  min-block-size: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--destiny-muted);
+}
+.exp-sub-close:hover {
+  border-color: var(--destiny-hairline);
+  color: var(--destiny-heading);
+}
+
+.exp-sub-dialog-body {
+  padding: 1.05rem 1.2rem 1.2rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  gap: 0.9rem;
+}
+
+.exp-sub-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.55rem;
+  padding-block-start: 0.55rem;
+  border-block-start: 1px solid var(--destiny-hairline);
+}
+.exp-sub-actions .studio-action {
+  min-block-size: 38px;
+}
+
+.exp-confirm-copy {
+  margin: 0;
+  line-height: 1.65;
+  color: var(--destiny-text);
+}
+
+.exp-assist-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem 0.85rem;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: color-mix(in srgb, var(--destiny-gold) 7%, var(--destiny-surface));
+  font-size: 0.83rem;
+}
+.exp-assist-hint-copy {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex: 1 1 15rem;
+  color: var(--destiny-text);
+}
+.exp-assist-hint-copy svg {
+  flex: none;
+  color: var(--destiny-gold);
+}
+
+/* 收编模式双选卡 */
+.exp-mode-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+.exp-mode-fieldset legend {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--destiny-heading);
+  margin-block-end: 0.35rem;
+}
+.exp-mode-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+.exp-mode-card {
+  position: relative;
+  display: block;
+  cursor: pointer;
+}
+.exp-mode-card input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.exp-mode-card-body {
+  display: grid;
+  gap: 0.28rem;
+  padding: 0.72rem 0.82rem;
+  height: 100%;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: color-mix(in srgb, var(--destiny-surface) 60%, transparent);
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+.exp-mode-card-body strong {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: var(--destiny-serif);
+  font-size: 0.94rem;
+  color: var(--destiny-heading);
+}
+.exp-mode-card-body em {
+  font-style: normal;
+  font-family: var(--destiny-body);
+  font-size: 0.71rem;
+  padding: 0.05rem 0.38rem;
+  border-radius: var(--destiny-radius-pill, 999px);
+  border: 1px solid var(--destiny-gold-line);
+  color: var(--destiny-gold);
+}
+.exp-mode-card-body small {
+  color: var(--destiny-muted);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+.exp-mode-card input:checked + .exp-mode-card-body {
+  border-color: var(--destiny-gold);
+  background: var(--destiny-selected);
+}
+
+/* 管理分组弹窗 */
+.exp-group-mgr {
+  display: grid;
+  gap: 0.85rem;
+}
+.exp-group-add {
+  display: flex;
+  gap: 0.5rem;
+}
+.exp-group-add input {
+  flex: 1 1 auto;
+  min-block-size: 38px;
+}
+.exp-group-list {
+  display: grid;
+  gap: 0.5rem;
+}
+.exp-group-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-compact, 2px);
+}
+.exp-group-row-input {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 12rem;
+}
+.exp-group-row-input input {
+  flex: 1 1 auto;
+  min-block-size: 34px;
+}
+.exp-group-row-input small {
+  color: var(--destiny-muted);
+  white-space: nowrap;
+}
+.exp-group-row-btns {
+  display: flex;
+  gap: 0.38rem;
+}
+.exp-group-row-btns .studio-action {
+  min-block-size: 34px;
+  padding: 0.2rem 0.65rem;
+  font-size: 0.82rem;
+}
+
+/* 体检抽屉内部 */
+.exp-health-budget {
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: color-mix(in srgb, var(--destiny-surface) 64%, transparent);
+  font-size: 0.84rem;
+  color: var(--destiny-muted);
+}
+.exp-health-budget strong {
+  color: var(--destiny-heading);
+}
+.exp-health-drawer-body {
+  display: grid;
+  gap: 1rem;
+}
+.exp-health-group {
+  display: grid;
+  gap: 0.5rem;
+}
+.exp-health-group h4 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  padding-block-end: 0.35rem;
+  border-block-end: 1px solid var(--destiny-hairline);
+  font-family: var(--destiny-serif);
+  font-size: 0.94rem;
+  color: var(--destiny-gold);
+}
+.exp-health-group h4 small {
+  font-family: var(--destiny-body);
+  color: var(--destiny-muted);
+}
+.exp-health-list {
+  display: grid;
+  gap: 0.55rem;
+}
+.exp-health-item {
+  display: grid;
+  gap: 0.34rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: color-mix(in srgb, var(--destiny-surface) 58%, transparent);
+}
+.exp-health-item[data-level="red"] {
+  border-inline-start: 2px solid var(--destiny-red);
+}
+.exp-health-item[data-level="yellow"] {
+  border-inline-start: 2px solid var(--destiny-amber);
+}
+.exp-health-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.48rem;
+}
+.exp-health-item-head strong {
+  flex: 1 1 12rem;
+  color: var(--destiny-heading);
+  font-size: 0.92rem;
+}
+.exp-btn-locate {
+  min-block-size: 28px;
+  padding: 0.14rem 0.56rem;
+  font-size: 0.78rem;
+}
+.exp-health-entry-ref,
+.exp-health-target {
+  margin: 0;
+  font-size: 0.81rem;
+  color: var(--destiny-gold);
+}
+.exp-health-detail,
+.exp-health-hint {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--destiny-text);
+  line-height: 1.58;
+}
+.exp-health-hint b {
+  color: var(--destiny-gold);
+}
+
+/* =====================================================================
+   响应式与聚焦态适配（< 900px 或 CodexFocusFrame 折为上方紧凑选择器）
+   ===================================================================== */
+@media (max-width: 899px) {
+  .exp-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.85rem;
+  }
+  .exp-mobile-bar {
+    display: flex;
+    align-items: stretch;
+    gap: 0.5rem;
+  }
+  .exp-mobile-picker {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    min-block-size: 44px;
+    padding: 0.42rem 0.75rem;
+    border: 1px solid var(--destiny-gold-line);
+    border-radius: var(--destiny-radius-compact, 2px);
+    background: var(--destiny-input);
+    text-align: start;
+  }
+  .exp-mobile-picker-copy {
+    display: grid;
+    min-inline-size: 0;
+  }
+  .exp-mobile-picker-copy small {
+    font-size: 0.72rem;
+    color: var(--destiny-gold);
+  }
+  .exp-mobile-picker-copy strong {
+    font-size: 0.9rem;
+    color: var(--destiny-heading);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .exp-mobile-picker-caret {
+    flex: none;
+    font-size: 0.78rem;
+    color: var(--destiny-muted);
+  }
+  .exp-tree-rail {
+    display: none;
+    position: static;
+    max-block-size: 320px;
+    padding: 0.72rem;
+    border: 1px solid var(--destiny-hairline);
+    border-radius: var(--destiny-radius-compact, 2px);
+    background: color-mix(in srgb, var(--destiny-surface) 74%, transparent);
+  }
+  .exp-tree-rail.is-mobile-open {
+    display: flex;
+  }
+  .exp-versions-layout,
+  .exp-overview-dl,
+  .exp-related-grid,
+  .exp-form-grid,
+  .exp-mode-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .exp-meta-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.16rem;
+  }
+}
+
+.exp-workspace.is-focus {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.85rem;
+}
+.exp-workspace.is-focus .exp-mobile-bar {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+.exp-workspace.is-focus .exp-tree-rail {
+  display: none;
+  position: static;
+  max-block-size: 300px;
+  padding: 0.7rem;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: color-mix(in srgb, var(--destiny-surface) 74%, transparent);
+}
+.exp-workspace.is-focus .exp-tree-rail.is-mobile-open {
+  display: flex;
+}
+.codex-focus-frame .exp-versions-layout,
+.codex-focus-frame .exp-overview-dl,
+.codex-focus-frame .exp-related-grid,
+.codex-focus-frame .exp-form-grid,
+.codex-focus-frame .exp-mode-cards {
+  grid-template-columns: minmax(0, 1fr);
+}

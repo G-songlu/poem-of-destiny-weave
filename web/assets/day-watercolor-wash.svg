@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 840" preserveAspectRatio="none">
+  <defs>
+    <!-- 湿画法淡群青矿物水彩 -->
+    <radialGradient id="wc-ultra" cx="86%" cy="12%" r="44%" fx="80%" fy="8%">
+      <stop offset="0%" stop-color="#4e79a7" stop-opacity="0.22"/>
+      <stop offset="46%" stop-color="#6b93ba" stop-opacity="0.11"/>
+      <stop offset="78%" stop-color="#96b3cd" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#96b3cd" stop-opacity="0"/>
+    </radialGradient>
+    <!-- 暖琥珀赭石水彩 -->
+    <radialGradient id="wc-amber" cx="14%" cy="18%" r="40%" fx="18%" fy="14%">
+      <stop offset="0%" stop-color="#c98e46" stop-opacity="0.20"/>
+      <stop offset="50%" stop-color="#d8a866" stop-opacity="0.09"/>
+      <stop offset="82%" stop-color="#e5c694" stop-opacity="0.03"/>
+      <stop offset="100%" stop-color="#e5c694" stop-opacity="0"/>
+    </radialGradient>
+    <!-- 浅苔绿水彩尾晕 -->
+    <radialGradient id="wc-moss" cx="84%" cy="88%" r="36%" fx="78%" fy="84%">
+      <stop offset="0%" stop-color="#5d8c6e" stop-opacity="0.16"/>
+      <stop offset="52%" stop-color="#84aa90" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="#84aa90" stop-opacity="0"/>
+    </radialGradient>
+    <!-- 极轻绛红花笺角韵 -->
+    <radialGradient id="wc-cinnabar" cx="12%" cy="86%" r="32%" fx="15%" fy="84%">
+      <stop offset="0%" stop-color="#a8564b" stop-opacity="0.13"/>
+      <stop offset="56%" stop-color="#c48378" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#c48378" stop-opacity="0"/>
+    </radialGradient>
+    <!-- 柔和水彩边缘羽化 -->
+    <filter id="wc-soft" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="24"/>
+    </filter>
+  </defs>
+  <rect width="1200" height="840" fill="url(#wc-ultra)"/>
+  <rect width="1200" height="840" fill="url(#wc-amber)"/>
+  <rect width="1200" height="840" fill="url(#wc-moss)"/>
+  <rect width="1200" height="840" fill="url(#wc-cinnabar)"/>
+  <!-- 有机湿笔水痕，模拟冷压纸面矿物颜料自然晕散 -->
+  <g filter="url(#wc-soft)">
+    <path d="M840,-20 C940,36 1085,18 1190,115 C1215,185 1135,250 1035,222 C935,196 815,120 790,34 Z" fill="#527da9" fill-opacity="0.12"/>
+    <path d="M-24,48 C65,12 190,40 245,112 C288,168 205,230 112,216 C30,204 -18,136 -24,48 Z" fill="#cb8f44" fill-opacity="0.11"/>
+    <path d="M890,710 C985,668 1122,692 1210,770 L1210,852 L845,852 C832,792 848,730 890,710 Z" fill="#639073" fill-opacity="0.10"/>
+    <path d="M-12,730 C68,690 176,716 218,788 L190,852 L-18,852 Z" fill="#ad5d52" fill-opacity="0.08"/>
+  </g>
+</svg>

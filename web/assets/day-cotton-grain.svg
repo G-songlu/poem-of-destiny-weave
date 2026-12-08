@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180">
+  <!-- 极净 300g 冷压水彩棉纸压纹微齿（零脏斑、零茶渍） -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M8 22 Q24 19 42 23 M66 14 Q92 17 118 13 M138 26 Q158 24 174 28" stroke="#9e8564" stroke-opacity="0.08" stroke-width="0.9"/>
+    <path d="M16 56 Q44 59 68 54 M96 48 Q124 51 154 46" stroke="#b09774" stroke-opacity="0.07" stroke-width="0.8"/>
+    <path d="M4 94 Q32 90 62 95 M82 88 Q112 92 142 87 M154 96 Q168 94 178 97" stroke="#9e8564" stroke-opacity="0.075" stroke-width="0.85"/>
+    <path d="M22 130 Q54 134 86 128 M112 136 Q142 132 170 137" stroke="#b09774" stroke-opacity="0.07" stroke-width="0.8"/>
+    <path d="M10 164 Q38 160 72 165 M98 168 Q132 163 166 167" stroke="#9e8564" stroke-opacity="0.075" stroke-width="0.85"/>
+    <path d="M30 8 Q27 38 31 68 M92 22 Q95 56 91 92 M148 12 Q145 48 149 84 M54 104 Q58 138 53 174 M126 98 Q122 134 127 170" stroke="#a68d6c" stroke-opacity="0.055" stroke-width="0.75"/>
+  </g>
+  <g fill="#ffffff" fill-opacity="0.22">
+    <circle cx="24" cy="36" r="1.2"/>
+    <circle cx="78" cy="26" r="1.0"/>
+    <circle cx="134" cy="40" r="1.3"/>
+    <circle cx="48" cy="76" r="1.1"/>
+    <circle cx="114" cy="70" r="1.0"/>
+    <circle cx="164" cy="64" r="1.2"/>
+    <circle cx="18" cy="114" r="1.1"/>
+    <circle cx="74" cy="118" r="1.3"/>
+    <circle cx="144" cy="112" r="1.0"/>
+    <circle cx="38" cy="152" r="1.2"/>
+    <circle cx="104" cy="148" r="1.1"/>
+    <circle cx="158" cy="156" r="1.2"/>
+  </g>
+  <g fill="#8c6e49" fill-opacity="0.055">
+    <circle cx="36" cy="18" r="0.9"/>
+    <circle cx="96" cy="38" r="0.85"/>
+    <circle cx="154" cy="22" r="0.9"/>
+    <circle cx="62" cy="66" r="0.85"/>
+    <circle cx="128" cy="82" r="0.9"/>
+    <circle cx="28" cy="102" r="0.85"/>
+    <circle cx="88" cy="136" r="0.9"/>
+    <circle cx="148" cy="142" r="0.85"/>
+    <circle cx="64" cy="168" r="0.9"/>
+  </g>
+</svg>

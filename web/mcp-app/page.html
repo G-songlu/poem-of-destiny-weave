@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>档案阅读 · 命定织谱</title>
+  <script><!--STUDIO_APPEARANCE--></script>
+  <style>/*STUDIO_THEME_CSS*/</style>
+  <style>
+    :root {
+      color: var(--destiny-text);
+      background: var(--destiny-sky) center top / 100% 37rem no-repeat, var(--destiny-canvas);
+      font: 1rem/1.7 var(--destiny-body);
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { margin: 0; overflow-x: clip; }
+    main { max-inline-size: 46rem; min-inline-size: 0; margin-inline: auto; padding: clamp(.45rem, 1.8vw, .95rem); }
+    main:has(#body > .mingding-build) { max-inline-size: 65rem; }
+    .mcp-archive-heading {
+      position: relative;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: .32rem .65rem;
+      min-block-size: 44px;
+      padding: .36rem .68rem .36rem .78rem;
+      border: 1px solid var(--destiny-hairline);
+      border-inline-start: 2px solid var(--destiny-gold);
+      border-radius: var(--destiny-radius);
+      background:
+        linear-gradient(90deg, color-mix(in srgb, var(--destiny-gold) 11%, transparent) 0%, transparent 32%),
+        linear-gradient(135deg, var(--destiny-panel), var(--destiny-surface));
+      box-shadow: var(--destiny-shadow-control);
+    }
+    .mcp-archive-heading::before {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 2px;
+      pointer-events: none;
+      background: linear-gradient(180deg, var(--destiny-bright), var(--destiny-gold));
+      opacity: .85;
+    }
+    .mcp-heading-main {
+      display: flex;
+      align-items: center;
+      gap: .45rem;
+      min-inline-size: 0;
+      flex: 1 1 auto;
+    }
+    .mcp-archive-heading .cabinet-eyebrow {
+      display: none;
+    }
+    .theme-switch {
+      flex: 0 0 auto;
+      min-block-size: 30px;
+      padding: .2rem .55rem;
+      font-size: .78rem;
+      line-height: 1.25;
+    }
+    h1 {
+      margin: 0;
+      min-inline-size: 0;
+      color: var(--destiny-heading);
+      font: 700 clamp(.98rem, 2.3vw, 1.12rem)/1.28 var(--destiny-serif);
+      letter-spacing: .01em;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    p { margin: 0; overflow-wrap: anywhere; }
+    .state, .meta, .source-note { color: var(--destiny-muted); font-size: .82rem; }
+    .state {
+      flex: 1 0 100%;
+      padding-block-start: .14rem;
+      border-block-start: 1px solid var(--destiny-hairline);
+    }
+    .meta {
+      flex: 0 1 auto;
+      width: fit-content;
+      max-width: 100%;
+      padding: .08rem .46rem;
+      border: 1px solid var(--destiny-hairline);
+      border-radius: var(--destiny-radius-compact);
+      background: var(--destiny-input);
+      font-size: .74rem;
+      line-height: 1.35;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .meta[data-state="pending"], .meta[data-state="deferred"] { color: var(--destiny-gold); }
+    .meta[data-state="accepted"], .notice[data-tone="success"] { color: var(--destiny-green); }
+    .meta[data-state="rejected"], .notice[data-tone="error"] { color: var(--destiny-red); }
+    #content { margin-block-start: .6rem; min-inline-size: 0; }
+    .body { white-space: pre-wrap; overflow-wrap: anywhere; }
+    #body:where(:not(:has(> .mingding-build, > .md-battle, > .character-sheet, > .pro-mcp-card))) {
+      padding: clamp(.85rem, 3vw, 1.4rem);
+      border-radius: var(--destiny-radius);
+      background: var(--destiny-panel);
+      box-shadow: var(--destiny-shadow);
+    }
+    #reading-note { margin-block: .55rem .85rem; }
+    #source-nav + .notice { margin-block: .55rem .85rem; }
+    .source-note, .notice { margin-block-start: .75rem; }
+    .notice { font-size: .875rem; }
+    .review, footer { border-block-start: 1px solid var(--destiny-hairline); margin-block-start: 1.15rem; padding-block-start: .9rem; }
+    summary { width: fit-content; max-width: 100%; cursor: pointer; color: var(--destiny-bright); font-size: .875rem; }
+    label { display: block; margin-block: .45rem .2rem; font-size: .875rem; }
+    textarea {
+      display: block;
+      width: 100%;
+      min-height: 4.25rem;
+      resize: vertical;
+      border: 1px solid var(--destiny-control-line);
+      border-radius: var(--destiny-radius-compact);
+      padding: .5rem .7rem;
+      color: var(--destiny-text);
+      background: var(--destiny-input);
+      box-shadow: var(--destiny-shadow-inset);
+      caret-color: var(--destiny-focus);
+      font: inherit;
+    }
+    .choices { display: flex; flex-wrap: wrap; gap: .5rem; margin-block-start: .65rem; }
+    :is(a, button) { -webkit-tap-highlight-color: transparent; }
+    a { color: var(--destiny-gold); text-underline-offset: .2em; overflow-wrap: anywhere; }
+    a:hover { text-decoration-thickness: 2px; }
+    button {
+      min-block-size: 2.75rem;
+      max-inline-size: 100%;
+      padding: .4rem .82rem;
+      border: 1px solid var(--destiny-hairline);
+      border-radius: var(--destiny-radius-compact);
+      background: var(--destiny-input);
+      color: var(--destiny-text);
+      box-shadow: var(--destiny-shadow-control);
+      font: inherit;
+      font-size: .875rem;
+      font-weight: 600;
+      line-height: 1.35;
+      cursor: pointer;
+      transition: background-color var(--destiny-motion), color var(--destiny-motion), box-shadow var(--destiny-motion);
+    }
+    button:hover:not(:disabled) { background: var(--destiny-raised); }
+    button:disabled { background: var(--destiny-surface); color: var(--destiny-muted); box-shadow: none; cursor: default; }
+    footer { display: flex; flex-wrap: wrap; gap: .35rem 1.2rem; align-items: center; font-size: .875rem; }
+    footer a { padding-block: .5rem; }
+    .refresh { border-color: transparent; background: transparent; color: var(--destiny-muted); box-shadow: none; text-align: start; }
+    .mingding-build .build-plan-group:not(:has(> .build-plan-group-list)) {
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+      align-items: start;
+      gap: 14px;
+    }
+    .mingding-build .build-plan-group > h4 { grid-column: 1 / -1; }
+    @media (max-width: 320px) { .choices button { flex: 1 1 auto; } }
+  </style>
+  <style>/*STUDIO_SOURCE_READER_CSS*/</style>
+  <style>/*STUDIO_CONTROLS_CSS*/</style>
+  <style>/*STUDIO_BUILD_CSS*/</style>
+  <style>/*STUDIO_BATTLE_CSS*/</style>
+  <style>/*STUDIO_PROTAGONIST_CSS*/</style>
+  <style>#character-tabs { display: contents; }</style>
+</head>
+<body>
+  <div class="mcp-astrolabe" aria-hidden="true"><!--STUDIO_ASTROLABE_SVG--></div>
+  <main>
+    <header class="mcp-archive-heading">
+      <div class="mcp-heading-main">
+        <span class="cabinet-eyebrow" aria-hidden="true">Destiny Archives</span>
+        <h1 id="title" tabindex="-1">命定织谱</h1>
+        <p id="meta" class="meta" hidden></p>
+      </div>
+      <button type="button" class="theme-switch" data-theme-toggle>切换主题</button>
+      <p id="state" class="state" role="status">从聊天打开档案、来源或构筑。</p>
+    </header>
+    <div id="content" hidden>
+      <nav id="source-nav" class="source-modes" aria-label="来源阅读方式" hidden>
+        <span id="reading-label" class="source-mode" aria-current="page">阅读版</span>
+        <span id="character-tabs"></span>
+        <a id="raw-link" class="source-mode" hidden>原始条目</a>
+      </nav>
+      <p id="reading-note" class="source-reader-note" hidden></p>
+      <div id="body" class="source-reader" hidden></div>
+      <p id="truncated" class="source-note" hidden>此处显示开头。可打开本地页面阅读全文。</p>
+      <p id="saved-reason" class="body source-note" hidden></p>
+      <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
+      <footer id="footer" hidden>
+        <a id="view-link" hidden></a>
+        <button id="refresh" class="refresh" type="button" hidden>刷新当前内容</button>
+      </footer>
+    </div>
+  </main>
+  <script>
+    // The embedded SDK's schema validator runs without dynamic code in the host sandbox.
+    globalThis.__zod_globalConfig = { ...globalThis.__zod_globalConfig, jitless: true };
+  </script>
+  <script><!--MCP_APP_SDK--></script>
+  <script><!--STUDIO_SOURCE_MARKDOWN--></script>
+  <script><!--STUDIO_CONTROLS--></script>
+  <script><!--STUDIO_BUILD--></script>
+  <script><!--STUDIO_BATTLE--></script>
+  <script><!--STUDIO_SOURCE_READER--></script>
+  <script><!--STUDIO_PROTAGONIST--></script>
+  <script>
+    "use strict";
+    const element = id => document.getElementById(id);
+    const title = element("title");
+    const notice = element("notice");
+    const viewLink = element("view-link");
+    const rawLink = element("raw-link");
+    const sourceNav = element("source-nav");
+    const footer = element("footer");
+    const refreshButton = element("refresh");
+    const linkLabels = { catalog: "打开本地命定织谱", source: "在本地查看来源全文", dossier: "在本地打开档案", build: "查看构筑方案", report: "查看战报", protagonist: "在本地打开主控档案", rehearsal: "打开角色试戏房" };
+    const app = typeof TraceMcpApp === "function" && window.parent !== window
+      ? new TraceMcpApp({ name: "命定织谱", version: "1.1.0" }) : null;
+
+    let page = null;
+    let reading = null;
+    let panelTab = null;
+    let input = null;
+    let generation = 0;
+    let busy = false;
+    let linkRejected = false;
+
+    function applyTheme(context) {
+      window.MingdingAppearance.setHostTheme(context?.theme);
+    }
+
+    function localLink(value) {
+      if (typeof value !== "string") return null;
+      try {
+        const url = new URL(value);
+        return ["http:", "https:"].includes(url.protocol) && ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)
+          && !url.username && !url.password ? url.href : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function setNotice(message, tone = "normal") {
+      notice.textContent = message;
+      notice.dataset.tone = tone;
+      notice.hidden = !message;
+    }
+
+    function setWaiting(message) {
+      page = null;
+      generation += 1;
+      busy = false;
+      title.textContent = "命定织谱";
+      element("content").hidden = true;
+      element("meta").hidden = true;
+      element("state").textContent = message;
+      element("state").hidden = false;
+    }
+
+    function connectedTools() { return Boolean(app?.getHostCapabilities()?.serverTools); }
+
+    function refreshArgs(item) {
+      if (!item || !["dossier", "source", "build", "report", "protagonist", "rehearsal"].includes(item.kind)) return null;
+      return input;
+    }
+
+    function updateControls() {
+      refreshButton.hidden = !refreshArgs(page) || !connectedTools();
+      refreshButton.disabled = busy;
+      // Some hosts acknowledge ui/open-link for a loopback URL without opening a page.
+      const canOpen = app?.getHostCapabilities()?.openLinks && !linkRejected;
+      const limited = reading && (page?.readingLimited === true || page?.characterPanel?.omitted?.length > 0);
+      viewLink.hidden = !viewLink.hasAttribute("href")
+        || !canOpen || Boolean(reading && !limited);
+      rawLink.hidden = !reading || !rawLink.hasAttribute("href") || !canOpen;
+      sourceNav.hidden = rawLink.hidden && !sourceNav.querySelector(".source-jump, #character-tabs button");
+      const note = element("reading-note");
+      const message = panelTab === "combat"
+        ? (page.characterPanel.omitted.length ? "其余角色资料可在本地完整面板查看。" : "")
+        : [reading ? window.StudioReader.readingNote(reading) : "",
+          panelTab === "persona" && page.characterPanel?.omitted?.length ? "其余角色资料可在本地完整面板查看。" : ""].filter(Boolean).join(" ");
+      const fallback = rawLink.hidden && rawLink.hasAttribute("href")
+        ? limited ? "请从聊天链接打开本地页面继续阅读，也可选「原始条目」。"
+          : "请从聊天链接打开本地页面，再选「原始条目」。"
+        : "";
+      note.textContent = [message, fallback].filter(Boolean).join(" ");
+      note.hidden = !note.textContent;
+      footer.hidden = refreshButton.hidden && viewLink.hidden;
+    }
+
+    function showCharacter(panel, tab, stage) {
+      const reader = window.StudioReader;
+      const body = element("body");
+      body.replaceChildren();
+      sourceNav.querySelector(".source-jump")?.remove();
+      panelTab = tab;
+      title.querySelector(".character-heading-portrait")?.remove();
+      if (tab === "combat") reader.renderCharacterHeadingPortrait(title, panel);
+      for (const button of element("character-tabs").children) {
+        button.setAttribute("aria-pressed", String(button.value === tab));
+      }
+      if (tab === "combat") {
+        MingdingBuild.mount(body, { title: panel.characterName, plans: [MingdingBuild.characterPlan(panel.facts)] },
+          { preferSkills: true, compliance: panel.facts.buildCompliance });
+      } else {
+        const facts = panel.facts || {};
+        const hasPortrait = Boolean(panel.portrait?.url || panel.portrait?.key || (Array.isArray(panel.gallery) && panel.gallery.length));
+        const hasFacts = Boolean(
+          (Array.isArray(facts.identity) && facts.identity.length) ||
+          (typeof facts.quote === "string" && facts.quote.trim()) ||
+          (Array.isArray(facts.attributes) && facts.attributes.length) ||
+          (Array.isArray(facts.resources) && facts.resources.length)
+        );
+        if (hasPortrait || hasFacts) {
+          const overviewWrap = document.createElement("div");
+          reader.renderCharacterOverview(overviewWrap, panel, { id: panel.edition, facts });
+          const sheetBody = overviewWrap.querySelector(".character-sheet-body");
+          const hasOverviewContent = Boolean(
+            overviewWrap.querySelector(".character-portrait, .character-gallery") ||
+            (sheetBody && sheetBody.children.length > 0)
+          );
+          if (hasOverviewContent) body.append(overviewWrap);
+        }
+        if (reading?.sections?.length) {
+          const readingSection = document.createElement("section");
+          readingSection.className = "character-unified-reading";
+          if (panel.edition === "save") {
+            const basis = document.createElement("p");
+            basis.className = "source-note";
+            basis.textContent = "正文依据：酒馆世界书条目原文";
+            readingSection.append(basis);
+          }
+          const readingWrap = document.createElement("div");
+          reader.renderReading(readingWrap, reading);
+          readingSection.append(readingWrap);
+          body.append(readingSection);
+          if (stage) reader.openRequestedSection(readingWrap, stage);
+        }
+      }
+      body.hidden = false;
+      updateControls();
+    }
+
+    function render(value) {
+      if (!value || typeof value.kind !== "string" || !Object.hasOwn(linkLabels, value.kind)) {
+        throw new Error("命定织谱没有返回可读取的页面。");
+      }
+      const url = localLink(value.viewURL);
+      const sourceURL = url && new URL(url);
+      if (sourceURL) document.documentElement.dataset.studioOrigin = sourceURL.origin;
+      else delete document.documentElement.dataset.studioOrigin;
+      const sourceRef = sourceURL?.searchParams.get("sourceRef") || input?.refId;
+      const nextReading = value.kind === "source" ? window.StudioReader.normalizeReadingView(value.readingView, sourceRef) : null;
+      const nextTitle = nextReading?.title || (typeof value.title === "string" && value.title.trim());
+      if (!nextTitle && !nextReading) throw new Error("命定织谱没有返回可读取的页面。");
+      page = value;
+      linkRejected = false;
+      reading = nextReading;
+      panelTab = null;
+      const tabs = element("character-tabs");
+      tabs.replaceChildren();
+      const panel = reading && value.characterPanel;
+      element("reading-label").hidden = Boolean(panel);
+      title.textContent = nextTitle || "来源条目";
+      StudioPage.title(title.textContent);
+      element("state").hidden = true;
+      element("content").hidden = false;
+      const meta = element("meta");
+      let label = "";
+      if (["source", "build"].includes(value.kind) && typeof value.sourceLabel === "string") {
+        label = value.sourceLabel;
+      }
+      if (value.kind === "dossier") label = value.tavernStatus?.label || "";
+      if (["build", "report"].includes(value.kind) && value.badge?.label) {
+        label = [label, value.badge.label].filter(Boolean).join(" · ");
+      }
+      meta.textContent = label;
+      meta.dataset.state = "";
+      meta.hidden = !label;
+      const bodyFormat = value.bodyFormat ?? (value.kind === "source" && sourceRef?.startsWith("history:") ? "markdown" : "text");
+      const body = element("body");
+      const showBody = typeof value.body === "string" && (value.kind !== "rehearsal" || value.body !== nextTitle);
+      const original = showBody ? value.body : "";
+      sourceNav.querySelector(".source-jump")?.remove();
+      const board = value.kind === "build" || value.kind === "report";
+      const isProtagonist = value.kind === "protagonist";
+      body.classList.toggle("source-reader", !board && !isProtagonist);
+      if (isProtagonist) {
+        body.replaceChildren();
+        window.MingdingProtagonist.renderMcpCard(body, value);
+        for (const link of body.querySelectorAll("[data-pro-mcp-open]")) link.addEventListener("click", openLocalLink);
+      } else if (board) {
+        body.replaceChildren();
+        if (value.kind === "build") MingdingBuild.mount(body, value.value, {
+          compliance: value.compliance, diff: value.diff, diffs: value.diffs, emptyMessage: value.emptyMessage,
+        });
+        else {
+          const round = value.replaySelection?.round ?? sourceURL?.searchParams.get("round");
+          const caseId = value.replaySelection?.caseId ?? sourceURL?.searchParams.get("case");
+          body.innerHTML = MingdingBattle.render(value.value, {showTitle: false, portraits: value.portraits, skillGlossary: value.skillGlossary, tabbed: true, caseId, round});
+          for (const link of body.querySelectorAll("[data-battle-previous]")) link.addEventListener("click", openLocalLink);
+        }
+      } else if (panel) {
+        const stage = sourceURL?.searchParams.get("stage");
+        const tabParam = sourceURL?.searchParams.get("tab");
+        const hasBuild = Boolean(MingdingBuild.hasCharacterBuild?.(panel.facts) || panel.facts.skills?.length || panel.facts.equipment?.length);
+        const available = [["persona", "人物设定"]];
+        if (hasBuild) available.push(["combat", "战斗构筑"]);
+        for (const [id, label] of available) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "source-mode";
+          button.value = id;
+          button.textContent = label;
+          button.addEventListener("click", () => showCharacter(panel, id));
+          tabs.append(button);
+        }
+        const wantsCombat = tabParam === "combat" || stage === "combat" || stage === "skills";
+        const selection = wantsCombat && hasBuild ? "combat" : "persona";
+        const saved = panel.facts.source;
+        meta.textContent = [label, panel.edition === "save" && saved ? saved.title : "条目设定"].filter(Boolean).join(" · ");
+        meta.hidden = false;
+        showCharacter(panel, selection, stage);
+      } else if (reading) {
+        window.StudioReader.renderReading(body, reading);
+      } else if (window.StudioReader) window.StudioReader.render(body, original, { bodyFormat, sourceIncomplete: value.sourceIncomplete });
+      else body.textContent = original;
+      if (!panel) body.hidden = (board || isProtagonist) ? false : reading ? reading.sections.length === 0 : !original;
+      const truncation = element("truncated");
+      truncation.textContent = reading ? "卡片只显示一部分阅读正文。" : "此处显示开头。可打开本地页面阅读全文。";
+      truncation.hidden = reading ? value.readingLimited !== true : value.truncated !== true;
+      const savedReason = element("saved-reason");
+      savedReason.textContent = "";
+      savedReason.hidden = true;
+      if (url) viewLink.href = url;
+      else viewLink.removeAttribute("href");
+      if (reading && sourceURL && sourceRef) {
+        sourceURL.searchParams.delete("sourceMode");
+        viewLink.href = sourceURL.href;
+        sourceURL.searchParams.set("sourceMode", "raw");
+        rawLink.href = sourceURL.href;
+      } else rawLink.removeAttribute("href");
+      viewLink.textContent = reading ? "继续在命定织谱阅读" :
+        typeof value.linkLabel === "string" && value.linkLabel.trim() ? value.linkLabel : linkLabels[value.kind];
+      footer.before(notice);
+      updateControls();
+      const needsPage = (!reading && value.truncated)
+        || ["catalog", "dossier", "rehearsal"].includes(value.kind);
+      setNotice(needsPage && url && viewLink.hidden ? "请从聊天正文里的链接打开完整页面。" : "");
+      if (reading && !window.StudioReader.openRequestedSection(body, sourceURL?.searchParams.get("stage"))) window.scrollTo(0, 0);
+    }
+
+    function readResult(result) {
+      const raw = Array.isArray(result?.content) ? result.content.find(item => item?.type === "text")?.text : undefined;
+      let parsed = result?.structuredContent;
+      if (!parsed && typeof raw === "string") {
+        try { parsed = JSON.parse(raw); } catch { /* 一些宿主只给简短错误文本。 */ }
+      }
+      if (result?.isError || typeof parsed?.error === "string") {
+        const error = new Error(typeof parsed?.error === "string" ? parsed.error.slice(0, 320)
+          : typeof raw === "string" ? raw.slice(0, 320) : "命定织谱暂时无法响应。");
+        error.conflict = parsed?.kind === "conflict";
+        throw error;
+      }
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("命定织谱没有返回可核验的结果。");
+      return parsed;
+    }
+
+    async function call(name, args) {
+      return readResult(await app.callServerTool({ name, arguments: args }, { timeout: 12000 }));
+    }
+
+    async function refresh(current) {
+      const reply = await call("md_open_page", refreshArgs(current));
+      if (reply.kind !== current.kind || ["dossierId", "branchId", "protagonistId", "saveId"].some(key =>
+        current[key] && current[key] !== reply[key])) {
+        throw new Error("读回的内容与当前页面不一致。");
+      }
+      return reply;
+    }
+
+    refreshButton.addEventListener("click", async () => {
+      if (busy || !connectedTools() || !refreshArgs(page)) return;
+      const active = generation;
+      busy = true;
+      updateControls();
+      setNotice("正在读取当前版本…");
+      try {
+        const updated = await refresh(page);
+        if (generation === active) {
+          render(updated);
+          setNotice("已同步最新内容", "success");
+        }
+      } catch {
+        if (generation === active) setNotice("暂时无法刷新。可重试或打开本地页面。", "error");
+      } finally {
+        if (generation === active) {
+          busy = false;
+          updateControls();
+        }
+      }
+    });
+
+    async function openLocalLink(event) {
+      event.preventDefault();
+      const link = event.currentTarget;
+      if (link.hidden || !app?.getHostCapabilities()?.openLinks) return;
+      const active = generation;
+      const originalSource = link === rawLink;
+      if (originalSource) sourceNav.after(notice);
+      else footer.before(notice);
+      setNotice("正在请求宿主打开页面…");
+      try {
+        const result = await app.openLink({ url: link.href }, { timeout: 8000 });
+        if (result?.isError) throw new Error("无法打开链接。");
+        if (generation === active) setNotice(originalSource ? "已发送开页请求。若页面未出现，可从聊天链接进入本地页面，再选「原始条目」。"
+          : "已发送开页请求。若页面未出现，可点聊天正文中的链接。");
+      } catch {
+        if (generation !== active) return;
+        linkRejected = true;
+        updateControls();
+        setNotice(originalSource ? "未收到开页确认。" : "未收到开页确认。请从聊天正文里的链接打开。", "error");
+      }
+    }
+    for (const link of [viewLink, rawLink]) link.addEventListener("click", openLocalLink);
+
+    if (app) {
+      app.ontoolinput = event => {
+        input = event.arguments || null;
+        setWaiting("正在读取命定织谱…");
+      };
+      app.ontoolcancelled = () => setWaiting("这次读取已取消。可在聊天中重新打开。");
+      app.ontoolresult = event => {
+        try {
+          const result = readResult(event);
+          const expectedKind = input?.pageView || input?.page_view || input?.draftId || input?.draft_id || input?.draft || input?.packId || input?.pack_id ? "catalog"
+            : input?.rehearsal ? "rehearsal"
+            : input?.protagonistId || input?.protagonist_id || input?.saveId || input?.save_id ? "protagonist"
+            : input?.buildBoard || input?.build_board ? "build"
+            : input?.actionInfo || input?.action_info || input?.battleReport || input?.battle_report || input?.reportKey || input?.report_key ? "report"
+            : input?.refId || input?.ref_id || input?.sourceRef || input?.source_ref ? "source"
+            : input?.dossierId || input?.dossier_id ? "dossier" : "catalog";
+          if (input && (result.kind !== expectedKind || ["dossierId", "branchId", "protagonistId", "saveId"].some(key =>
+            input[key] && result[key] && input[key] !== result[key]))) return;
+          generation += 1;
+          busy = false;
+          render(result);
+        } catch (error) {
+          setWaiting(error.message || "暂时无法打开命定织谱。");
+        }
+      };
+      app.onhostcontextchanged = applyTheme;
+      app.connect().then(() => {
+        applyTheme(app.getHostContext());
+        if (page) updateControls();
+      }).catch(() => setWaiting("宿主尚未连接命定织谱。可返回聊天重新打开。"));
+    }
+  </script>
+</body>
+</html>

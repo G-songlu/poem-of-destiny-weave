@@ -1,0 +1,4260 @@
+/* 官方战斗协议与星盘标签配色：行动槽位、距离档位、学派与资源色标。 */
+:root :is(.build-skill, .build-ascension, .build-diff-card) { --dlc-cat-action: #9f7aea; --dlc-cat-attack: #fc8181; }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) { --dlc-cat-action: #6b46c1; --dlc-cat-attack: #c53030; }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="red"] { --tone: #e78886; --tone-text: #f4cfce; --tone-bg: rgba(196,84,82,.12); --tone-line: rgba(214,112,110,.42); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="blue"] { --tone: #86b8e6; --tone-text: #d2e5f7; --tone-bg: rgba(84,136,196,.12); --tone-line: rgba(110,160,214,.4); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="violet"] { --tone: #b8a0ea; --tone-text: #e2d7f8; --tone-bg: rgba(150,118,214,.12); --tone-line: rgba(170,140,230,.38); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="teal"] { --tone: #72c8bc; --tone-text: #cdeee9; --tone-bg: rgba(72,170,158,.11); --tone-line: rgba(96,186,174,.38); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="amber"] { --tone: #e5a866; --tone-text: #f5dabb; --tone-bg: rgba(212,140,72,.12); --tone-line: rgba(222,156,92,.4); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="plum"] { --tone: #c99ad8; --tone-text: #ecd6f2; --tone-bg: rgba(160,96,180,.12); --tone-line: rgba(180,120,200,.38); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="slate"] { --tone: #9eabbd; --tone-text: #dbe1ea; --tone-bg: rgba(140,156,180,.08); --tone-line: rgba(140,156,180,.3); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="steel"] { --tone: #9fb7d6; --tone-text: #d6e2f1; --tone-bg: rgba(130,160,200,.1); --tone-line: rgba(150,178,214,.4); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="green"] { --tone: #83d3a0; --tone-text: #cdeedb; --tone-bg: rgba(98,190,132,.1); --tone-line: rgba(120,200,150,.42); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="earth"] { --tone: #d2b48a; --tone-text: #eedcc2; --tone-bg: rgba(196,160,110,.1); --tone-line: rgba(210,176,128,.42); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="sand"] { --tone: #e3d18a; --tone-text: #efe4b8; --tone-bg: rgba(227,209,138,.1); --tone-line: rgba(227,209,138,.45); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="str"] { --tone: #ee948e; --tone-text: #ee948e; --tone-bg: rgba(238,148,142,.1); --tone-line: rgba(238,148,142,.45); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="agi"] { --tone: #83d3a0; --tone-text: #83d3a0; --tone-bg: rgba(131,211,160,.1); --tone-line: rgba(131,211,160,.45); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="con"] { --tone: #eeb06a; --tone-text: #eeb06a; --tone-bg: rgba(238,176,106,.1); --tone-line: rgba(238,176,106,.45); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="int"] { --tone: #7dbaec; --tone-text: #7dbaec; --tone-bg: rgba(125,186,236,.1); --tone-line: rgba(125,186,236,.45); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="spi"] { --tone: #bda3f0; --tone-text: #bda3f0; --tone-bg: rgba(189,163,240,.1); --tone-line: rgba(189,163,240,.45); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="evocation"] { --tone: #f0896b; --tone-text: #f8c6b6; --tone-bg: rgba(240,137,107,.11); --tone-line: rgba(240,137,107,.45); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="abjuration"] { --tone: #7fb3e6; --tone-text: #c8def4; --tone-bg: rgba(127,179,230,.11); --tone-line: rgba(127,179,230,.45); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="conjuration"] { --tone: #e9b46a; --tone-text: #f5dcb6; --tone-bg: rgba(233,180,106,.11); --tone-line: rgba(233,180,106,.45); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="divination"] { --tone: #6fcfd9; --tone-text: #c1ebef; --tone-bg: rgba(111,207,217,.1); --tone-line: rgba(111,207,217,.42); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="enchantment"] { --tone: #ee95c6; --tone-text: #f7d0e5; --tone-bg: rgba(238,149,198,.11); --tone-line: rgba(238,149,198,.45); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="illusion"] { --tone: #b39be6; --tone-text: #ddd2f5; --tone-bg: rgba(179,155,230,.12); --tone-line: rgba(179,155,230,.45); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="necromancy"] { --tone: #9cc77d; --tone-text: #d3e6c4; --tone-bg: rgba(156,199,125,.1); --tone-line: rgba(156,199,125,.42); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="transmutation"] { --tone: #8fd6b6; --tone-text: #caeedd; --tone-bg: rgba(143,214,182,.1); --tone-line: rgba(143,214,182,.42); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="red"] { --tone: #b83f3a; --tone-text: #96302b; --tone-bg: rgba(184,63,58,.08); --tone-line: rgba(184,63,58,.38); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="blue"] { --tone: #2f6aa6; --tone-text: #23578c; --tone-bg: rgba(47,106,166,.08); --tone-line: rgba(47,106,166,.36); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="violet"] { --tone: #7150c0; --tone-text: #5c3ea8; --tone-bg: rgba(113,80,192,.08); --tone-line: rgba(113,80,192,.34); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="teal"] { --tone: #1d7f74; --tone-text: #105e55; --tone-bg: rgba(29,127,116,.08); --tone-line: rgba(29,127,116,.36); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="amber"] { --tone: #a9600f; --tone-text: #7d4407; --tone-bg: rgba(176,104,24,.09); --tone-line: rgba(176,104,24,.38); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="plum"] { --tone: #94478c; --tone-text: #7b3874; --tone-bg: rgba(148,71,140,.08); --tone-line: rgba(148,71,140,.34); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="slate"] { --tone: #56657a; --tone-text: #465466; --tone-bg: rgba(86,101,122,.07); --tone-line: rgba(86,101,122,.3); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="steel"] { --tone: #4f6788; --tone-text: #3f5574; --tone-bg: rgba(79,103,136,.08); --tone-line: rgba(79,103,136,.34); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="green"] { --tone: #26794a; --tone-text: #1d643c; --tone-bg: rgba(38,121,74,.08); --tone-line: rgba(38,121,74,.36); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="earth"] { --tone: #87622f; --tone-text: #6e4f24; --tone-bg: rgba(135,98,47,.09); --tone-line: rgba(135,98,47,.38); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="sand"] { --tone: #8d6c12; --tone-text: #5e4808; --tone-bg: rgba(214,176,52,.2); --tone-line: rgba(170,132,24,.5); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="str"] { --tone: #9c2f29; --tone-text: #9c2f29; --tone-bg: rgba(156,47,41,.07); --tone-line: rgba(156,47,41,.38); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="agi"] { --tone: #18603a; --tone-text: #18603a; --tone-bg: rgba(24,96,58,.07); --tone-line: rgba(24,96,58,.38); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="con"] { --tone: #834a0a; --tone-text: #834a0a; --tone-bg: rgba(131,74,10,.07); --tone-line: rgba(131,74,10,.38); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="int"] { --tone: #235a8e; --tone-text: #235a8e; --tone-bg: rgba(35,90,142,.07); --tone-line: rgba(35,90,142,.38); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="spi"] { --tone: #5b3d9e; --tone-text: #5b3d9e; --tone-bg: rgba(91,61,158,.07); --tone-line: rgba(91,61,158,.38); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="evocation"] { --tone: #b04526; --tone-text: #943a1f; --tone-bg: rgba(176,69,38,.08); --tone-line: rgba(176,69,38,.38); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="abjuration"] { --tone: #2c66a0; --tone-text: #23548a; --tone-bg: rgba(44,102,160,.08); --tone-line: rgba(44,102,160,.36); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="conjuration"] { --tone: #96600c; --tone-text: #704708; --tone-bg: rgba(150,96,12,.09); --tone-line: rgba(150,96,12,.38); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="divination"] { --tone: #137784; --tone-text: #0c5761; --tone-bg: rgba(19,119,132,.08); --tone-line: rgba(19,119,132,.36); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="enchantment"] { --tone: #a53a78; --tone-text: #8a2f64; --tone-bg: rgba(165,58,120,.08); --tone-line: rgba(165,58,120,.36); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="illusion"] { --tone: #6b4cb8; --tone-text: #583c9e; --tone-bg: rgba(107,76,184,.08); --tone-line: rgba(107,76,184,.36); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="necromancy"] { --tone: #4d7a2c; --tone-text: #365a1f; --tone-bg: rgba(77,122,44,.08); --tone-line: rgba(77,122,44,.38); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tone="transmutation"] { --tone: #1c7a5a; --tone-text: #115a42; --tone-bg: rgba(28,122,90,.08); --tone-line: rgba(28,122,90,.36); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-tier="贴身"] { --tier-color: #ef8f8a; }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-tier="近程"] { --tier-color: #e9a866; }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-tier="中程"] { --tier-color: #d9c66e; }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-tier="远程"] { --tier-color: #86b8e6; }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-tier="超距"] { --tier-color: #bda3f0; }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-tier="贴身"] { --tier-color: #9a2a25; }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-tier="近程"] { --tier-color: #8a4508; }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-tier="中程"] { --tier-color: #665303; }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-tier="远程"] { --tier-color: #1f5891; }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-tier="超距"] { --tier-color: #573a9d; }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tag][data-dlc-tone] { border-color: var(--tone-line); background: var(--tone-bg); color: var(--tone-text); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tag] .tag-icon { display: inline-block; flex: none; width: 1em; height: 1em; margin-right: 3px; vertical-align: -.14em; color: var(--tone); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tag] .tag-icon svg { display: block; width: 100%; height: 100%; }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tag="dist"] .tag-icon { color: var(--tier-color,var(--tone)); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tag] .tag-key { color: var(--build-muted); font-weight: 400; white-space: pre; }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tag] .tier { font-weight: 600; color: var(--tier-color); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tag="attr"], :root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tag="school"] { font-weight: 600; }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-cost] .cost-slot { white-space: nowrap; }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-cost] .cost-icon { display: inline-block; width: 1.05em; height: 1.05em; margin: 0 2px 0 1px; vertical-align: -.16em; }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-cost] .cost-icon svg { display: block; width: 100%; height: 100%; }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-cost] .cost-action .cost-icon { color: var(--dlc-cat-action); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-cost] .cost-attack .cost-icon { color: var(--dlc-cat-attack); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-cost] .resource-tag { display: inline-flex; align-items: center; gap: 3px; margin: 0 1px; padding: 0 6px; border-radius: 4px; color: #fff; font-weight: 600; line-height: 1.65; white-space: nowrap; vertical-align: baseline; text-shadow: 0 1px 0 rgba(0,0,0,.25); font-variant-numeric: tabular-nums; }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-cost] .resource-icon { display: inline-flex; flex: none; width: .95em; height: .95em; }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-cost] .resource-icon svg { display: block; width: 100%; height: 100%; fill: none; }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-cost] .resource-hp { background: linear-gradient(135deg,#b03a35,#852a27); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-cost] .resource-mp { background: linear-gradient(135deg,#2f66a3,#234c7e); }
+:root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-cost] .resource-sp { background: linear-gradient(135deg,#307e51,#25633f); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-cost] .resource-tag { text-shadow: none; }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-cost] .resource-hp { background: linear-gradient(135deg,#f6d3cc,#efbdb4); color: #7a2a22; box-shadow: inset 0 0 0 1px rgba(176,58,53,.26); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-cost] .resource-mp { background: linear-gradient(135deg,#d9e3f5,#c4d4f0); color: #1f4473; box-shadow: inset 0 0 0 1px rgba(47,102,163,.26); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-cost] .resource-sp { background: linear-gradient(135deg,#d6ecdc,#c0e0c9); color: #1d5634; box-shadow: inset 0 0 0 1px rgba(53,134,87,.26); }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-cost] .resource-hp .resource-icon { color: #b03a35; }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-cost] .resource-mp .resource-icon { color: #2f66a3; }
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-cost] .resource-sp .resource-icon { color: #2f7a4c; }
+:root :is(.build-skill, .build-ascension, .build-diff-card) {
+  --dlc-move-ink: #e2d7f8;
+  --dlc-move-surface: #342743;
+  --dlc-move-line: #896ca5;
+}
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension, .build-diff-card) {
+  --dlc-move-ink: #523a85;
+  --dlc-move-surface: #eee4f5;
+  --dlc-move-line: #b79bc8;
+}
+:root :is(.build-skill, .build-ascension, .build-diff-card) .dlc-inline[data-dlc-tag="move"], .dlc-mark-move {
+  --tone: var(--dlc-move-ink);
+  --tone-text: var(--dlc-move-ink);
+  --tone-bg: var(--dlc-move-surface);
+  --tone-line: var(--dlc-move-line);
+}
+:root :is(.build-skill, .build-ascension, .build-diff-card) .dlc-inline[data-dlc-tag="cost"], .dlc-mark-active {
+  --tone: var(--build-gold);
+  --tone-text: var(--build-text);
+  --tone-bg: var(--build-surface);
+  --tone-line: var(--build-gold-line);
+}
+.dlc-inline {
+  display: inline-block;
+  max-inline-size: 100%;
+  margin-block: 1px;
+  padding-inline: .35em;
+  border: 1px solid var(--tone-line);
+  border-radius: 4px;
+  font-size: .93em;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+:root :is(.build-skill, .build-ascension, .build-diff-card) .dlc-inline .tag-key { white-space: pre-wrap; }
+:root :is(.build-skill, .build-ascension, .build-diff-card) .dlc-inline [data-dlc-cost] .resource-tag { line-height: 1.45; }
+.dlc-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.22em;
+  block-size: 1.22em;
+  margin-inline-start: .25em;
+  border: 1px solid var(--tone-line);
+  border-radius: 4px;
+  color: var(--tone);
+  background: var(--tone-bg);
+  vertical-align: -.19em;
+}
+.dlc-mark :is(.tag-icon, svg) { display: block; inline-size: .92em; block-size: .92em; }
+@media (forced-colors: active) {
+  :root :is(.build-skill, .build-ascension, .build-diff-card) [data-dlc-tag] { color: CanvasText; border-color: CanvasText; }
+  .dlc-mark { color: CanvasText; border-color: CanvasText; }
+}
+
+.mingding-build, .build-skill {
+  --build-text: var(--destiny-text, var(--text, #3f3027));
+  --build-heading: var(--destiny-heading, var(--heading, #573b30));
+  --build-muted: var(--destiny-muted, var(--quiet, #6d584a));
+  --build-panel: var(--destiny-panel, #fffcf6);
+  --build-surface: var(--destiny-surface, #f7f1e7);
+  --build-line: var(--destiny-line, var(--line, #d6c6b1));
+  --build-gold-line: var(--destiny-gold-line, #9d7c50);
+  --build-link: var(--destiny-blue, var(--link, #314f78));
+  --build-gold: var(--destiny-bright, #643f25);
+  min-inline-size: 0;
+  color: var(--build-text);
+  font-family: var(--destiny-body, "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif);
+  overflow-wrap: anywhere;
+}
+:root[data-theme="night"] :is(.mingding-build, .build-skill) {
+  --build-panel: var(--destiny-panel, #14182d);
+  --build-surface: var(--destiny-surface, #1b2039);
+  --build-gold-line: var(--destiny-gold-line, #95825e);
+  --build-link: var(--destiny-blue, #a7c2ef);
+  --build-gold: var(--destiny-bright, #f2dfa7);
+}
+
+/* 品质沿用《命定之诗工作台》的白、绿、蓝、紫、金、红映射。 */
+:is(.build-skill, .build-diff-card) {
+  --build-quality-common: #526175;
+  --build-quality-uncommon: #27604b;
+  --build-quality-rare: #2d537f;
+  --build-quality-epic: #653d89;
+  --build-quality-legendary: #77500e;
+  --build-quality-mythic: #923b35;
+  --build-quality-unique: #774253;
+}
+:root[data-theme="night"] :is(.build-skill, .build-diff-card) {
+  --build-quality-common: #cbd5e1;
+  --build-quality-uncommon: #6ee7b7;
+  --build-quality-rare: #93c5fd;
+  --build-quality-epic: #d8b4fe;
+  --build-quality-legendary: #fde68a;
+  --build-quality-mythic: #f2a38e;
+  --build-quality-unique: #e9abd0;
+}
+:is(.build-skill, .build-diff-card)[data-quality="common"] { --build-quality: var(--build-quality-common); }
+:is(.build-skill, .build-diff-card)[data-quality="uncommon"] { --build-quality: var(--build-quality-uncommon); }
+:is(.build-skill, .build-diff-card)[data-quality="rare"] { --build-quality: var(--build-quality-rare); }
+:is(.build-skill, .build-diff-card)[data-quality="epic"] { --build-quality: var(--build-quality-epic); }
+:is(.build-skill, .build-diff-card)[data-quality="legendary"] { --build-quality: var(--build-quality-legendary); }
+:is(.build-skill, .build-diff-card)[data-quality="mythic"] { --build-quality: var(--build-quality-mythic); }
+:is(.build-skill, .build-diff-card)[data-quality="unique"] { --build-quality: var(--build-quality-unique); }
+
+.mingding-build { display: grid; min-inline-size: 0; gap: clamp(1rem, 2.8vw, 1.7rem); container: build / inline-size; }
+.mingding-build .build-title {
+  margin: 0;
+  color: var(--build-heading);
+  font: 700 clamp(1.45rem, 2.75vw, 1.95rem)/1.34 var(--destiny-serif, "Noto Serif SC", "Songti SC", STSong, SimSun, serif);
+}
+.build-protocol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .35rem .45rem;
+  margin: 0;
+  color: var(--build-muted);
+  font-size: .78rem;
+  line-height: 1.55;
+}
+.build-protocol > :is(strong, span) {
+  max-inline-size: 100%;
+  padding: .16rem .62rem;
+  border: 1px solid var(--destiny-hairline, var(--build-line));
+  border-radius: var(--destiny-radius-pill, 999px);
+  background: var(--build-panel);
+}
+.build-protocol > strong {
+  color: var(--build-gold);
+  background: var(--build-surface);
+  border-color: var(--destiny-hairline, var(--build-gold-line));
+}
+.build-protocol code { font-size: inherit; font-variant-numeric: tabular-nums; }
+.build-comparison {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  overflow: auto;
+  border-radius: var(--destiny-radius, 2px);
+  background: var(--build-panel);
+  box-shadow: var(--destiny-shadow);
+  line-height: 1.52;
+}
+.build-comparison table {
+  --build-key-width: clamp(4.9rem, 15vw, 6.6rem);
+  --build-plan-width: clamp(7.4rem, 28vw, 10rem);
+  inline-size: 100%;
+  min-inline-size: calc(var(--build-key-width) + var(--build-plan-width) * var(--build-plan-count, 2));
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: .87rem;
+  font-variant-numeric: tabular-nums;
+}
+.build-comparison caption {
+  padding: .8rem .9rem;
+  color: var(--build-heading);
+  background: var(--build-panel);
+  font-weight: 700;
+  text-align: start;
+}
+.build-comparison :is(th, td) {
+  padding: .55rem clamp(.5rem, 3vw, .8rem);
+  border-block-start: 1px solid var(--build-line);
+  text-align: start;
+  vertical-align: top;
+}
+.build-comparison th { color: var(--build-heading); background: var(--build-surface); }
+.build-comparison tbody tr:hover :is(th, td) { background-color: var(--destiny-raised, var(--build-surface)); }
+.build-comparison th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  inline-size: var(--build-key-width);
+}
+.build-comparison td > div + div { margin-block-start: .28rem; }
+
+.build-plans { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: clamp(1rem, 2vw, 1.55rem); }
+@container build (min-width: 36rem) {
+  .build-plans[data-columns="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 980px) {
+  @container build (min-width: 54rem) {
+    .build-plans[data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+}
+.build-plan { display: grid; min-inline-size: 0; gap: .9rem; }
+.build-plan > header {
+  padding-block-end: .55rem;
+  border-block-end: 1px solid var(--destiny-hairline, var(--build-line));
+}
+.mingding-build .build-plan h3 { margin: 0; color: var(--build-heading); font: 700 1.28rem/1.3 var(--destiny-serif, serif); }
+.mingding-build .build-plan > header p { margin: .18rem 0 0; color: var(--build-muted); }
+.build-plan-group { display: grid; min-inline-size: 0; gap: .65rem; }
+.build-plan-group-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  align-items: start;
+  gap: 14px;
+  min-inline-size: 0;
+}
+.build-plan-group-list.build-waterfall,
+.build-workbench .build-plan-group-list.build-waterfall {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-inline-size: 0;
+}
+.build-waterfall[data-masonry-empty="true"] { display: none; }
+.build-masonry-col {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  gap: 14px;
+  min-inline-size: 0;
+}
+.build-masonry-col[hidden] { display: none; }
+.build-waterfall[data-masonry-mode="single"] > .build-masonry-col[data-masonry-col="0"] {
+  flex: 1 1 100%;
+}
+.build-masonry-col > [hidden] { display: none; }
+.build-card-body {
+  position: relative;
+  display: grid;
+  gap: .55rem;
+  min-inline-size: 0;
+}
+.build-card-body.is-clamped {
+  max-block-size: 360px;
+  overflow: hidden;
+}
+.build-card-body.is-clamped::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  block-size: 72px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--build-panel) 84%, transparent) 55%, var(--build-panel) 96%);
+}
+.build-card-expand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .28rem;
+  inline-size: 100%;
+  min-block-size: 32px;
+  margin-block-start: -.15rem;
+  padding: .26rem .65rem;
+  border: 1px dashed var(--destiny-hairline, var(--build-line));
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  background: color-mix(in srgb, var(--build-surface) 75%, transparent);
+  color: var(--build-gold);
+  box-shadow: none;
+  font: 650 .8rem/1.35 var(--destiny-body, system-ui, sans-serif);
+  cursor: pointer;
+  transition: border-color var(--destiny-motion), background-color var(--destiny-motion), color var(--destiny-motion);
+}
+.build-card-expand:is(:hover, :focus-visible) {
+  border-style: solid;
+  border-color: var(--build-gold-line);
+  background: var(--destiny-selected, var(--build-surface));
+  color: var(--build-heading);
+}
+.build-plan-group > h4 {
+  margin: 0;
+  justify-self: start;
+  padding: .16rem .63rem;
+  border: 1px solid var(--destiny-hairline, var(--build-line));
+  border-radius: var(--destiny-radius-pill, 999px);
+  color: var(--build-gold);
+  background: var(--build-surface);
+  font: 700 .88rem/1.5 var(--destiny-body, system-ui, sans-serif);
+}
+
+:is(.build-skill, .build-ascension) {
+  display: grid;
+  align-content: start;
+  min-inline-size: 0;
+  gap: .7rem;
+  padding: 1rem;
+  border: 1px solid transparent;
+  border-radius: var(--destiny-radius, 2px);
+  background: var(--build-panel);
+  box-shadow: var(--destiny-shadow);
+  transition: border-color var(--destiny-motion), box-shadow var(--destiny-motion);
+}
+:is(.build-skill, .build-diff-card)[data-quality] {
+  border-color: color-mix(in srgb, var(--build-quality) 19%, transparent);
+  border-inline-start: 3px solid color-mix(in srgb, var(--build-quality) 68%, var(--build-line));
+}
+@media (hover: hover) {
+  :is(.build-skill, .build-ascension):hover {
+    border-color: var(--destiny-gold-line);
+    box-shadow: var(--destiny-shadow-hover);
+  }
+  .build-skill[data-quality]:hover { border-inline-start-color: var(--build-quality); }
+}
+.character-skills:has(> :is(.build-skill, .build-equipment)) {
+  display: grid;
+  gap: .75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.build-equipment { display: grid; gap: .75rem; min-inline-size: 0; }
+.build-equipment > :is(h2, h3, h4) { margin: .4rem 0 0; }
+.build-skill-header { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .65rem; min-inline-size: 0; }
+.build-skill-header :is(h2, h3, h4, h5, h6) {
+  margin: 0;
+  color: var(--build-heading);
+  font: 700 1.13rem/1.4 var(--destiny-body, "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif);
+}
+.mingding-build :is(.build-skill, .build-ascension) {
+  gap: .55rem;
+  padding: 13px 15px;
+  border-radius: var(--destiny-radius-card, 2px);
+}
+.mingding-build :is(.build-skill, .build-ascension):not([data-quality], :hover) { border-color: var(--destiny-hairline, var(--build-line)); }
+.mingding-build .build-skill-header { align-items: center; gap: .28rem .48rem; }
+.build-card-header-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: .32rem;
+  margin-inline-start: auto;
+  flex-shrink: 0;
+}
+.build-card-header-tools > * {
+  margin: 0;
+  margin-inline-start: 0;
+}
+.build-card-header-tools .build-compare-pick-btn,
+.build-card-header-tools .build-collect-btn,
+.build-card-header-tools .build-compliance-badge,
+.build-card-header-tools .build-review-jump {
+  box-sizing: border-box;
+  height: 26px;
+  block-size: 26px;
+  min-height: 0;
+  min-block-size: 0;
+  margin: 0;
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  line-height: 1;
+}
+.build-card-header-tools .build-compare-pick-btn {
+  padding: 0 .48rem;
+}
+.build-card-header-tools .build-collect-btn {
+  inline-size: 26px;
+  width: 26px;
+  min-width: 0;
+  min-inline-size: 0;
+  padding: 0;
+}
+.build-card-header-tools .build-compliance-badge {
+  padding: 0 .48rem;
+}
+.build-card-header-tools .build-review-jump {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 .5rem;
+}
+.build-plan-group-list .build-skill-header { flex-wrap: nowrap; }
+.build-plan-group-list .build-skill-header > :is(h4, h5) { min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.build-plan-group-list .build-skill-header > .build-badges { flex: none; flex-wrap: nowrap; }
+.mingding-build .build-skill-header :is(h3, h4, h5) { font: 700 1.12rem/1.35 var(--destiny-serif, serif); }
+.build-quality[data-dlc-quality] { color: var(--build-quality, var(--build-muted)); }
+.build-badges { display: flex; flex-wrap: wrap; gap: .3rem; }
+.build-quality, .build-type {
+  padding: .08rem .36rem;
+  border: 1px solid var(--build-line);
+  border-radius: var(--destiny-radius-pill, 999px);
+  color: var(--build-muted);
+  background: var(--build-surface);
+  font-size: .78rem;
+  font-weight: 650;
+  line-height: 1.5;
+}
+.build-type[data-law-type="active"] { color: var(--build-gold); }
+.build-type[data-law-type="passive"] { color: var(--build-link); }
+.build-type.build-ascension-kind { color: var(--build-gold); }
+.build-compliance-badge[data-compliance="green"] {
+  --compliance-ink: #236044;
+  --compliance-surface: #e8f4eb;
+  --compliance-line: #b7d3c1;
+}
+:is(.build-compliance-badge, .build-compliance-note)[data-compliance="yellow"] {
+  --compliance-ink: #704d16;
+  --compliance-surface: #f8eed7;
+  --compliance-line: #dbc89a;
+}
+:is(.build-compliance-badge, .build-compliance-note)[data-compliance="red"] {
+  --compliance-ink: #8d353d;
+  --compliance-surface: #faebea;
+  --compliance-line: #e5bdbd;
+}
+:is(.build-compliance-badge, .build-compliance-note)[data-compliance="exempted"] {
+  --compliance-ink: #6a5634;
+  --compliance-surface: #f5efe2;
+  --compliance-line: #d4c4a2;
+}
+:root[data-theme="night"] .build-compliance-badge[data-compliance="green"] {
+  --compliance-ink: #a9debd;
+  --compliance-surface: #1b3028;
+  --compliance-line: #406352;
+}
+:root[data-theme="night"] :is(.build-compliance-badge, .build-compliance-note)[data-compliance="yellow"] {
+  --compliance-ink: #f5d68f;
+  --compliance-surface: #332b1d;
+  --compliance-line: #6d5530;
+}
+:root[data-theme="night"] :is(.build-compliance-badge, .build-compliance-note)[data-compliance="red"] {
+  --compliance-ink: #f6b7bd;
+  --compliance-surface: #382329;
+  --compliance-line: #77505b;
+}
+:root[data-theme="night"] :is(.build-compliance-badge, .build-compliance-note)[data-compliance="exempted"] {
+  --compliance-ink: #dac79d;
+  --compliance-surface: rgba(205, 174, 112, 0.11);
+  --compliance-line: rgba(205, 174, 112, 0.34);
+}
+.build-compliance-badge, .build-compliance-note {
+  border: 1px solid var(--compliance-line);
+  color: var(--compliance-ink);
+  background: var(--compliance-surface);
+}
+.build-compliance-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: .31rem;
+  margin-inline-start: auto;
+  padding: .08rem .43rem;
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  font-size: .78rem;
+  font-weight: 650;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.build-compliance-badge::before {
+  content: "";
+  inline-size: .48rem;
+  block-size: .48rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: currentColor;
+}
+.build-compliance-badge[data-compliance="exempted"]::before {
+  background: transparent;
+  border-width: 1.5px;
+}
+:is(.build-skill, .build-ascension)[data-compliance="exempted"]:not([data-quality]) {
+  border-color: color-mix(in srgb, var(--destiny-gold-line, #b89b63) 44%, var(--build-line));
+  border-inline-start: 2px solid color-mix(in srgb, var(--destiny-gold-line, #b89b63) 65%, var(--build-line));
+}
+.build-exempted-origin {
+  display: inline-block;
+  margin-inline-end: .42rem;
+  padding: .02rem .36rem;
+  border: 1px solid var(--compliance-line);
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  font-size: .72rem;
+  font-weight: 650;
+  opacity: .9;
+}
+.build-exception-note {
+  color: var(--compliance-ink);
+  opacity: .92;
+}
+.build-exception {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem .5rem;
+  margin-block-start: .32rem;
+}
+.build-exception-btn {
+  min-height: 0;
+  min-block-size: 26px;
+  padding: .12rem .56rem;
+  font-size: .76rem;
+  line-height: 1.3;
+  border-radius: var(--destiny-radius-ctrl, 2px);
+}
+.build-exception-btn--remove {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--destiny-gold-line, var(--build-gold-line)) 52%, var(--build-line));
+  color: var(--build-muted);
+}
+.build-exception-btn--remove:is(:hover, :focus-visible) {
+  border-color: var(--destiny-gold-line, var(--build-gold-line));
+  color: var(--build-heading);
+  background: color-mix(in srgb, var(--build-gold) 10%, transparent);
+}
+.build-exception details {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  font-size: .76rem;
+  color: var(--build-muted);
+}
+.build-exception details > summary {
+  cursor: pointer;
+}
+.build-exception input {
+  min-block-size: 26px;
+  padding: .12rem .45rem;
+  border: 1px solid var(--build-line);
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  background: var(--build-panel);
+  color: var(--build-text);
+  font-size: .76rem;
+}
+.build-review-notes {
+  display: grid;
+  gap: .35rem;
+  padding-block-start: .46rem;
+  border-block-start: 1px solid var(--build-line);
+}
+.build-review-label {
+  margin: 0;
+  color: var(--build-muted);
+  font-size: .78rem;
+  font-weight: 650;
+}
+.build-compliance-note {
+  display: grid;
+  gap: .45rem;
+  margin: 0;
+  padding: .42rem .58rem .42rem 1.6rem;
+  border-radius: 7px;
+  font-size: .85rem;
+}
+.build-compliance-note li + li {
+  border-block-start: 1px solid var(--compliance-line);
+  padding-block-start: .35rem;
+}
+.build-compliance-note p { margin: 0; line-height: 1.55; }
+.build-compliance-note p + p { margin-block-start: .15rem; }
+.build-skill-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .22rem .82rem;
+  min-inline-size: 0;
+  padding: .22rem .55rem;
+  border: 1px solid var(--destiny-hairline, var(--build-line));
+  border-radius: 7px;
+  background: var(--build-surface);
+  box-shadow: inset 0 1px 0 var(--destiny-highlight);
+}
+.build-metric { display: flex; align-items: baseline; flex-wrap: wrap; min-inline-size: 0; gap: .05rem .36rem; }
+.build-metric > span:first-child { color: var(--build-muted); font-size: .78rem; line-height: 1.4; }
+.build-metric strong {
+  align-self: center;
+  color: var(--build-gold);
+  font-size: .97rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+.build-metric .character-skill-cost {
+  color: var(--build-text);
+  font-size: .87rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.build-tags { display: flex; flex-wrap: wrap; gap: .35rem; }
+.build-tags .tag {
+  max-inline-size: 100%;
+  padding: .08rem .38rem;
+  border: 1px solid var(--build-line);
+  border-radius: var(--destiny-radius-pill, 999px);
+  color: var(--build-muted);
+  background: var(--build-surface);
+  font-size: .79rem;
+  line-height: 1.55;
+}
+:is(.build-skill, .build-ascension) :is(.build-purpose, .build-description), .mingding-build .build-empty { margin: 0; }
+.build-purpose { color: var(--build-muted); }
+.build-purpose strong { color: var(--build-heading); }
+:is(.build-skill, .build-ascension) .build-effects {
+  display: grid;
+  gap: .5rem;
+  margin: 0;
+  padding-block-start: .65rem;
+  border-block-start: 1px solid var(--build-line);
+}
+.build-effects dt { color: var(--build-heading); font-weight: 650; }
+.build-effects dd { margin: 0; }
+:is(.build-skill, .build-ascension) :is(.build-description, .build-effects dd) {
+  max-inline-size: 72ch;
+  white-space: pre-wrap;
+  line-height: 1.65;
+}
+.mingding-build :is(.build-purpose, .build-description, .build-effects) {
+  font-size: .88rem;
+  line-height: 1.6;
+}
+.mingding-build .build-effects dd { line-height: 1.6; }
+.build-ascension :is(.build-ascension-copy, .build-ascension-copy p) {
+  white-space: pre-wrap;
+  line-height: 1.7;
+}
+/* 子项按卡片自身宽度排列，单张全宽权能和窄栏法则共享同一布局。 */
+.build-ascension .build-effects dd.build-ascension-copy {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+  gap: .55rem 1.25rem;
+  align-items: start;
+  max-inline-size: none;
+}
+.build-ascension-copy > p { grid-column: 1 / -1; }
+.build-ascension-copy p { margin: 0; max-inline-size: none; }
+.build-settlement { min-inline-size: 0; }
+.build-settlement-inline { display: grid; gap: .4rem; min-inline-size: 0; }
+.build-settlement-pane[hidden] { display: none; }
+.build-settlement-condensed > strong { color: var(--build-gold); font-size: .83rem; }
+.build-settlement-copy { display: grid; gap: .45rem; }
+.build-card-view-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: .22rem;
+  min-block-size: 24px;
+  padding: .08rem .52rem;
+  border: 1px solid color-mix(in srgb, var(--build-gold-line) 55%, var(--build-line));
+  border-radius: var(--destiny-radius-pill, 999px);
+  background: color-mix(in srgb, var(--build-surface) 88%, var(--build-panel));
+  box-shadow: none;
+  color: var(--build-muted);
+  font: 650 .73rem/1.3 var(--destiny-body, system-ui, sans-serif);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+.build-card-view-toggle:is(:hover, :focus-visible) {
+  border-color: var(--build-gold-line);
+  color: var(--build-heading);
+  background: var(--destiny-amber-soft, var(--build-surface));
+}
+.build-card-view-toggle[aria-pressed="true"] {
+  border-color: var(--build-gold-line);
+  color: var(--build-gold);
+  background: color-mix(in srgb, var(--build-gold) 13%, var(--build-panel));
+}
+.build-condensed-stale-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: .08rem .48rem;
+  border: 1px solid color-mix(in srgb, var(--destiny-amber, #c9862c) 48%, transparent);
+  border-radius: var(--destiny-radius-pill, 999px);
+  background: var(--destiny-amber-soft, rgba(212, 140, 72, .12));
+  color: var(--destiny-amber, #c9862c);
+  font: 650 .72rem/1.35 var(--destiny-body, system-ui, sans-serif);
+  white-space: nowrap;
+}
+.build-ascension-copy > .build-ascension-part {
+  margin-block-start: .7rem;
+  padding-inline-start: .75rem;
+  border-inline-start: 2px solid var(--build-gold-line);
+}
+.build-ascension-part > :is(h4, h5, h6) {
+  margin: 0 0 .16rem;
+  color: var(--build-gold);
+  font: 700 .91rem/1.45 var(--destiny-body, system-ui, sans-serif);
+}
+
+/* 1.7.8 站位轴的格线、范围轨道和 135° 斜纹。 */
+.build-range {
+  --range-ink: var(--destiny-violet, #694d81);
+  display: grid;
+  min-inline-size: 0;
+  gap: .45rem;
+  margin: 0;
+  padding: .6rem;
+  border: 1px solid var(--build-line);
+  border-radius: 7px;
+  color: var(--build-heading);
+  background: var(--build-panel);
+  font-size: .85rem;
+}
+.build-range figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .1rem .65rem;
+  font-variant-numeric: tabular-nums;
+}
+.build-range figcaption span { color: var(--build-muted); }
+.build-range-viewport { min-inline-size: 0; overflow-x: auto; overscroll-behavior-x: contain; }
+.build-range-axis { min-inline-size: calc(2.4rem * var(--range-columns)); }
+.build-range-ticks {
+  display: grid;
+  grid-template-columns: repeat(var(--range-columns), minmax(0, 1fr));
+  border-block-end: 1px solid var(--build-line);
+  color: var(--build-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.build-range-ticks > span { padding-inline: .12rem; border-inline-start: 1px solid var(--build-line); }
+.build-range-ticks > span:last-child { border-inline-end: 1px solid var(--build-line); }
+.build-range-axis[data-compressed] .build-range-ticks > span:first-child { text-align: start; }
+.build-range-axis[data-compressed] .build-range-ticks > span:last-child { text-align: end; border-inline-start: 0; }
+.build-range-track {
+  position: relative;
+  block-size: 20px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--build-surface);
+}
+.build-range-segment {
+  position: absolute;
+  inset-block: 3px;
+  min-inline-size: 2px;
+  border: 1px solid var(--range-ink);
+  border-radius: 3px;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--range-ink) 40%, var(--build-surface)) 0 6px,
+    color-mix(in srgb, var(--range-ink) 17%, var(--build-surface)) 6px 12px);
+}
+.build-range-origin {
+  position: absolute;
+  inset-block-start: 0;
+  translate: -50%;
+  border-inline: 5px solid transparent;
+  border-block-start: 7px solid var(--build-link);
+}
+
+.build-workbench { gap: .75rem; }
+.build-tab-panel, .build-tab-plan { display: grid; min-inline-size: 0; gap: 1rem; align-content: start; }
+.build-tab-panel > h3, .build-review-top h3 {
+  margin: 0;
+  color: var(--build-heading);
+  font: 700 clamp(1.15rem, 2.2vw, 1.52rem)/1.35 var(--destiny-serif);
+}
+.build-baseline-mark {
+  justify-self: start;
+  padding: .08rem .43rem;
+  border-radius: 4px;
+  color: var(--build-panel);
+  background: var(--build-heading);
+  font: 700 .72rem/1.5 var(--destiny-body);
+  white-space: nowrap;
+}
+.build-workbench { --diff-green: var(--destiny-green); --diff-amber: var(--destiny-amber); --diff-red: var(--destiny-red); }
+.build-workbench [data-status="added"] { --diff-status-color: var(--diff-green); --diff-status-bg: var(--destiny-green-soft); }
+.build-workbench [data-status="removed"] { --diff-status-color: var(--diff-red); --diff-status-bg: var(--destiny-red-soft); }
+.build-workbench [data-status="changed"] { --diff-status-color: var(--diff-amber); --diff-status-bg: var(--destiny-amber-soft); }
+.build-change-counts > span, .build-change-badge {
+  display: inline-block;
+  padding: .07rem .37rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--diff-status-color, var(--build-muted));
+  background: var(--diff-status-bg, var(--build-surface));
+  font: 700 .75rem/1.45 var(--destiny-body);
+  font-variant-numeric: tabular-nums;
+}
+.build-plan-switch {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  min-inline-size: 0;
+  padding: .28rem .42rem;
+  border-block: 1px solid var(--build-line);
+  background: var(--build-surface);
+  font-size: .79rem;
+}
+.build-section-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .7rem; }
+.build-section-controls .build-diff-toggle { margin-inline-start: auto; color: var(--build-heading); font-size: .84rem; }
+.build-removed, .build-diff-review {
+  min-inline-size: 0;
+  padding: .5rem .65rem;
+  border: 1px solid var(--build-line);
+  border-radius: 7px;
+  background: var(--build-surface);
+}
+.build-removed > summary, .build-diff-review > summary { color: var(--build-heading); font-size: .84rem; font-weight: 650; cursor: pointer; }
+.build-removed[open] > .build-waterfall { margin-block-start: .65rem; }
+.build-diff-review[open] > .build-review-notes { margin-block-start: .3rem; }
+.build-diff-review .build-review-label { display: none; }
+.build-tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: .28rem;
+}
+.build-tabs [data-build-tab] {
+  inline-size: 100%;
+  min-block-size: 39px;
+  padding: .4rem .6rem;
+  border: 1px solid transparent;
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  color: var(--destiny-muted);
+  background: transparent;
+  box-shadow: none;
+  font: 650 .88rem/1.35 var(--destiny-body);
+  text-align: start;
+}
+.build-tabs [data-build-tab]:is(:hover, [aria-selected="true"]) {
+  border-color: var(--destiny-hairline);
+  color: var(--destiny-heading);
+  background: var(--destiny-selected);
+}
+.build-tabs [data-build-tab][aria-selected="true"] {
+  border-color: var(--destiny-gold-line);
+  box-shadow: inset 2px 0 var(--destiny-gold-line);
+}
+.cabinet-sheet-toc:empty, [data-build-review-controls]:empty, .build-local-review:empty { display: none; }
+.build-review-controls { display: flex; flex-wrap: wrap; gap: .33rem; }
+.build-review-controls .build-compliance-badge { margin: 0; padding: .24rem .41rem; border-radius: 999px; }
+.build-review-controls .build-compliance-badge:is(:hover, [aria-pressed="true"]) {
+  border-color: var(--compliance-ink);
+  color: var(--compliance-ink);
+  background: var(--compliance-surface);
+  box-shadow: inset 0 0 0 1px var(--compliance-line);
+}
+.build-review-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.build-review-top button { font-size: .85rem; }
+.build-compliance-badge[data-compliance="all"] {
+  --compliance-ink: var(--build-gold);
+  --compliance-surface: var(--destiny-amber-soft, var(--build-surface));
+  --compliance-line: var(--build-gold-line);
+}
+.build-review-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .36rem;
+  padding: .34rem;
+  border: 1px solid var(--destiny-hairline, var(--build-line));
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  background: var(--build-surface);
+}
+.build-review-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .38rem;
+  min-block-size: 34px;
+  padding: .24rem .7rem;
+  border: 1px solid transparent;
+  border-radius: var(--destiny-radius-pill, 999px);
+  background: transparent;
+  box-shadow: none;
+  color: var(--build-muted);
+  font: 650 .82rem/1.3 var(--destiny-body, system-ui, sans-serif);
+  cursor: pointer;
+}
+.build-review-filter-btn > span {
+  padding: .04rem .38rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  font-size: .74rem;
+  font-variant-numeric: tabular-nums;
+}
+.build-review-filter-btn:is(:hover, [aria-pressed="true"]) {
+  color: var(--build-heading);
+  background: var(--build-panel);
+  border-color: var(--build-line);
+}
+.build-review-filter-btn[aria-pressed="true"][data-filter-tone="all"] {
+  color: var(--build-gold);
+  border-color: var(--build-gold-line);
+  background: var(--destiny-selected, var(--build-panel));
+}
+.build-review-filter-btn[aria-pressed="true"][data-filter-tone="red"] {
+  color: var(--destiny-red);
+  border-color: color-mix(in srgb, var(--destiny-red) 55%, transparent);
+  background: var(--destiny-red-soft);
+}
+.build-review-filter-btn[aria-pressed="true"][data-filter-tone="yellow"] {
+  color: var(--destiny-amber);
+  border-color: color-mix(in srgb, var(--destiny-amber) 55%, transparent);
+  background: var(--destiny-amber-soft);
+}
+.build-review-filter-btn[aria-pressed="true"][data-filter-tone="exempted"] {
+  color: var(--build-gold);
+  border-color: color-mix(in srgb, var(--destiny-gold-line, var(--build-gold-line)) 65%, transparent);
+  background: color-mix(in srgb, var(--destiny-gold, var(--build-gold)) 13%, var(--build-panel));
+}
+.build-review-filter-btn[aria-pressed="true"][data-filter-tone="green"] {
+  color: var(--destiny-green);
+  border-color: color-mix(in srgb, var(--destiny-green) 55%, transparent);
+  background: var(--destiny-green-soft);
+}
+.build-review-group {
+  display: grid;
+  gap: .62rem;
+  min-inline-size: 0;
+}
+.build-review-group + .build-review-group {
+  padding-block-start: .65rem;
+  border-block-start: 1px solid var(--destiny-hairline, var(--build-line));
+}
+.build-review-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .4rem .75rem;
+}
+.build-review-group-head h4 {
+  margin: 0;
+  padding: .16rem .65rem;
+  border: 1px solid var(--destiny-hairline, var(--build-line));
+  border-radius: var(--destiny-radius-pill, 999px);
+  color: var(--build-gold);
+  background: var(--build-surface);
+  font: 700 .88rem/1.45 var(--destiny-body, system-ui, sans-serif);
+}
+.build-review-group-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .32rem;
+}
+.build-review-group-badges .build-compliance-badge {
+  margin: 0;
+  border-radius: var(--destiny-radius-pill, 999px);
+}
+.build-review-group-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+  align-items: start;
+  gap: 12px;
+  min-inline-size: 0;
+}
+.build-review-card[data-compliance-level="red"] {
+  border-inline-start: 3px solid var(--destiny-red);
+}
+.build-review-card[data-compliance-level="yellow"] {
+  border-inline-start: 3px solid var(--destiny-amber);
+}
+.build-review-card[data-compliance-level="exempted"] {
+  border-inline-start: 2px solid color-mix(in srgb, var(--destiny-gold-line, #b89b63) 65%, var(--build-line));
+}
+.build-review-jump {
+  min-block-size: 28px;
+  padding: .14rem .52rem;
+  border: 1px solid var(--destiny-hairline, var(--build-line));
+  border-radius: var(--destiny-radius-pill, 999px);
+  background: var(--build-surface);
+  box-shadow: none;
+  color: var(--build-gold);
+  font: 650 .76rem/1.3 var(--destiny-body, system-ui, sans-serif);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.build-review-jump:is(:hover, :focus-visible) {
+  border-color: var(--build-gold-line);
+  background: var(--destiny-selected, var(--build-panel));
+  color: var(--build-heading);
+}
+.build-review-card .build-skill-header .build-compliance-badge + .build-review-jump {
+  margin-inline-start: 0;
+}
+.build-card-context { margin: -.23rem 0 0; color: var(--build-muted); font-size: .81rem; }
+.build-compliance-note[data-compliance="green"] {
+  --compliance-ink: var(--destiny-green);
+  --compliance-surface: var(--destiny-green-soft);
+  --compliance-line: var(--destiny-hairline);
+}
+.character-skills.build-character-skills { padding: 0; border: 0; background: none; box-shadow: none; }
+.build-character-skills .build-local-rail { padding: .35rem; border: 1px solid var(--build-line); border-radius: var(--destiny-radius-card, 2px); background: var(--build-surface); }
+.build-character-skills .build-review-controls { margin-block: .4rem .1rem; }
+.build-workbench .build-plan-group-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.build-workbench .build-skill-header { flex-wrap: wrap; }
+.build-workbench .build-skill-header :is(h3, h4, h5) { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.build-workbench .build-skill-header .build-badges { flex: 0 1 auto; flex-wrap: wrap; }
+@container build (max-width: 31rem) {
+  .build-workbench .build-plan-group-list { grid-template-columns: minmax(0, 1fr); }
+}
+.build-skill-filters, .build-equipment-map, .build-equipment-dock, .build-equipment-dormant {
+  min-inline-size: 0;
+  padding: .65rem .8rem;
+  border: 1px solid var(--build-line);
+  border-radius: var(--destiny-radius, 2px);
+  background: var(--build-surface);
+}
+.build-skill-filters {
+  display: grid;
+  gap: 0;
+  padding: .34rem .58rem;
+  border-color: color-mix(in srgb, var(--destiny-gold-line, var(--build-gold-line)) 34%, var(--build-line));
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  background: color-mix(in srgb, var(--build-surface) 72%, var(--build-panel));
+}
+.build-skill-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem .42rem;
+  min-block-size: 30px;
+  min-inline-size: 0;
+}
+.build-skill-filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: .34rem;
+  flex: none;
+  min-block-size: 28px;
+  margin: 0;
+  padding: .14rem .56rem;
+  border: 1px solid color-mix(in srgb, var(--destiny-gold-line, var(--build-gold-line)) 44%, var(--build-line));
+  border-radius: var(--destiny-radius-pill, 999px);
+  background: var(--build-panel);
+  box-shadow: none;
+  color: var(--build-heading);
+  font: 650 .77rem/1.25 var(--destiny-body, system-ui, sans-serif);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+.build-skill-filter-toggle:is(:hover, :focus-visible),
+.build-skill-filter-toggle[aria-expanded="true"] {
+  border-color: var(--destiny-gold-line, var(--build-gold-line));
+  background: color-mix(in srgb, var(--destiny-gold, var(--build-gold)) 13%, var(--build-panel));
+  color: var(--destiny-bright, var(--build-heading));
+}
+.build-skill-filter-caret {
+  display: inline-block;
+  font-size: .72rem;
+  line-height: 1;
+  color: var(--build-gold);
+  transition: transform 160ms ease;
+}
+.build-skill-filter-toggle[aria-expanded="true"] .build-skill-filter-caret {
+  transform: rotate(180deg);
+}
+.build-skill-active-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .24rem;
+  min-inline-size: 0;
+}
+.build-skill-active-chips[hidden] {
+  display: none;
+}
+.build-skill-selected-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: .22rem;
+  min-block-size: 24px;
+  margin: 0;
+  padding: .06rem .42rem;
+  border: 1px solid color-mix(in srgb, var(--destiny-gold-line, var(--build-gold-line)) 68%, var(--build-line));
+  border-radius: var(--destiny-radius-pill, 999px);
+  background: color-mix(in srgb, var(--destiny-gold, var(--build-gold)) 14%, var(--build-panel));
+  box-shadow: none;
+  color: var(--destiny-bright, var(--build-heading));
+  font: 650 .73rem/1.2 var(--destiny-body, system-ui, sans-serif);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+.build-skill-selected-chip:is(:hover, :focus-visible) {
+  border-color: var(--destiny-gold-line, var(--build-gold-line));
+  background: color-mix(in srgb, var(--destiny-gold, var(--build-gold)) 24%, var(--build-panel));
+}
+.build-skill-selected-x {
+  font-size: .82rem;
+  line-height: 1;
+  opacity: .76;
+}
+.build-skill-count-sr {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.build-skill-filter-clear {
+  min-block-size: 26px;
+  margin: 0;
+  padding: .08rem .46rem;
+  border: 1px solid transparent;
+  border-radius: var(--destiny-radius-pill, 999px);
+  background: transparent;
+  box-shadow: none;
+  color: var(--build-gold);
+  font: 650 .74rem/1.2 var(--destiny-body, system-ui, sans-serif);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+.build-skill-filter-clear:is(:hover, :focus-visible):not(:disabled) {
+  border-color: color-mix(in srgb, var(--destiny-gold-line, var(--build-gold-line)) 60%, var(--build-line));
+  background: color-mix(in srgb, var(--destiny-gold, var(--build-gold)) 11%, var(--build-panel));
+  color: var(--build-heading);
+}
+.build-skill-filter-clear[hidden] {
+  display: none;
+}
+.build-skill-filter-drawer {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 180ms ease, opacity 150ms ease, margin-block-start 180ms ease, padding-block-start 180ms ease;
+}
+.build-skill-filter-drawer[data-expanded="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  margin-block-start: .4rem;
+  padding-block-start: .4rem;
+  border-block-start: 1px dashed color-mix(in srgb, var(--destiny-gold-line, var(--build-gold-line)) 34%, var(--build-line));
+}
+.build-skill-filter-drawer-inner {
+  overflow: hidden;
+  min-block-size: 0;
+}
+.build-skill-filter-rows {
+  display: grid;
+  gap: .3rem;
+  min-inline-size: 0;
+}
+.build-skill-filter-row {
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr);
+  align-items: center;
+  gap: .38rem;
+  min-inline-size: 0;
+}
+.build-skill-group-name {
+  margin: 0;
+  color: var(--build-gold);
+  font: 650 .75rem/1.25 var(--destiny-body, system-ui, sans-serif);
+  letter-spacing: .04em;
+  white-space: nowrap;
+  text-align: start;
+}
+.build-skill-group-pills {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: .28rem;
+  min-inline-size: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.build-skill-group-pills .build-skill-chip {
+  flex: none;
+  min-block-size: 26px;
+  padding: .1rem .52rem;
+  font-size: .75rem;
+}
+@media (max-width: 479.98px) {
+  .build-skill-filter-row {
+    grid-template-columns: 2.45rem minmax(0, 1fr);
+    align-items: start;
+  }
+  .build-skill-group-name {
+    padding-block-start: .28rem;
+  }
+  .build-skill-group-pills {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .build-skill-filter-drawer,
+  .build-skill-filter-caret {
+    transition: none;
+  }
+}
+:root[data-motion="reduced"] .build-skill-filter-drawer,
+:root[data-motion="reduced"] .build-skill-filter-caret {
+  transition: none;
+}
+.build-filter-group:not(.build-skill-filter-row), .build-filter-meta, .build-equipment-forms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .28rem;
+  color: var(--build-muted);
+  font-size: .8rem;
+}
+.build-filter-group:not(.build-skill-filter-row) > span { margin-inline-end: .08rem; }
+.build-equipment-forms { gap: .3rem; }
+.build-equipment-forms > span { margin-inline-end: .2rem; font-weight: 650; }
+.build-filter-meta { gap: .42rem; margin-inline-start: auto; flex: none; }
+.build-equipment-forms button {
+  min-block-size: 32px;
+  padding: .17rem .5rem;
+  border: 1px solid var(--build-line);
+  border-radius: var(--destiny-radius-pill, 999px);
+  background: var(--build-panel);
+  box-shadow: none;
+  color: var(--build-muted);
+  font: 650 .79rem/1.25 var(--destiny-body, system-ui, sans-serif);
+}
+.build-equipment-forms button:is(:hover:not(:disabled), [aria-pressed="true"]) {
+  border-color: var(--build-gold-line);
+  color: var(--build-gold);
+}
+.build-equipment-forms button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--build-gold) 12%, var(--build-panel));
+  box-shadow: inset 0 0 0 1px var(--build-gold-line);
+}
+.build-skill-filters button:disabled { opacity: .55; }
+.build-equipment-map > h4, .build-equipment-dock h4 {
+  margin: 0;
+  color: var(--build-heading);
+  font: 700 1rem/1.4 var(--destiny-serif, serif);
+}
+.build-equipment-slot-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .5rem;
+  margin-block-start: .55rem;
+}
+.build-equipment-type {
+  display: grid;
+  align-content: start;
+  gap: .34rem;
+  min-inline-size: 0;
+  padding: .46rem;
+  border: 1px solid var(--build-line);
+  border-radius: var(--destiny-radius-compact, 2px);
+}
+.build-equipment-untyped { margin-block-start: .5rem; }
+.build-equipment-type h5 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .32rem;
+  margin: 0;
+  color: var(--build-gold);
+  font-size: .83rem;
+}
+.build-equipment-type h5 .tag-icon { display: inline-flex; flex: none; inline-size: 1.1em; block-size: 1.1em; }
+.build-equipment-type h5 svg { inline-size: 100%; block-size: 100%; }
+.build-equipment-slot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
+  justify-items: start;
+  align-content: center;
+  gap: .1rem;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: .3rem .45rem;
+  border: 1px solid var(--build-line);
+  border-radius: 7px;
+  color: var(--build-muted);
+  background: var(--build-panel);
+  box-shadow: none;
+  text-align: start;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.build-slot-name { font-size: .74rem; }
+.build-slot-item { font-size: .8rem; }
+button .build-slot-item { color: var(--build-heading); font-weight: 650; }
+.build-slot-item small { color: var(--build-gold); white-space: nowrap; }
+.build-slot-empty { margin: 0; padding: .45rem .25rem; color: var(--build-muted); text-align: center; font-size: .73rem; }
+.build-equipment-slot:is(:hover, [aria-pressed="true"]) {
+  border-color: var(--build-gold-line);
+  background: color-mix(in srgb, var(--build-gold) 12%, var(--build-panel));
+}
+.build-equipment-slot[data-slot-conflict] { border-color: var(--destiny-red); }
+.build-equipment-dock {
+  border-color: var(--build-gold-line);
+  overflow-anchor: none;
+}
+.build-equipment-dock > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .45rem;
+  margin-block-end: .55rem;
+}
+.build-equipment-dock button {
+  min-block-size: 32px;
+  padding: .18rem .5rem;
+  border: 1px solid var(--build-line);
+  border-radius: 6px;
+  background: var(--build-panel);
+  box-shadow: none;
+  color: var(--build-heading);
+  font-size: .8rem;
+}
+.build-equipment-dock button:hover { border-color: var(--build-gold-line); }
+.build-equipment-dock-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  align-items: start;
+  gap: .55rem;
+}
+.build-equipment-dock-card { position: relative; min-inline-size: 0; }
+.build-equipment-dock-card .build-equipment-remove {
+  position: absolute;
+  z-index: 1;
+  inset: .4rem .4rem auto auto;
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  padding: 0;
+  font-size: 1.1rem;
+}
+.build-equipment-dock-card .build-skill-header { padding-inline-end: 2rem; }
+.build-equipment-dormant > summary { cursor: pointer; color: var(--build-heading); font-size: .86rem; font-weight: 650; }
+.build-equipment-dormant > .build-waterfall { margin-block-start: .5rem; }
+.build-holdings-block {
+  display: grid;
+  gap: .82rem;
+  min-inline-size: 0;
+  container: holdings / inline-size;
+}
+.build-holdings-forms-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem .6rem;
+  padding: .46rem .62rem;
+  border: 1px solid var(--destiny-hairline, var(--build-line));
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: var(--build-surface);
+}
+.build-holdings-forms-bar .build-equipment-forms button {
+  border-radius: var(--destiny-radius-compact, 2px);
+}
+.build-holdings-block--single .build-equipment-dock-cards {
+  grid-template-columns: minmax(0, 1fr);
+}
+.build-holdings-block--single .build-plan-group-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+.build-holdings-block--single .build-equipment-map {
+  padding: .58rem .65rem;
+}
+.build-holdings-block--single .build-equipment-slot-grid {
+  gap: .38rem;
+}
+.build-holdings-block--single .build-equipment-type {
+  padding: .36rem;
+}
+@container holdings (max-width: 24rem) {
+  .build-holdings-block .build-equipment-slot-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container build (max-width: 24rem) {
+  .build-equipment-map { padding-inline: .45rem; }
+  .build-equipment-slot-grid { gap: .28rem; }
+  .build-equipment-type { padding: .25rem; }
+  .build-equipment-slot { padding-inline: .28rem; }
+}
+.build-resources { display: grid; margin: 0; gap: .45rem; }
+.build-resource {
+  min-inline-size: 0;
+  padding: .58rem .45rem;
+  border: 1px solid var(--build-line);
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: var(--build-surface);
+  text-align: center;
+}
+.build-resource dt { color: var(--build-muted); font-size: .82rem; font-weight: 700; }
+.build-resource .resource-icon { display: inline-flex; inline-size: 1em; block-size: 1em; vertical-align: -.12em; margin-inline-end: .16rem; }
+.build-resource .resource-icon svg { inline-size: 100%; block-size: 100%; }
+.build-resources dd {
+  margin: .16rem 0 0;
+  color: var(--build-heading);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.build-resources { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.build-resource[data-resource="hp"] { --resource-tone: #ba425a; }
+.build-resource[data-resource="mp"] { --resource-tone: #346bb9; }
+.build-resource[data-resource="sp"] { --resource-tone: #307e51; }
+:root[data-theme="night"] .build-resource[data-resource="hp"] { --resource-tone: #e57387; }
+:root[data-theme="night"] .build-resource[data-resource="mp"] { --resource-tone: #6a9fea; }
+:root[data-theme="night"] .build-resource[data-resource="sp"] { --resource-tone: #68b98a; }
+.build-resource dt { color: var(--resource-tone); }
+.build-resource-track {
+  display: block;
+  inline-size: 100%;
+  block-size: 6px;
+  margin-block-start: .55rem;
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--resource-tone) 16%, var(--build-panel));
+  accent-color: var(--resource-tone);
+}
+.build-resource-track::-webkit-progress-bar { background: transparent; }
+.build-resource-track::-webkit-progress-value { border-radius: inherit; background: var(--resource-tone); }
+.build-resource-track::-moz-progress-bar { border-radius: inherit; background: var(--resource-tone); }
+.build-card-details, .build-diff-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem .6rem;
+  margin: 0;
+  font-size: .84rem;
+}
+.build-card-details > div, .build-diff-stats > div { display: flex; flex-wrap: wrap; gap: .2rem .34rem; }
+.build-card-details dt, .build-diff-stats dt { color: var(--build-muted); }
+.build-card-details dd, .build-diff-stats dd { margin: 0; color: var(--build-heading); font-weight: 650; }
+.build-style-copy { margin: 0; padding: 1rem; border-radius: var(--destiny-radius-card, 2px); background: var(--build-panel); }
+.build-coverage { padding: .72rem .9rem; border: 1px solid var(--build-line); border-radius: var(--destiny-radius-card, 2px); background: var(--build-panel); }
+.build-coverage[data-compliance="exempted"] { border-color: color-mix(in srgb, var(--destiny-gold-line, var(--build-gold-line)) 55%, var(--build-line)); }
+.build-coverage h4 { margin: 0; color: var(--build-heading); font-size: .91rem; }
+.build-coverage p { margin: .22rem 0 0; color: var(--build-muted); font-size: .78rem; }
+.build-coverage ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem .6rem; margin: .55rem 0 0; padding: 0; list-style: none; }
+@container build (min-width: 37rem) {
+  .build-coverage ul { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.build-coverage li { display: grid; align-content: start; gap: .12rem; min-inline-size: 0; padding: .45rem .52rem; border: 1px solid var(--build-line); border-radius: 7px; color: var(--build-muted); font-size: .82rem; }
+.build-coverage li[data-covered="true"] { border-color: color-mix(in srgb, var(--destiny-green) 36%, var(--build-line)); color: var(--destiny-green); background: var(--destiny-green-soft); }
+.build-coverage li[data-covered="false"] { background: var(--build-surface); }
+.build-coverage strong::before { content: ""; display: inline-block; inline-size: .46rem; block-size: .46rem; margin-inline-end: .36rem; border-radius: 50%; border: 1px solid currentColor; vertical-align: .09em; }
+.build-coverage [data-covered="true"] strong::before { background: currentColor; }
+
+.build-diff {
+  --diff-green: var(--destiny-green);
+  --diff-red: var(--destiny-red);
+  --diff-amber: var(--destiny-amber);
+  display: grid;
+  gap: .8rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.build-diff-toggle { display: inline-flex; align-items: center; gap: .35rem; min-block-size: 32px; }
+.build-diff-toggle input { margin: 0; inline-size: 1rem; block-size: 1rem; accent-color: var(--destiny-gold); }
+.build-diff-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.35rem, 2cqi, .7rem); }
+.build-diff-columns small { color: var(--build-muted); font-size: .72rem; }
+.build-diff-group { display: grid; gap: .45rem; }
+.build-diff-group[hidden], .build-diff-row[hidden] { display: none; }
+.build-diff-group > h4 {
+  margin: 0;
+  padding-block: .26rem;
+  color: var(--build-heading);
+  border-block-end: 1px solid var(--build-line);
+  font: 700 1rem/1.4 var(--destiny-serif);
+}
+.build-diff-row {
+  display: grid;
+  gap: .35rem;
+  padding: .58rem;
+  border: 1px solid var(--build-line);
+  border-inline-start: 3px solid var(--diff-status-color, var(--build-line));
+  border-radius: var(--destiny-radius-card, 2px);
+  background: var(--build-panel);
+  scroll-margin-block-start: .5rem;
+}
+.build-diff-row > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .24rem .54rem; }
+.build-diff-row h5 { margin: 0; color: var(--build-heading); font-weight: 750; font-size: .94rem; }
+.build-diff-status { color: var(--diff-status-color, var(--build-muted)); font-size: .74rem; font-weight: 700; }
+.build-diff-card { display: grid; align-content: start; min-inline-size: 0; gap: .36rem; padding: .6rem; border: 1px solid var(--build-line); border-radius: var(--destiny-radius-card, 2px); background: var(--build-surface); }
+.build-diff-card[data-quality] { border-inline-start: 3px solid var(--build-quality); }
+.build-diff-card > :is(p, dl), .build-diff-effects dd { margin: 0; }
+.build-diff-card .build-tags { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem; min-inline-size: 0; }
+.build-diff-card .build-tags .tag {
+  display: inline-flex;
+  align-items: center;
+  gap: .2rem;
+  max-inline-size: 100%;
+  padding: .08rem .31rem;
+  border: 1px solid var(--build-line);
+  border-radius: 4px;
+  background: var(--build-panel);
+  color: var(--build-muted);
+  font-size: .77rem;
+}
+.build-diff-card .tag[data-dlc-tag] .tag-icon { inline-size: 14px; block-size: 14px; margin-inline-end: 0; }
+.build-diff-absent, .build-diff-side-meta { color: var(--build-muted); font-size: .82rem; }
+.build-diff-side-meta, .build-review-transition { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem; }
+.build-review-transition { margin-inline-start: auto; color: var(--build-muted); font-size: .78rem; }
+.build-review-transition .build-compliance-badge { margin: 0; }
+.build-diff-card :is(.build-metric, .build-diff-review) { max-inline-size: 100%; }
+.build-diff-card .cost-slot { padding: .03rem .2rem; border: 1px solid var(--build-line); border-radius: 4px; background: var(--build-panel); }
+.build-diff-card .build-settlement-toggle { white-space: normal; }
+.build-diff-copy, .build-diff-effects { color: var(--build-text); font-size: .85rem; line-height: 1.5; white-space: pre-wrap; }
+.build-diff-effects dt { color: var(--build-heading); font-weight: 650; }
+.build-diff-metric { display: flex; flex-wrap: wrap; gap: .16rem .39rem; color: var(--build-heading); font-size: .84rem; font-variant-numeric: tabular-nums; }
+.build-diff-row-metrics { display: flex; flex-wrap: wrap; gap: .22rem .55rem; }
+.build-diff-row-metrics .build-diff-metric { padding: .12rem .38rem; border: 1px solid var(--build-line); border-radius: 5px; }
+.build-diff-metric [data-direction="up"], .build-diff-word:is(ins) { color: var(--diff-green); }
+.build-diff-metric [data-direction="down"], .build-diff-word:is(del) { color: var(--diff-red); }
+.build-diff-word { border-radius: 2px; }
+ins.build-diff-word { background: var(--destiny-green-soft); text-decoration-thickness: 1px; }
+del.build-diff-word { background: var(--destiny-red-soft); text-decoration-thickness: 1px; }
+
+@container build (max-width: 29rem) {
+  .build-tab-panel { gap: .7rem; }
+  .build-plan-switch { display: grid; gap: .15rem; }
+  .build-plan-switch-options { inline-size: 100%; }
+  .build-diff-row { padding: .4rem; }
+  .build-diff-card { padding: .44rem; }
+  .build-diff-card .build-compliance-badge { margin-inline-start: 0; }
+  .build-diff-card .build-metric { gap: .15rem; }
+}
+
+.cabinet-facets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: .6rem 1.18rem;
+  margin-block-start: .9rem;
+  padding-block: .65rem;
+  border-block: 1px solid var(--destiny-hairline);
+}
+.cabinet-facet-chips, .cabinet-facet-select { display: grid; gap: .26rem; min-inline-size: 0; color: var(--destiny-muted); font-size: .84rem; font-weight: 650; }
+.cabinet-facet-chips .cabinet-categories { border-radius: var(--destiny-radius-ctrl, 2px); }
+.cabinet-facet-select select { min-block-size: 2.45rem; max-inline-size: min(85vw, 20ch); }
+.cabinet-group-heading {
+  grid-column: 1 / -1;
+  margin: .3rem 0 -.25rem;
+  padding-block-end: .3rem;
+  border-block-end: 1px solid var(--destiny-hairline);
+  color: var(--destiny-heading);
+  font: 700 1.02rem/1.4 var(--destiny-serif);
+}
+.cabinet-event-source > h3 { margin-block-start: 0; }
+
+/* 构筑工作台的透明页签与角色档案的暗金盾徽。 */
+.build-workbench-host > .build-workbench {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  align-content: stretch;
+  min-block-size: 0;
+  gap: 0;
+}
+.build-return-slot:not(:has(> .sheet-return:not([hidden]))) { display: none; }
+.build-workbench-host .build-return-slot {
+  grid-row: 1;
+  padding: .45rem clamp(.75rem, 3cqi, 1.6rem) 0;
+}
+.build-workbench-host .build-operation-slot {
+  grid-row: 2;
+  min-inline-size: 0;
+  padding: .52rem clamp(.75rem, 3cqi, 1.6rem) .6rem;
+}
+.build-workbench-host .build-tab-panel {
+  grid-row: 3;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: .75rem clamp(.75rem, 3cqi, 1.6rem) 1.6rem;
+}
+.build-evolution-diamond {
+  display: inline-block;
+  flex: 0 0 auto;
+  inline-size: .37rem;
+  block-size: .37rem;
+  rotate: 45deg;
+  margin-inline: .13rem .29rem;
+  background: var(--destiny-gold);
+}
+.build-workbench :is(.build-operation-slot, .build-plan-group, .build-diff-group)[hidden] { display: none; }
+
+.build-view-rail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: .5rem;
+}
+.build-view-choices, .build-chapter-choices { display: grid; gap: .12rem; min-inline-size: 0; }
+.build-view-node { display: grid; min-inline-size: 0; }
+.build-chapter-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition: grid-template-rows 220ms cubic-bezier(.22, 1, .36, 1), opacity 160ms ease, visibility 0s 220ms;
+}
+.build-chapter-fold > div { min-block-size: 0; overflow: clip; }
+.build-chapter-fold:not([inert]) {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.build-chapter-choices {
+  padding-inline-start: 1.1rem;
+}
+.build-view-rail :is([data-build-view], [data-build-tab]) {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: .45rem;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 2.25rem;
+  margin: 0;
+  padding: .39rem .4rem;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--destiny-muted);
+  font: 650 .84rem/1.4 var(--destiny-body);
+  text-align: start;
+  cursor: pointer;
+}
+.build-view-rail [data-build-view] { font-size: .91rem; }
+.build-view-rail :is([data-build-view], [data-build-tab]):is(:hover, :focus-visible) {
+  color: var(--destiny-heading);
+  background: var(--destiny-amber-soft);
+}
+.build-view-rail [data-build-tab][aria-selected="true"],
+.build-view-rail [data-build-view][aria-pressed="true"] {
+  border-radius: .45rem;
+  color: var(--destiny-bright);
+  background: var(--destiny-selected);
+  box-shadow: inset 0 0 0 1px var(--destiny-hairline);
+  font-weight: 750;
+}
+.build-view-rail :is([aria-selected="true"], [aria-pressed="true"])::after,
+.build-plan-switch button[aria-pressed="true"]::after,
+.build-skill-kinds button[aria-pressed="true"]::after {
+  position: absolute;
+  inset: auto .2rem 0;
+  block-size: 1px;
+  background: linear-gradient(90deg, transparent, var(--destiny-gold-line) 45%, transparent);
+  content: "";
+}
+.build-tree-caret {
+  flex: none;
+  margin-inline-start: auto;
+  inline-size: .38rem;
+  block-size: .38rem;
+  border-inline-end: 1px solid currentColor;
+  border-block-end: 1px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 180ms ease;
+}
+[aria-expanded="true"] .build-tree-caret { transform: translateY(-.07rem) rotate(45deg); }
+.build-view-rail .tag-icon, :is(.build-pair-swap, .build-inspector-head button) .tag-icon {
+  display: inline-flex;
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+}
+.build-view-rail svg, .build-pair-swap svg, .build-inspector-head svg {
+  display: block;
+  inline-size: 16px;
+  block-size: 16px;
+}
+.build-view-rail small { margin-inline-start: auto; font-size: .72rem; opacity: .8; }
+.build-local-rail .build-chapter-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .12rem .5rem;
+  margin: 0;
+  padding: 0 0 .3rem 1rem;
+}
+.build-local-rail :is([data-build-view], [data-build-tab]) { inline-size: auto; }
+.build-tabs > .build-chapter-choices { padding-inline-start: 0; }
+
+.build-condensed-tools,
+.build-condensed-actions,
+.build-edit-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .35rem .7rem;
+}
+.build-condensed-tools:not(:first-child) { margin-block-start: .42rem; }
+.build-edit-actions { margin-block-start: .42rem; }
+.build-edit-actions .studio-action {
+  min-block-size: 38px;
+  margin: 0;
+}
+@media (width < 440px) {
+  .build-operation-slot .build-edit-actions { align-items: stretch; gap: .35rem; }
+  .build-edit-actions .studio-action {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    min-block-size: 44px;
+    padding-inline: .38rem;
+    font-size: .78rem;
+    line-height: 1.3;
+    white-space: normal;
+  }
+  .build-edit-actions [role="alert"] { flex: 1 1 100%; }
+}
+.build-condensed-tools .studio-action { margin: 0; }
+.build-condensed-tools svg { inline-size: 1em; block-size: 1em; }
+.build-condensed-tools [data-condensed-status] {
+  padding: .18rem .62rem;
+  border-inline-start: 2px solid var(--destiny-gold-line);
+  color: var(--destiny-bright);
+  font-size: .8rem;
+}
+.build-condensed-mode-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--destiny-hairline, var(--build-line));
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: var(--build-surface);
+}
+.build-condensed-mode-group[hidden] { display: none; }
+.build-condensed-mode-group button {
+  min-block-size: 30px;
+  margin: 0;
+  padding: .18rem .62rem;
+  border: 1px solid transparent;
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: transparent;
+  box-shadow: none;
+  color: var(--build-muted);
+  font: 650 .79rem/1.3 var(--destiny-body, system-ui, sans-serif);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease;
+}
+.build-condensed-mode-group button:hover {
+  color: var(--build-heading);
+  background: color-mix(in srgb, var(--build-gold) 10%, transparent);
+}
+.build-condensed-mode-group button[aria-pressed="true"] {
+  border-color: var(--destiny-gold-line, var(--build-gold-line));
+  background: color-mix(in srgb, var(--destiny-gold, var(--build-gold)) 20%, var(--build-panel));
+  color: var(--destiny-bright, var(--build-heading));
+  font-weight: 700;
+}
+:root:not([data-theme="night"]) .build-condensed-mode-group button[aria-pressed="true"] {
+  border-color: #8c602a;
+  border-block-end: 2px solid #9e3530;
+  background: linear-gradient(180deg, #faf1de, #f1e0be);
+  color: #23160f;
+}
+.build-arranged-copy { padding-inline-start: .72rem; border-inline-start: 2px solid var(--destiny-gold-line); }
+.build-arranged-copy :is(p, ul) { margin: .25rem 0; white-space: pre-line; }
+.build-arranged-copy ul { padding-inline-start: 1.25rem; }
+.build-arranged-copy small { color: var(--destiny-muted); white-space: pre-line; }
+dialog.build-condensed-dialog { inline-size: min(33rem, calc(100vw - 1.6rem)); padding: .3rem 1.15rem 1.05rem; }
+dialog.build-condensed-dialog::backdrop {
+  background: rgba(5, 8, 18, 0.26);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.build-condensed-dialog p { line-height: 1.65; margin: .65rem 0; overflow-wrap: anywhere; }
+.build-condensed-dialog .build-condensed-target { font-weight: 650; color: var(--destiny-bright); }
+.build-condensed-reassurance {
+  display: grid;
+  gap: .24rem;
+  margin: .55rem 0 .7rem;
+  padding: .62rem .8rem;
+  border: 1px solid color-mix(in srgb, var(--destiny-green, #4fa87b) 38%, var(--destiny-gold-line));
+  border-inline-start: 3px solid var(--destiny-green, #4fa87b);
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: color-mix(in srgb, var(--destiny-green, #4fa87b) 10%, var(--build-surface));
+}
+.build-condensed-reassurance > strong {
+  color: var(--destiny-green, #72c89b);
+  font: 700 .84rem/1.35 var(--destiny-serif, serif);
+  letter-spacing: .04em;
+}
+.build-condensed-reassurance > p {
+  margin: 0;
+  color: var(--build-text);
+  font-size: .83rem;
+  line-height: 1.6;
+}
+:root:not([data-theme="night"]) .build-condensed-reassurance {
+  border-color: rgba(44, 110, 82, .34);
+  border-inline-start-color: #266544;
+  background: linear-gradient(180deg, #eff6ee, #e8f1e6);
+}
+:root:not([data-theme="night"]) .build-condensed-reassurance > strong {
+  color: #1f5437;
+}
+.build-condensed-dialog [role=status] { margin-block-end: 0; color: var(--destiny-muted); font-size: .85rem; }
+.build-condensed-actions > [data-condensed-copy-slot] {
+  display: inline-flex;
+  align-items: center;
+}
+.build-condensed-actions button,
+.build-condensed-actions .studio-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .36rem;
+  block-size: 38px;
+  min-block-size: 38px;
+  max-block-size: 38px;
+  margin: 0;
+  padding-block: 0;
+  padding-inline: .82rem;
+  border: 1px solid var(--destiny-hairline, var(--build-line));
+  border-radius: var(--destiny-radius-compact, 2px);
+  box-sizing: border-box;
+  color: var(--destiny-text, var(--build-text));
+  background: var(--build-panel);
+  font: 620 .84rem/1 var(--destiny-body, system-ui, sans-serif);
+  line-height: 1;
+  vertical-align: middle;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease;
+}
+.build-condensed-actions button:hover:not(:disabled),
+.build-condensed-actions .studio-action:hover:not(:disabled) {
+  border-color: var(--destiny-gold-line, var(--build-gold-line));
+  background: color-mix(in srgb, var(--destiny-gold, var(--build-gold)) 14%, var(--build-panel));
+  color: var(--destiny-heading, var(--build-heading));
+}
+.build-condensed-actions [data-condensed-copy] {
+  border-color: var(--destiny-gold-line);
+  color: var(--destiny-heading);
+  background: var(--destiny-amber-soft);
+  font-weight: 700;
+}
+.build-condensed-actions [data-condensed-copy]:hover:not(:disabled) {
+  border-color: var(--destiny-gold, var(--build-gold));
+  background: color-mix(in srgb, var(--destiny-gold, var(--build-gold)) 22%, var(--build-panel));
+}
+.build-condensed-actions .build-condensed-refresh-btn {
+  border-color: var(--destiny-hairline, var(--build-line));
+  background: var(--build-panel);
+  color: var(--destiny-text, var(--build-text));
+}
+.build-condensed-actions .build-condensed-toggle-btn {
+  border-color: color-mix(in srgb, var(--destiny-blue, #5a8fd6) 46%, var(--destiny-hairline));
+  background: color-mix(in srgb, var(--destiny-blue, #5a8fd6) 14%, var(--build-panel));
+  color: var(--destiny-heading);
+}
+.build-condensed-actions .build-condensed-reset-btn {
+  border-color: color-mix(in srgb, var(--destiny-red, #c75b57) 42%, var(--destiny-hairline));
+  background: color-mix(in srgb, var(--destiny-red, #c75b57) 10%, var(--build-panel));
+  color: var(--destiny-red, #e88e94);
+}
+:root:not([data-theme="night"]) .build-condensed-actions .build-condensed-reset-btn {
+  border-color: rgba(158, 53, 48, .38);
+  background: #f9ebe8;
+  color: #8f2823;
+}
+.build-condensed-reset-hint {
+  margin: .45rem 0 .25rem;
+  color: var(--destiny-muted);
+  font-size: .77rem;
+  line-height: 1.5;
+}
+.build-condensed-actions :disabled { opacity: .6; cursor: wait; }
+.build-condensed-dialog textarea { box-sizing: border-box; inline-size: 100%; margin-top: .7rem; }
+
+.build-plan-switch { padding: 0; background: transparent; border-block: 0; }
+.build-plan-switch-options { display: flex; gap: .24rem; min-inline-size: 0; overflow-x: auto; padding: .15rem; }
+.build-plan-switch button, .build-plan-switch button:first-child {
+  position: relative;
+  flex: 0 0 auto;
+  inline-size: auto;
+  min-block-size: 2.45rem;
+  margin: 0;
+  padding: .25rem .65rem;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--build-muted);
+  font: 650 .85rem/1.45 var(--destiny-body);
+  white-space: nowrap;
+}
+.build-plan-switch button:is(:hover, [aria-pressed="true"]) {
+  background: transparent;
+  color: var(--build-heading);
+}
+
+.build-panel-attributes {
+  padding: clamp(.55rem, 2cqi, 1.05rem);
+  border: 1px solid var(--build-line);
+  border-radius: var(--destiny-radius-card, 2px);
+  background: var(--build-panel);
+}
+.build-asset-children { border-block-start: 1px solid var(--build-line); padding-top: .5rem; }
+.build-asset-children > summary { cursor: pointer; color: var(--build-gold); font-weight: 650; }
+.build-asset-children > div { display: grid; gap: .5rem; margin-top: .5rem; }
+.build-coverage h4 span { margin-inline-start: .4rem; color: var(--build-gold); font: 650 .75rem/1.4 var(--destiny-body); }
+.build-coverage { border-color: var(--build-gold-line); }
+
+.build-evolution-summary {
+  display: grid;
+  gap: .75rem;
+}
+.build-evolution-summary h3, .build-evolution h3, .build-creator h3, .build-aligned-review h4 {
+  margin: 0;
+  color: var(--build-heading);
+  font: 700 1.17rem/1.4 var(--destiny-serif);
+}
+.build-evolution-notes { display: grid; gap: .6rem; }
+.build-evolution-note,
+.build-creator-summary {
+  background: radial-gradient(ellipse at 15% 0, var(--destiny-amber-soft), transparent 72%),
+    color-mix(in srgb, var(--build-surface) 60%, transparent);
+  border: 1px solid color-mix(in srgb, var(--build-gold-line) 32%, transparent);
+  border-radius: var(--destiny-radius-card, 2px);
+  box-shadow: inset 0 1px 0 #fff5dc12;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+.build-evolution-note:hover,
+.build-creator-summary:hover {
+  border-color: color-mix(in srgb, var(--build-gold-line) 66%, transparent);
+  background-color: color-mix(in srgb, var(--build-gold) 4%, transparent);
+}
+.build-evolution-note {
+  padding: .7rem .85rem .8rem;
+}
+.build-evolution-note header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .25rem .65rem;
+  margin-block-end: .36rem;
+}
+.build-evolution-note h4 {
+  margin: 0;
+  color: var(--build-gold);
+  font: 700 1rem/1.4 var(--destiny-serif);
+}
+.build-evolution-note p { max-inline-size: 68ch; margin: 0; color: var(--build-text); line-height: 1.75; }
+.build-pillar-links :is(.tag-icon, svg) {
+  display: inline-flex;
+  flex: none;
+  inline-size: 15px;
+  block-size: 15px;
+}
+:is(.build-evolution-summary + .build-evolution, .build-section-diff) {
+  --build-divider-y: .2rem;
+  position: relative;
+  padding-block-start: 1rem;
+}
+:is(.build-operation-slot, .build-inspector .build-pair-bar) {
+  --build-divider-y: calc(100% - .14rem);
+  position: relative;
+}
+:is(.build-evolution-summary + .build-evolution, .build-section-diff, .build-operation-slot, .build-inspector .build-pair-bar)::before {
+  position: absolute;
+  inset: var(--build-divider-y) 6% auto;
+  block-size: 1px;
+  background: linear-gradient(90deg, transparent, var(--build-gold-line), transparent);
+  pointer-events: none;
+  content: "";
+}
+:is(.build-evolution-summary + .build-evolution, .build-section-diff, .build-operation-slot, .build-inspector .build-pair-bar)::after {
+  position: absolute;
+  inset: var(--build-divider-y) auto auto 50%;
+  inline-size: .29rem;
+  block-size: .29rem;
+  background: var(--build-gold-line);
+  transform: translate(-50%, -40%) rotate(45deg);
+  pointer-events: none;
+  content: "";
+}
+.build-evolution { display: grid; min-inline-size: 0; gap: .55rem; }
+.build-evolution > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .35rem;
+}
+.build-matrix-pages { display: flex; align-items: center; gap: .55rem; color: var(--build-muted); font-size: .81rem; }
+.build-matrix-pages button, .build-inspect-version > button {
+  min-block-size: 2.2rem;
+  margin: 0;
+  padding: .3rem .55rem;
+  border: 1px solid var(--build-gold-line);
+  border-radius: 5px;
+  background: var(--build-surface);
+  color: var(--build-heading);
+  font: 650 .78rem/1.4 var(--destiny-body);
+}
+.build-matrix-pages button:disabled { opacity: .45; cursor: default; }
+.build-evolution-matrix {
+  --matrix-label: 5.3rem;
+  --matrix-version: 9.4rem;
+  min-inline-size: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-color: var(--build-gold-line) var(--build-panel);
+  border-radius: var(--destiny-radius-compact, 2px);
+}
+.build-evolution-matrix table {
+  inline-size: 100%;
+  min-inline-size: calc(var(--matrix-label) + var(--matrix-version) * var(--build-matrix-columns));
+  table-layout: fixed;
+  border-spacing: 0;
+}
+.build-evolution-matrix :is(th, td) {
+  padding: .45rem .47rem;
+  border-block-end: 1px solid var(--build-line);
+  vertical-align: top;
+  text-align: start;
+}
+.build-evolution-matrix tr:last-child > :is(th, td) { border-block-end: 0; }
+.build-evolution-matrix thead th {
+  color: var(--build-heading);
+  background: color-mix(in srgb, var(--build-panel) 90%, var(--build-gold) 10%);
+  font: 650 .77rem/1.34 var(--destiny-body);
+}
+.build-evolution-matrix thead th strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .16rem .35rem;
+  padding-block-end: .2rem;
+  color: var(--build-heading);
+  font: 650 .78rem/1.4 var(--destiny-body);
+}
+.build-evolution-matrix thead .studio-version-badge { font-size: .93rem; }
+.build-evolution-matrix thead th > span { display: block; font-weight: 600; }
+.build-evolution-matrix :is(th, td) + :is(th, td) { border-inline-start: 1px solid var(--build-line); }
+.build-evolution-matrix tbody td { background: var(--build-panel); }
+.build-evolution-matrix tbody td:nth-child(even) { background: var(--build-surface); }
+.build-evolution-matrix th:first-child {
+  position: sticky;
+  z-index: 1;
+  inset-inline-start: 0;
+  inline-size: var(--matrix-label);
+  border-inline-end: 1px solid var(--build-line);
+  color: var(--build-gold);
+  background: var(--build-surface);
+  font: 700 .8rem/1.42 var(--destiny-body);
+}
+.build-matrix-cell { display: grid; gap: .2rem; }
+.build-matrix-cell[data-matrix-section="panel"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.build-macro-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: .06rem .28rem;
+  min-inline-size: 0;
+  min-block-size: 2rem;
+  margin: 0;
+  padding: .27rem .26rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--build-heading);
+  background: transparent;
+  box-shadow: none;
+  text-align: start;
+  font: 600 .76rem/1.38 var(--destiny-body);
+}
+.build-macro-entry:is(:hover, :focus-visible) { border-color: var(--build-gold-line); background: var(--destiny-amber-soft); }
+.build-macro-entry strong { min-inline-size: 0; overflow-wrap: anywhere; }
+.build-macro-entry > small { grid-row: 2; grid-column: 1 / -1; min-inline-size: 0; color: var(--build-muted); font-size: .72rem; }
+.build-macro-meta { display: inline-flex; gap: .17rem; align-items: center; color: var(--diff-status-color, var(--build-muted)); font-size: .68rem; }
+.build-matrix-cell[data-matrix-section="panel"] .build-macro-meta { grid-column: 1 / -1; grid-row: 3; }
+.build-macro-entry[data-status="removed"] strong { text-decoration: line-through; }
+.build-macro-entry:is([data-status="added"], [data-status="changed"], [data-status="removed"]) { background: var(--diff-status-bg); }
+.build-quality-point, .build-compliance-point {
+  display: inline-block;
+  flex: none;
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  vertical-align: .12em;
+  background: currentColor;
+}
+.build-quality-point { margin-inline-end: .24rem; color: var(--macro-quality, var(--build-gold)); }
+.build-macro-entry[data-quality="uncommon"] { --macro-quality: var(--destiny-green); }
+.build-macro-entry[data-quality="rare"] { --macro-quality: var(--destiny-blue); }
+.build-macro-entry[data-quality="epic"] { --macro-quality: var(--destiny-violet); }
+.build-macro-entry[data-quality="mythic"] { --macro-quality: var(--destiny-red); }
+.build-macro-entry[data-quality="unique"] { --macro-quality: #af625c; }
+:is(.build-grade-total, .build-compliance-point)[data-compliance="green"] { color: var(--destiny-green); }
+:is(.build-grade-total, .build-compliance-point)[data-compliance="yellow"] { color: var(--destiny-amber); }
+:is(.build-grade-total, .build-compliance-point)[data-compliance="red"] { color: var(--destiny-red); }
+:is(.build-grade-total, .build-compliance-point)[data-compliance="exempted"] { color: var(--build-gold); }
+.build-grade-counts, .build-change-counts { display: inline; font-variant-numeric: tabular-nums; }
+.build-grade-counts { line-height: 1.7; white-space: nowrap; font-weight: 700; }
+.build-grade-separator { color: var(--build-muted); }
+.build-change-counts > span { margin-inline-end: .25rem; }
+
+.build-pair-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .28rem .7rem;
+  min-inline-size: 0;
+  padding-block: .15rem;
+}
+.build-pair-controls {
+  display: grid;
+  flex: 1 1 21rem;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(.25rem, 1.4cqi, .6rem);
+  min-inline-size: 0;
+}
+.build-pair-select { display: grid; gap: .14rem; min-inline-size: 0; color: var(--build-muted); font: 650 .72rem/1.35 var(--destiny-body); }
+.build-pair-swap, .build-inspector-head button {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 2.1rem;
+  block-size: 2.1rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  color: var(--build-gold);
+  background: transparent;
+  box-shadow: none;
+}
+:is(.build-pair-swap, .build-inspector-head button):is(:hover, :focus-visible) { background: var(--destiny-amber-soft); }
+.build-pair-swap { align-self: end; transition: scale 160ms ease, background-color 160ms ease; }
+.build-pair-swap:hover { scale: 1.07; }
+.build-swap-active .tag-icon { animation: build-pair-turn 260ms cubic-bezier(.22, 1, .36, 1); }
+.build-content-enter { animation: build-content-enter 160ms cubic-bezier(.22, 1, .36, 1); }
+.build-jump-highlight { animation: build-jump-highlight 760ms ease-out; }
+.build-focus-pulse,
+.is-locate-highlight {
+  position: relative;
+  z-index: 2;
+  animation: build-focus-pulse 1650ms cubic-bezier(.22, 1, .36, 1);
+}
+@keyframes build-pair-turn {
+  to { transform: rotate(180deg); }
+}
+@keyframes build-content-enter {
+  from { opacity: .75; translate: 0 3px; }
+}
+@keyframes build-jump-highlight {
+  from { box-shadow: 0 0 0 2px var(--build-gold-line); }
+  to { box-shadow: 0 0 0 5px transparent; }
+}
+@keyframes build-focus-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--destiny-gold, #d9b56c) 72%, transparent);
+    border-color: var(--destiny-gold, var(--build-gold-line));
+  }
+  28% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--destiny-gold, #d9b56c) 46%, transparent), 0 0 24px -2px color-mix(in srgb, var(--destiny-gold, #d9b56c) 42%, transparent);
+    border-color: var(--destiny-gold, var(--build-gold-line));
+  }
+  58% {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--destiny-gold, #d9b56c) 28%, transparent);
+  }
+  80% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--destiny-gold, #d9b56c) 34%, transparent), 0 0 18px -4px color-mix(in srgb, var(--destiny-gold, #d9b56c) 28%, transparent);
+    border-color: var(--destiny-gold, var(--build-gold-line));
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+.build-pair-bar .build-diff-toggle { min-block-size: 2rem; margin: 0; font: 650 .8rem/1.4 var(--destiny-body); }
+.build-pair-bar .build-diff-toggle input { flex: none; }
+.build-creator { display: grid; gap: .55rem; }
+.build-creator-summary {
+  display: grid;
+  align-content: start;
+  gap: .3rem;
+  min-inline-size: 0;
+  padding: .7rem .8rem;
+}
+.build-creator-summary h4 { margin: 0; color: var(--build-heading); font: 700 1rem/1.6 var(--destiny-serif); }
+.build-creator-summary[data-diff-side="new"] { border-color: color-mix(in srgb, var(--build-gold-line) 65%, transparent); }
+.build-creator-summary dl { display: grid; gap: .5rem; margin: .2rem 0 0; }
+.build-creator-summary dt { color: var(--build-gold); font-size: .77rem; font-weight: 700; }
+.build-creator-summary dd { margin: .13rem 0 0; color: var(--build-text); font-size: .81rem; line-height: 1.53; }
+.build-creator-summary dd p { margin: .16rem 0; }
+.build-creator-summary .build-pillar-links { display: flex; flex-wrap: wrap; gap: .25rem; margin-block-start: .3rem; }
+.build-pillar-links button {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  min-block-size: 1.8rem;
+  margin: 0;
+  padding: .2rem .45rem;
+  border: 1px solid color-mix(in srgb, var(--build-gold-line) 48%, transparent);
+  border-radius: 999px;
+  box-shadow: none;
+  color: var(--build-gold);
+  background: var(--destiny-amber-soft);
+  font: 600 .75rem/1.3 var(--destiny-body);
+}
+.build-pillar-links button:is(:hover, :focus-visible) { border-color: var(--build-gold-line); color: var(--build-heading); }
+.build-pillar-links button span { color: var(--diff-status-color, var(--build-muted)); font-variant-numeric: tabular-nums; }
+.build-entity-link {
+  display: inline;
+  min-block-size: 0;
+  margin: 0 .1em;
+  padding: .02em .4em;
+  border: 1px solid color-mix(in srgb, var(--build-gold-line) 48%, transparent);
+  border-radius: 999px;
+  box-shadow: none;
+  color: var(--build-gold);
+  background: var(--destiny-amber-soft);
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.build-entity-link :is(.tag-icon, svg) { display: inline-block; inline-size: .78em; block-size: .78em; vertical-align: -.01em; }
+.build-entity-link .tag-icon { margin-inline-end: .24em; }
+.build-entity-link:is(:hover, :focus-visible) { color: var(--build-heading); border-color: currentColor; }
+.build-aligned-review { display: grid; gap: .48rem; }
+.build-aligned-review article { display: grid; gap: .23rem; }
+.build-aligned-review article h5 { margin: 0; color: var(--build-heading); font-size: .82rem; }
+.build-aligned-review [data-diff-side] {
+  min-inline-size: 0;
+  padding: .32rem .47rem;
+  background: color-mix(in srgb, var(--build-surface) 70%, transparent);
+  border: 1px solid var(--build-line);
+  border-radius: 4px;
+}
+.build-aligned-review [data-diff-side="new"] { border-color: color-mix(in srgb, var(--build-gold-line) 46%, transparent); }
+.build-aligned-review .build-compliance-badge { margin-inline-start: 0; }
+.build-aligned-review .build-review-notes { margin-block-start: .26rem; }
+.build-aligned-review .build-review-label { display: none; }
+.build-workbench :is(.build-panel-attributes, .build-diff-row, .build-diff-card) {
+  background: color-mix(in srgb, var(--build-surface) 69%, transparent);
+  box-shadow: inset 0 1px 0 #fff5dc12;
+}
+.build-workbench .build-diff-card[data-diff-side="new"] {
+  background: linear-gradient(135deg, var(--destiny-amber-soft), transparent 66%),
+    color-mix(in srgb, var(--build-surface) 69%, transparent);
+}
+
+.build-inspector {
+  --inspector-glass: rgb(249 240 222 / 92%);
+  --inspector-head: rgb(248 239 223 / 90%);
+  inline-size: min(52rem, calc(100vw - 1.55rem));
+  max-inline-size: none;
+  max-block-size: min(78dvh, 47rem);
+  padding: 0 .85rem .85rem;
+  border: 1px solid color-mix(in srgb, var(--build-gold-line) 30%, transparent);
+  border-radius: var(--destiny-radius-card, 2px);
+  color: var(--build-text);
+  background: radial-gradient(ellipse at 48% 0, var(--destiny-amber-soft), transparent 66%), var(--inspector-glass);
+  box-shadow: 0 14px 55px #06050c60;
+  backdrop-filter: blur(18px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.build-inspector::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: url("/assets/astrolabe-arcs.svg") center top / min(100%, 47rem) auto no-repeat;
+  opacity: .07;
+  pointer-events: none;
+  content: "";
+}
+:root[data-theme="night"] .build-inspector {
+  --inspector-glass: rgb(14 17 32 / 88%);
+  --inspector-head: rgb(19 23 39 / 90%);
+}
+.build-inspector::backdrop { background: #0d0a1a98; backdrop-filter: blur(4px); }
+.build-inspector-head {
+  position: sticky;
+  z-index: 4;
+  inset-block-start: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .5rem;
+  padding: .55rem .08rem .3rem;
+  background: var(--inspector-head);
+  backdrop-filter: blur(10px);
+}
+.build-inspector-head h3 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .35rem .55rem;
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--build-heading);
+  font: 750 clamp(1.45rem, 2.4vw, 1.6rem)/1.4 var(--destiny-serif);
+}
+.build-inspector-kind {
+  --inspector-quality: var(--build-gold);
+  padding: .14rem .46rem;
+  border: 1px solid color-mix(in srgb, var(--inspector-quality) 40%, transparent);
+  border-radius: 999px;
+  color: var(--inspector-quality);
+  background: color-mix(in srgb, var(--inspector-quality) 11%, transparent);
+  font: 700 .76rem/1.4 var(--destiny-body);
+}
+.build-inspector-kind[data-quality="uncommon"] { --inspector-quality: var(--destiny-green); }
+.build-inspector-kind[data-quality="rare"] { --inspector-quality: var(--destiny-blue); }
+.build-inspector-kind[data-quality="epic"] { --inspector-quality: var(--destiny-violet); }
+.build-inspector-kind:is([data-quality="mythic"], [data-quality="unique"]) { --inspector-quality: var(--destiny-red); }
+.build-inspector .build-pair-bar { padding: .32rem 0 .66rem; }
+.build-inspect-status { margin: .46rem 0; color: var(--diff-status-color, var(--build-muted)); font-size: .82rem; }
+.build-inspect-version {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  align-items: stretch;
+  gap: .35rem;
+  min-inline-size: 0;
+}
+.build-inspect-version h4 { margin: .28rem 0 0; color: var(--build-heading); font-size: .86rem; }
+.build-inspect-version > button { justify-self: start; inline-size: auto; }
+.build-inspect-version > button:hover { background: var(--destiny-amber-soft); }
+
+.build-icon-tooltip {
+  position: fixed;
+  inset: auto;
+  z-index: 500;
+  inline-size: max-content;
+  max-inline-size: min(14rem, calc(100vw - 1rem));
+  margin: 0;
+  padding: .3rem .47rem;
+  pointer-events: none;
+  border: 1px solid #be9a60;
+  border-radius: 4px;
+  color: #fff1cc;
+  background: #211817;
+  box-shadow: 0 .2rem .75rem #09070b59;
+  font: 650 .78rem/1.35 var(--destiny-body);
+  overflow-wrap: anywhere;
+}
+
+.build-collect-btn {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 0;
+  min-block-size: 0;
+  min-width: 0;
+  min-inline-size: 0;
+  inline-size: 26px;
+  block-size: 26px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  border: 1px solid color-mix(in srgb, var(--build-gold-line, #c9a25e) 46%, var(--build-line));
+  background: color-mix(in srgb, var(--build-surface) 88%, var(--build-panel));
+  box-shadow: none;
+  color: var(--build-muted, #9a9082);
+  cursor: pointer;
+  flex: none;
+  transition: color .18s ease, border-color .18s ease, background-color .18s ease, transform .18s ease;
+}
+.build-collect-btn[hidden] {
+  display: none !important;
+}
+.build-collect-btn:is(:hover, :focus-visible) {
+  color: var(--build-gold, #d8b56f);
+  border-color: color-mix(in srgb, var(--build-gold, #d8b56f) 70%, transparent);
+  background: color-mix(in srgb, var(--build-gold, #d8b56f) 12%, transparent);
+  transform: translateY(-1px);
+}
+.build-collect-btn[aria-pressed="true"] {
+  color: var(--build-gold, #e5c176);
+  border-color: color-mix(in srgb, var(--build-gold, #e5c176) 65%, transparent);
+  background: color-mix(in srgb, var(--build-gold, #e5c176) 15%, transparent);
+}
+.build-collect-toast {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 600;
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  padding: .65rem 1rem;
+  border-radius: var(--destiny-radius-card, 2px);
+  border: 1px solid var(--destiny-gold-line, rgba(201,162,94,.45));
+  background: color-mix(in srgb, var(--destiny-panel, #1e1c1a) 94%, transparent);
+  color: var(--destiny-text, #f1eadc);
+  box-shadow: 0 12px 32px rgba(0,0,0,.35);
+  backdrop-filter: blur(16px);
+  font-size: .86rem;
+}
+.build-collect-toast[hidden] { display: none; }
+.build-collect-toast a {
+  color: var(--destiny-gold, #e2be72);
+  text-decoration: none;
+  font-weight: 600;
+  border-bottom: 1px solid transparent;
+  transition: color 150ms ease, border-color 150ms ease;
+}
+.build-collect-toast a:hover,
+.build-collect-toast a:focus-visible {
+  color: var(--destiny-bright, #fff4db);
+  border-bottom-color: color-mix(in srgb, var(--destiny-gold, #e2be72) 72%, transparent);
+}
+
+@media (max-width: 760px) {
+  .build-chapter-choices { display: flex; flex-wrap: wrap; padding: .16rem 0 .3rem .75rem; }
+  .build-view-rail [data-build-tab] { inline-size: auto; }
+  .build-view-rail .tag-icon { inline-size: 14px; block-size: 14px; }
+  .build-view-rail svg { inline-size: 14px; block-size: 14px; }
+  .build-workbench-host .build-tab-panel { scrollbar-gutter: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.build-chapter-fold, .build-tree-caret, .build-pair-swap, .build-evolution-note, .build-creator-summary) { transition: none; }
+  :is(.build-swap-active .tag-icon, .build-content-enter, .build-jump-highlight, .build-focus-pulse, .is-locate-highlight) { animation: none; }
+  .build-focus-pulse, .is-locate-highlight { box-shadow: 0 0 0 2px var(--destiny-gold, var(--build-gold-line)); }
+}
+
+.build-protocol-summary { min-width:0; margin:.7rem 0; padding:.62rem .85rem; background:color-mix(in srgb,var(--destiny-gold) 6%,var(--destiny-panel)); border-inline-start:2px solid var(--destiny-gold-line); border-radius:.35rem; }
+.build-protocol-summary .build-protocol { margin:0; }
+.build-protocol-summary .build-protocol strong { white-space:normal; overflow-wrap:anywhere; }
+.build-protocol-summary>p+p { margin:.35rem 0 0; color:var(--destiny-muted); font-size:.84rem; line-height:1.55; }
+
+/* 单行生效协议提示（替代冗余说明块） */
+.build-protocol-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .28rem .46rem;
+  margin: 0;
+  padding: .34rem .58rem;
+  border: 1px solid var(--destiny-hairline, var(--build-line));
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: color-mix(in srgb, var(--destiny-gold, var(--build-gold)) 7%, var(--build-panel));
+  color: var(--build-muted);
+  font-size: .78rem;
+  line-height: 1.4;
+}
+.build-protocol-dot {
+  flex: none;
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 50%;
+  background: var(--build-gold);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--build-gold) 24%, transparent);
+}
+.build-protocol-text strong {
+  color: var(--build-heading);
+  font-weight: 700;
+}
+.build-protocol-file {
+  color: var(--build-muted);
+  font-size: .72rem;
+  opacity: .86;
+  overflow-wrap: anywhere;
+}
+/* D4：纯官方基础协议诚实提示（严格单行克制，不占横幅） */
+.build-protocol-line--official-base {
+  border-color: color-mix(in srgb, var(--destiny-amber, #c9862c) 46%, var(--build-line));
+  background: color-mix(in srgb, var(--destiny-amber, #c9862c) 9%, var(--build-panel));
+  color: var(--build-heading);
+}
+.build-protocol-line--official-base .build-protocol-dot {
+  background: var(--destiny-amber, #c9862c);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--destiny-amber, #c9862c) 24%, transparent);
+}
+.build-protocol-line--official-base .build-protocol-text {
+  font-weight: 550;
+}
+:root:not([data-theme="night"]) .build-protocol-line--official-base {
+  border-color: rgba(164, 110, 38, .4);
+  background: color-mix(in srgb, #f6ead4 78%, transparent);
+  color: #4f3414;
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-protocol-line--official-base {
+  border-color: rgba(232, 184, 102, 0.36);
+  background: rgba(34, 28, 18, 0.64);
+  color: #f3dfb8;
+}
+.build-split-main > .build-main-protocol {
+  margin-block-end: .48rem;
+}
+.build-condensed-stale-list {
+  margin: .35rem 0 .55rem;
+  padding: .42rem .66rem;
+  border-inline-start: 2px solid var(--destiny-amber, #c9862c);
+  border-radius: 4px;
+  background: var(--destiny-amber-soft, rgba(212, 140, 72, .12));
+  color: var(--destiny-amber, #c9862c);
+  font-size: .8rem;
+  line-height: 1.5;
+}
+.build-condensed-stale-list[hidden] { display: none; }
+
+/* 非弹窗双栏构筑布局（容器 >= 48rem 双栏，窄屏与侧栏自动收折单列；注意内层 .build-split-layout 才能响应父级 container: build） */
+.build-workbench--split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+.build-split-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: .9rem;
+  min-inline-size: 0;
+}
+.build-split-rail {
+  display: grid;
+  align-content: start;
+  gap: .68rem;
+  min-inline-size: 0;
+  padding: .75rem .82rem;
+  border: 1px solid var(--destiny-hairline, var(--build-line));
+  border-radius: var(--destiny-radius, 2px);
+  background: color-mix(in srgb, var(--build-surface) 84%, var(--build-panel));
+}
+.build-split-main {
+  display: grid;
+  align-content: start;
+  gap: .82rem;
+  min-inline-size: 0;
+  container: build-main / inline-size;
+}
+.build-split-rail .build-local-rail {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.build-split-rail .build-local-review {
+  margin: 0;
+}
+.build-rail-summary {
+  display: grid;
+  gap: .52rem;
+  min-inline-size: 0;
+  padding-block-end: .62rem;
+  border-block-end: 1px solid var(--destiny-hairline, var(--build-line));
+}
+.build-rail-portrait {
+  overflow: hidden;
+  border-radius: var(--destiny-radius-card, 2px);
+  border: 1px solid var(--destiny-hairline, var(--build-line));
+  background: var(--build-panel);
+  aspect-ratio: 4 / 3;
+  max-block-size: 220px;
+}
+.build-rail-portrait img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+}
+.build-rail-head {
+  display: grid;
+  gap: .22rem;
+  min-inline-size: 0;
+}
+.build-rail-title {
+  color: var(--build-heading);
+  font: 700 1.04rem/1.35 var(--destiny-serif, serif);
+}
+.build-rail-sub {
+  color: var(--build-muted);
+  font-size: .79rem;
+  line-height: 1.4;
+}
+.build-rail-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+  margin-block-start: .14rem;
+}
+.build-rail-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: .1rem .48rem;
+  border: 1px solid var(--destiny-hairline, var(--build-line));
+  border-radius: var(--destiny-radius-pill, 999px);
+  background: var(--build-panel);
+  color: var(--build-gold);
+  font: 650 .74rem/1.35 var(--destiny-body, system-ui, sans-serif);
+}
+.build-rail-source {
+  margin: 0;
+  color: var(--build-muted);
+  font-size: .76rem;
+  line-height: 1.45;
+}
+.build-rail-facts {
+  display: grid;
+  gap: .26rem;
+  margin: 0;
+  font-size: .78rem;
+}
+.build-rail-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: .45rem;
+}
+.build-rail-facts dt { color: var(--build-muted); }
+.build-rail-facts dd { margin: 0; color: var(--build-heading); font-weight: 600; text-align: end; }
+.build-rail-tactics {
+  justify-content: center;
+  inline-size: 100%;
+  box-sizing: border-box;
+  margin: .12rem 0 0;
+}
+@container build (min-width: 48rem) {
+  .build-workbench--split > .build-split-layout {
+    grid-template-columns: 268px minmax(0, 1fr);
+    gap: clamp(.95rem, 2.2cqi, 1.45rem);
+  }
+  .build-workbench--split .build-split-rail {
+    position: sticky;
+    inset-block-start: calc(var(--studio-masthead-height, 74px) + 14px);
+    z-index: 2;
+    max-block-size: calc(100dvh - var(--studio-masthead-height, 74px) - 28px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--destiny-gold-line, var(--build-gold-line)) 46%, transparent) transparent;
+  }
+  .bench-dialog .build-workbench--split .build-split-rail {
+    inset-block-start: 1rem;
+    max-block-size: calc(82dvh - 2rem);
+  }
+  .build-workbench--split .build-split-rail .build-chapter-choices {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .2rem;
+    padding: 0;
+  }
+  .build-workbench--split .build-split-rail .build-view-node .build-chapter-choices {
+    margin-block: .18rem .3rem;
+    margin-inline-start: .82rem;
+    padding-inline-start: .68rem;
+    border-inline-start: 1.5px solid color-mix(in srgb, var(--destiny-gold-line) 58%, var(--build-line));
+  }
+  .build-workbench--split .build-split-rail :is([data-build-view], [data-build-tab]) {
+    inline-size: 100%;
+    justify-content: flex-start;
+  }
+}
+@container build (max-width: 47.99rem) {
+  .build-workbench--split .build-rail-summary {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: .38rem .72rem;
+  }
+  .build-workbench--split .build-rail-portrait {
+    inline-size: 64px;
+    block-size: 64px;
+    aspect-ratio: 1;
+    border-radius: var(--destiny-radius-card, 2px);
+  }
+  .build-workbench--split .build-rail-source,
+  .build-workbench--split .build-rail-facts,
+  .build-workbench--split .build-rail-tactics {
+    grid-column: 1 / -1;
+  }
+}
+@container build-main (max-width: 34rem) {
+  .build-workbench--split .build-plan-group-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ==================== WO-59 支线 B：合规交叉筛选 · 窄屏胶囊 · 多选弹窗对比 · 对比左导轨 ==================== */
+
+/* 1. B12 内联准则豁免槽（无外层槽时融入 .build-edit-actions） */
+.build-project-exemption-inline {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .35rem;
+}
+.build-project-exemption-inline > * {
+  margin: 0;
+}
+
+/* 2. B19 对比视图下子分区清晰左导轨线与层级缩进 + 全一致提示 */
+.build-view-node .build-chapter-choices {
+  position: relative;
+  margin-block: .18rem .28rem;
+  margin-inline-start: .78rem;
+  padding-inline-start: .68rem;
+  border-inline-start: 1.5px solid color-mix(in srgb, var(--destiny-gold-line) 58%, var(--build-line));
+}
+.build-view-node .build-chapter-choices [data-build-tab] {
+  min-block-size: 2.02rem;
+  padding: .28rem .46rem;
+  font-size: .81rem;
+}
+.build-view-node .build-chapter-choices [data-build-tab]::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -.68rem;
+  inset-block-start: 50%;
+  inline-size: .46rem;
+  block-size: 1px;
+  background: color-mix(in srgb, var(--destiny-gold-line) 50%, var(--build-line));
+  pointer-events: none;
+}
+.build-view-node .build-chapter-choices [data-build-tab][aria-selected="true"]::before {
+  background: var(--destiny-gold-line);
+}
+.build-compare-identical {
+  padding: 1.15rem 1.25rem;
+  border: 1px dashed color-mix(in srgb, var(--destiny-gold-line) 52%, var(--build-line));
+  border-radius: var(--destiny-radius, 2px);
+  background: color-mix(in srgb, var(--build-surface) 72%, var(--build-panel));
+  color: var(--build-muted);
+  text-align: center;
+  font-size: .92rem;
+}
+
+/* 3. B14 / WO-61.5 合规灯号多选叠加 × 分区交叉筛选（左栏 + 顶部态 + 空态） */
+.build-compliance-filter-box {
+  display: grid;
+  gap: .46rem;
+  inline-size: 100%;
+  padding-block-end: .58rem;
+  border-block-end: 1px solid var(--destiny-hairline, var(--build-line));
+}
+.build-compliance-filter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .4rem;
+}
+.build-compliance-filter-title {
+  color: var(--build-gold);
+  font: 700 .76rem/1.3 var(--destiny-body, system-ui, sans-serif);
+  letter-spacing: .04em;
+}
+.build-compliance-filter-hint {
+  color: var(--build-muted);
+  font: 500 .7rem/1.2 var(--destiny-body, system-ui, sans-serif);
+  opacity: .88;
+  white-space: nowrap;
+}
+.build-compliance-summary-row {
+  display: flex;
+  align-items: center;
+  margin-block-start: .06rem;
+}
+.build-review-summary-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .45rem;
+  inline-size: 100%;
+  min-height: 30px;
+  min-block-size: 30px;
+  margin: 0;
+  padding: .22rem .62rem;
+  border: 1px solid color-mix(in srgb, var(--build-gold-line) 55%, var(--build-line));
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  background: color-mix(in srgb, var(--build-gold) 9%, var(--build-panel));
+  box-shadow: none;
+  color: var(--build-gold);
+  font: 650 .76rem/1.25 var(--destiny-body, system-ui, sans-serif);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+.build-review-summary-link b {
+  padding: .04rem .42rem;
+  border-radius: var(--destiny-radius-pill, 999px);
+  background: color-mix(in srgb, var(--build-gold) 18%, transparent);
+  font-size: .72rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.build-review-summary-link:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  border-color: var(--build-gold-line);
+  background: var(--destiny-selected, var(--build-surface));
+  color: var(--build-heading);
+}
+.build-compliance-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+}
+.build-compliance-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .28rem;
+  min-height: 28px;
+  min-block-size: 28px;
+  margin: 0;
+  padding: .14rem .54rem;
+  border: 1px solid var(--destiny-hairline, var(--build-line));
+  border-radius: var(--destiny-radius-pill, 999px);
+  background: var(--build-panel);
+  box-shadow: none;
+  color: var(--build-muted);
+  font: 650 .75rem/1.25 var(--destiny-body, system-ui, sans-serif);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+.build-compliance-pill b {
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.build-compliance-pill[data-compliance]::before {
+  content: "";
+  inline-size: .42rem;
+  block-size: .42rem;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.build-compliance-pill[data-compliance="red"] { --pill-ink: var(--destiny-red, #c5484d); --pill-bg: var(--destiny-red-soft, rgba(197,72,77,.12)); }
+.build-compliance-pill[data-compliance="yellow"] { --pill-ink: var(--destiny-amber, #c9862c); --pill-bg: var(--destiny-amber-soft, rgba(201,134,44,.14)); }
+.build-compliance-pill[data-compliance="exempted"] { --pill-ink: var(--build-gold, #9b7a42); --pill-bg: color-mix(in srgb, var(--destiny-gold, #c9a25e) 14%, var(--build-panel)); }
+.build-compliance-pill[data-compliance="green"] { --pill-ink: var(--destiny-green, #2e7d57); --pill-bg: var(--destiny-green-soft, rgba(46,125,87,.12)); }
+.build-compliance-pill[data-compliance="exempted"]::before {
+  background: transparent;
+  border: 1.5px solid currentColor;
+  box-sizing: border-box;
+}
+.build-compliance-pill[data-compliance] {
+  color: var(--pill-ink);
+  border-color: color-mix(in srgb, var(--pill-ink) 38%, var(--build-line));
+}
+.build-compliance-pill:is(:hover, :focus-visible) {
+  border-color: var(--pill-ink, var(--build-gold-line));
+  background: var(--pill-bg, var(--destiny-selected, var(--build-surface)));
+  color: var(--pill-ink, var(--build-heading));
+}
+.build-compliance-pill[aria-pressed="true"] {
+  border-color: var(--pill-ink, var(--build-gold-line));
+  background: var(--pill-bg, color-mix(in srgb, var(--build-gold) 16%, var(--build-panel)));
+  color: var(--pill-ink, var(--build-heading));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pill-ink, var(--build-gold-line)) 45%, transparent);
+}
+.build-view-rail [data-build-tab][data-filter-empty="true"] {
+  opacity: .46;
+}
+.build-view-rail [data-build-tab][data-filter-tone] small {
+  padding: .05rem .4rem;
+  border-radius: var(--destiny-radius-pill, 999px);
+  font-weight: 750;
+  opacity: 1;
+}
+.build-view-rail [data-build-tab][data-filter-tone="red"] small {
+  color: var(--destiny-red);
+  background: var(--destiny-red-soft);
+}
+.build-view-rail [data-build-tab][data-filter-tone="yellow"] small,
+.build-view-rail [data-build-tab][data-filter-tone="multi-warn"] small {
+  color: var(--destiny-amber);
+  background: var(--destiny-amber-soft);
+}
+.build-view-rail [data-build-tab][data-filter-tone="exempted"] small {
+  color: var(--build-gold);
+  background: color-mix(in srgb, var(--build-gold) 15%, transparent);
+}
+.build-view-rail [data-build-tab][data-filter-tone="green"] small {
+  color: var(--destiny-green);
+  background: var(--destiny-green-soft);
+}
+.build-view-rail [data-build-tab][data-filter-tone="multi"] small {
+  color: var(--build-gold);
+  background: color-mix(in srgb, var(--build-gold) 15%, transparent);
+}
+.build-view-rail [data-build-tab][hidden] {
+  display: none;
+}
+.build-section-heading-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .45rem .8rem;
+}
+.build-section-heading-row > h3 {
+  margin: 0;
+  color: var(--build-heading);
+  font: 700 clamp(1.15rem, 2.2vw, 1.52rem)/1.35 var(--destiny-serif);
+}
+.build-active-filter-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem;
+  padding: .24rem .62rem;
+  border: 1px solid var(--destiny-gold-line, var(--build-gold-line));
+  border-radius: var(--destiny-radius-pill, 999px);
+  background: color-mix(in srgb, var(--build-surface) 88%, var(--build-panel));
+  color: var(--build-text);
+  font-size: .78rem;
+}
+.build-active-filter-bar[data-compliance="red"] {
+  border-color: color-mix(in srgb, var(--destiny-red) 48%, transparent);
+  background: var(--destiny-red-soft);
+}
+.build-active-filter-bar[data-compliance="yellow"],
+.build-active-filter-bar[data-compliance="multi-warn"] {
+  border-color: color-mix(in srgb, var(--destiny-amber) 48%, transparent);
+  background: var(--destiny-amber-soft);
+}
+.build-active-filter-bar[data-compliance="exempted"] {
+  border-color: color-mix(in srgb, var(--destiny-gold-line, var(--build-gold-line)) 60%, transparent);
+  background: color-mix(in srgb, var(--destiny-gold, var(--build-gold)) 11%, var(--build-panel));
+}
+.build-active-filter-bar[data-compliance="green"] {
+  border-color: color-mix(in srgb, var(--destiny-green) 48%, transparent);
+  background: var(--destiny-green-soft);
+}
+.build-active-filter-bar[data-compliance="multi"] {
+  border-color: color-mix(in srgb, var(--build-gold-line) 65%, transparent);
+  background: color-mix(in srgb, var(--build-gold) 12%, var(--build-panel));
+}
+.build-active-filter-clear {
+  min-height: 24px;
+  min-block-size: 24px;
+  margin: 0;
+  padding: .06rem .46rem;
+  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+  border-radius: var(--destiny-radius-pill, 999px);
+  background: var(--build-panel);
+  box-shadow: none;
+  color: var(--build-heading);
+  font: 650 .72rem/1.25 var(--destiny-body);
+  cursor: pointer;
+}
+.build-filter-empty-state {
+  display: grid;
+  justify-items: center;
+  gap: .65rem;
+  padding: 1.45rem 1rem;
+  border: 1px dashed var(--build-line);
+  border-radius: var(--destiny-radius, 2px);
+  background: color-mix(in srgb, var(--build-surface) 60%, transparent);
+  text-align: center;
+}
+
+/* 4. B14 窄屏悬浮触发胶囊（左下角，严格避让右下角目录与回顶）+ 典籍毛玻璃小面板 */
+.build-narrow-dock-trigger {
+  display: none;
+}
+.build-narrow-dock-trigger[hidden] {
+  display: none !important;
+}
+@media (max-width: 899.98px) {
+  .build-narrow-dock-trigger {
+    position: fixed;
+    inset-inline-start: var(--studio-float-inset, clamp(14px, 3vw, 24px));
+    inset-block-end: calc(var(--studio-float-inset, clamp(14px, 3vw, 24px)) + env(safe-area-inset-bottom, 0px));
+    z-index: 65;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .4rem;
+    min-inline-size: var(--studio-float-btn-min-width, 92px);
+    max-inline-size: calc(100vw - 148px);
+    block-size: var(--studio-float-btn-height, 42px);
+    margin: 0;
+    padding: 0 .88rem;
+    border: 1px solid var(--destiny-gold-line);
+    border-radius: var(--destiny-radius-pill, 999px);
+    background:
+      radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--destiny-gold) 18%, transparent), transparent 72%),
+      color-mix(in srgb, var(--destiny-panel) 92%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    color: var(--destiny-bright, var(--build-heading));
+    box-shadow: 0 10px 26px var(--destiny-shadow-color), inset 0 1px 0 var(--destiny-highlight);
+    font: 650 .83rem/1 var(--destiny-body);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .build-narrow-trigger-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .build-narrow-dot {
+    inline-size: 8px;
+    block-size: 8px;
+    border-radius: 50%;
+    flex: none;
+    background: var(--destiny-gold);
+  }
+  .build-narrow-dot[data-compliance="red"] { background: var(--destiny-red); }
+  .build-narrow-dot[data-compliance="yellow"],
+  .build-narrow-dot[data-compliance="multi-warn"] { background: var(--destiny-amber); }
+  .build-narrow-dot[data-compliance="exempted"] {
+    background: transparent;
+    border: 1.5px solid var(--destiny-gold);
+    box-sizing: border-box;
+  }
+  .build-narrow-dot[data-compliance="green"] { background: var(--destiny-green); }
+  .build-narrow-dot[data-compliance="multi"] { background: var(--destiny-gold); }
+}
+dialog.build-narrow-filter-dialog {
+  inline-size: min(26rem, calc(100vw - 1.5rem));
+  max-inline-size: none;
+  max-block-size: 80dvh;
+  padding: .95rem 1.05rem 1.1rem;
+  border-radius: var(--destiny-radius-card, 2px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.build-narrow-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-block-end: .75rem;
+  padding-block-end: .55rem;
+  border-block-end: 1px solid var(--destiny-hairline, var(--build-line));
+}
+.build-narrow-dialog-head h3 {
+  margin: 0;
+  color: var(--destiny-heading, var(--build-heading));
+  font: 700 1.05rem/1.3 var(--destiny-serif);
+}
+.build-narrow-section {
+  display: grid;
+  gap: .48rem;
+}
+.build-narrow-section + .build-narrow-section {
+  margin-block-start: .85rem;
+  padding-block-start: .75rem;
+  border-block-start: 1px solid var(--destiny-hairline, var(--build-line));
+}
+.build-narrow-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .4rem;
+  color: var(--destiny-gold);
+  font-size: .78rem;
+  font-weight: 700;
+}
+.build-narrow-tab-list {
+  display: grid;
+  gap: .3rem;
+}
+.build-narrow-tab {
+  display: flex;
+  align-items: center;
+  gap: .52rem;
+  inline-size: 100%;
+  min-block-size: 40px;
+  margin: 0;
+  padding: .42rem .68rem;
+  border: 1px solid var(--destiny-hairline, var(--build-line));
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  background: color-mix(in srgb, var(--build-surface) 78%, transparent);
+  box-shadow: none;
+  color: var(--build-text);
+  font: 650 .86rem/1.3 var(--destiny-body);
+  text-align: start;
+  cursor: pointer;
+}
+.build-narrow-tab .tag-icon { inline-size: 15px; block-size: 15px; display: inline-flex; flex: none; }
+.build-narrow-tab small { margin-inline-start: auto; color: var(--build-muted); font-size: .76rem; font-variant-numeric: tabular-nums; }
+.build-narrow-tab[aria-selected="true"] {
+  border-color: var(--destiny-gold-line);
+  background: var(--destiny-selected, var(--build-surface));
+  color: var(--destiny-bright, var(--build-heading));
+}
+.build-narrow-tab[data-filter-empty="true"] { opacity: .48; }
+
+/* 5. B16 全站统一卡片多选按钮 · 槽位提示 · 左栏/底部轻巧浮动对比条 · 典籍毛玻璃对比弹窗 */
+.build-equipment-map-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .25rem .65rem;
+}
+.build-equipment-map-head h4 {
+  margin: 0;
+  color: var(--build-heading);
+  font: 700 1rem/1.4 var(--destiny-serif, serif);
+}
+.build-equipment-map-tip {
+  color: var(--build-muted);
+  font-size: .75rem;
+}
+.build-compare-pick-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  height: 26px;
+  block-size: 26px;
+  min-height: 0;
+  min-block-size: 0;
+  margin: 0;
+  padding: 0 .48rem;
+  border: 1px solid color-mix(in srgb, var(--build-gold-line) 46%, var(--build-line));
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  background: color-mix(in srgb, var(--build-surface) 88%, var(--build-panel));
+  box-shadow: none;
+  color: var(--build-muted);
+  font: 650 .73rem/1 var(--destiny-body, system-ui, sans-serif);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+.build-compare-pick-btn:is(:hover, :focus-visible) {
+  border-color: var(--build-gold-line);
+  color: var(--build-heading);
+  background: color-mix(in srgb, var(--build-gold) 13%, var(--build-panel));
+}
+.build-compare-pick-btn[aria-pressed="true"] {
+  border-color: var(--destiny-gold, var(--build-gold-line));
+  background: color-mix(in srgb, var(--destiny-gold, var(--build-gold)) 22%, var(--build-panel));
+  color: var(--destiny-bright, var(--build-heading));
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--destiny-gold, var(--build-gold-line)) 36%, transparent);
+}
+:root:not([data-theme="night"]) .build-compare-pick-btn[aria-pressed="true"] {
+  border-color: #9e3530;
+  background: linear-gradient(180deg, #faf1de, #f1dfb8);
+  color: #24160f;
+}
+:is(.build-skill, .build-ascension)[data-compare-picked="true"] {
+  border-color: var(--destiny-gold-line, var(--build-gold-line)) !important;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--destiny-gold, var(--build-gold)) 34%, transparent), var(--destiny-shadow);
+}
+
+.build-rail-compare-box {
+  display: grid;
+  gap: .45rem;
+  padding: .62rem .68rem;
+  border: 1px solid var(--destiny-gold-line, var(--build-gold-line));
+  border-radius: var(--destiny-radius-card, 2px);
+  background:
+    radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--destiny-gold, var(--build-gold)) 14%, transparent), transparent 72%),
+    var(--build-panel);
+}
+.build-rail-compare-box[hidden] { display: none; }
+.build-rail-compare-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .4rem;
+  font-size: .78rem;
+}
+.build-rail-compare-head strong { color: var(--build-gold); }
+.build-rail-compare-head span { color: var(--build-muted); font-variant-numeric: tabular-nums; }
+.build-rail-compare-actions {
+  display: flex;
+  align-items: center;
+  gap: .38rem;
+}
+.build-rail-compare-actions .build-compare-open-btn {
+  flex: 1 1 auto;
+  justify-content: center;
+  min-block-size: 34px;
+  padding: .24rem .58rem;
+  font-size: .79rem;
+}
+.build-compare-open-btn .tag-icon { display: inline-flex; inline-size: 14px; block-size: 14px; }
+.build-compare-clear-btn {
+  min-block-size: 32px;
+  margin: 0;
+  padding: .18rem .56rem;
+  border: 1px solid var(--destiny-hairline, var(--build-line));
+  border-radius: var(--destiny-radius-pill, 999px);
+  background: transparent;
+  box-shadow: none;
+  color: var(--build-muted);
+  font: 600 .78rem/1.3 var(--destiny-body);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.build-compare-clear-btn:is(:hover, :focus-visible) {
+  border-color: var(--destiny-gold-line);
+  color: var(--build-heading);
+  background: var(--build-surface);
+}
+
+/* 底部居中轻巧浮动对比条（非全宽遮挡） */
+.build-compare-tray {
+  position: fixed;
+  inset-inline-start: 50%;
+  inset-block-end: calc(var(--studio-float-inset, clamp(14px, 3vw, 24px)) + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 66;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem .65rem;
+  inline-size: max-content;
+  max-inline-size: calc(100vw - 24px);
+  padding: .42rem .75rem;
+  border: 1px solid var(--destiny-gold-line);
+  border-radius: var(--destiny-radius-pill, 999px);
+  background:
+    radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--destiny-gold) 18%, transparent), transparent 72%),
+    color-mix(in srgb, var(--destiny-panel) 93%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 14px 36px var(--destiny-shadow-color), inset 0 1px 0 var(--destiny-highlight);
+  color: var(--destiny-text);
+}
+.build-compare-tray[hidden] { display: none; }
+.build-compare-tray-label {
+  color: var(--destiny-muted);
+  font-size: .82rem;
+  white-space: nowrap;
+}
+.build-compare-tray-label strong {
+  color: var(--destiny-bright, var(--build-heading));
+  font-variant-numeric: tabular-nums;
+}
+.build-compare-tray .build-compare-open-btn {
+  min-block-size: 32px;
+  margin: 0;
+  padding: .22rem .72rem;
+  border-radius: var(--destiny-radius-pill, 999px);
+  font-size: .81rem;
+}
+dialog .build-compare-tray {
+  position: sticky;
+  inset-inline-start: auto;
+  inset-block-end: .6rem;
+  transform: none;
+  justify-self: center;
+  margin-block-start: .6rem;
+}
+@media (max-width: 899.98px) {
+  .build-workbench--split .build-compare-tray {
+    inset-block-end: calc(var(--studio-float-inset, clamp(14px, 3vw, 24px)) + var(--studio-float-btn-height, 42px) + 10px + env(safe-area-inset-bottom, 0px));
+    border-radius: var(--destiny-radius-card, 2px);
+    padding: .46rem .72rem;
+  }
+}
+
+/* 典籍毛玻璃多选对比弹窗（日夜双主题全兼容） */
+dialog.studio-glass-dialog.build-multi-compare-dialog {
+  --build-text: var(--destiny-text, #3f3027);
+  --build-heading: var(--destiny-heading, #573b30);
+  --build-muted: var(--destiny-muted, #6d584a);
+  --build-panel: var(--destiny-panel, #fffcf6);
+  --build-surface: var(--destiny-surface, #f7f1e7);
+  --build-line: var(--destiny-line, #d6c6b1);
+  --build-gold-line: var(--destiny-gold-line, #9d7c50);
+  --build-link: var(--destiny-blue, #314f78);
+  --build-gold: var(--destiny-bright, #643f25);
+  --mc-left: #9d6b1f;
+  --mc-right: #6d4ba8;
+  inline-size: min(74rem, calc(100vw - 1.8rem));
+  max-inline-size: none;
+  max-block-size: min(88dvh, 58rem);
+  padding: 0;
+  border: 1px solid var(--destiny-gold-line);
+  border-radius: var(--destiny-radius-card, 2px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  color: var(--destiny-text, var(--build-text));
+}
+dialog.studio-glass-dialog.build-multi-compare-dialog:not([open]) {
+  display: none;
+}
+:root[data-theme="night"] dialog.studio-glass-dialog.build-multi-compare-dialog {
+  --build-panel: var(--destiny-panel, #14182d);
+  --build-surface: var(--destiny-surface, #1b2039);
+  --build-gold-line: var(--destiny-gold-line, #95825e);
+  --build-link: var(--destiny-blue, #a7c2ef);
+  --build-gold: var(--destiny-bright, #f2dfa7);
+  --mc-left: #d9b56c;
+  --mc-right: #b597ea;
+}
+.build-multi-compare-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem .85rem;
+  padding: .82rem 1.15rem;
+  border-block-end: 1px solid color-mix(in srgb, var(--destiny-gold-line) 48%, var(--destiny-hairline));
+  background: color-mix(in srgb, var(--destiny-panel) 84%, transparent);
+  backdrop-filter: blur(12px);
+}
+.build-multi-compare-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  min-inline-size: 0;
+}
+.build-multi-compare-title h3 {
+  margin: 0;
+  color: var(--destiny-heading);
+  font: 700 1.22rem/1.3 var(--destiny-serif);
+}
+.build-mc-count {
+  padding: .1rem .52rem;
+  border: 1px solid var(--destiny-gold-line);
+  border-radius: var(--destiny-radius-pill, 999px);
+  background: color-mix(in srgb, var(--destiny-gold) 14%, var(--destiny-panel));
+  color: var(--destiny-gold);
+  font: 700 .75rem/1.3 var(--destiny-body);
+  font-variant-numeric: tabular-nums;
+}
+.build-multi-compare-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+}
+.build-mc-clear-btn {
+  min-block-size: 32px;
+  margin: 0;
+  padding: .2rem .68rem;
+  font-size: .8rem;
+}
+.build-mc-close-btn {
+  display: inline-grid;
+  place-items: center;
+  min-height: 0;
+  min-block-size: 0;
+  min-width: 0;
+  min-inline-size: 0;
+  inline-size: 34px;
+  block-size: 34px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  background: color-mix(in srgb, var(--destiny-surface) 82%, transparent);
+  box-shadow: none;
+  color: var(--destiny-muted);
+  cursor: pointer;
+}
+.build-mc-close-btn:is(:hover, :focus-visible) {
+  border-color: var(--destiny-gold-line);
+  color: var(--destiny-bright);
+  background: var(--destiny-selected);
+}
+.build-mc-close-btn svg { display: block; inline-size: 16px; block-size: 16px; }
+.build-local-review[hidden] {
+  display: none;
+}
+.build-multi-compare-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-block-size: 0;
+  padding: 1rem 1.15rem 1.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.build-multi-compare-matrix {
+  flex: 0 0 auto;
+  overflow-x: auto;
+  overflow-y: visible;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-card, 2px);
+  background: color-mix(in srgb, var(--destiny-panel) 86%, transparent);
+}
+.build-multi-compare-matrix table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: .84rem;
+  font-variant-numeric: tabular-nums;
+}
+.build-multi-compare-matrix :is(th, td) {
+  padding: .48rem .68rem;
+  border-block-end: 1px solid var(--destiny-hairline);
+  text-align: start;
+  vertical-align: middle;
+}
+.build-multi-compare-matrix tr:last-child :is(th, td) {
+  border-block-end: 0;
+}
+.build-multi-compare-matrix thead th {
+  color: var(--destiny-heading);
+  background: color-mix(in srgb, var(--destiny-surface) 84%, transparent);
+  font-weight: 700;
+}
+.build-multi-compare-matrix thead th[data-side="left"] { border-block-start: 2px solid var(--mc-left); }
+.build-multi-compare-matrix thead th[data-side="right"] { border-block-start: 2px solid var(--mc-right); }
+.build-multi-compare-matrix tbody th {
+  color: var(--destiny-muted);
+  background: color-mix(in srgb, var(--destiny-surface) 58%, transparent);
+  font-weight: 650;
+  white-space: nowrap;
+  inline-size: 6.2rem;
+}
+.build-multi-compare-matrix td[data-lead="true"] {
+  color: var(--destiny-bright, var(--build-heading));
+  font-weight: 750;
+}
+.build-mc-star {
+  margin-inline-end: .25rem;
+  color: var(--destiny-gold);
+}
+.build-mc-cost-cell [data-dlc-cost] {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .22rem;
+}
+.build-multi-compare-grid {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: .95rem;
+  min-inline-size: 0;
+}
+.build-multi-compare-grid[data-columns="1"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.build-multi-compare-grid[data-columns="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.build-multi-compare-grid[data-columns="3"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.build-compare-masonry-col {
+  display: flex;
+  flex-direction: column;
+  gap: .95rem;
+  min-inline-size: 0;
+}
+.build-multi-compare-item {
+  display: grid;
+  gap: .45rem;
+  min-inline-size: 0;
+}
+.build-multi-compare-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .45rem;
+  padding: .28rem .58rem;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: color-mix(in srgb, var(--destiny-surface) 80%, transparent);
+}
+.build-multi-compare-item[data-side="left"] .build-multi-compare-item-head {
+  border-inline-start: 3px solid var(--mc-left);
+}
+.build-multi-compare-item[data-side="right"] .build-multi-compare-item-head {
+  border-inline-start: 3px solid var(--mc-right);
+}
+.build-mc-owner {
+  display: inline-flex;
+  align-items: center;
+  gap: .36rem;
+  color: var(--destiny-heading);
+  font-size: .79rem;
+  font-weight: 650;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.build-mc-dot {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 3px;
+  flex: none;
+}
+.build-mc-dot[data-side="left"] { background: var(--mc-left); }
+.build-mc-dot[data-side="right"] { background: var(--mc-right); }
+.build-mc-remove-btn {
+  min-height: 24px;
+  min-block-size: 24px;
+  margin: 0;
+  padding: .06rem .48rem;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-pill, 999px);
+  background: transparent;
+  box-shadow: none;
+  color: var(--destiny-muted);
+  font: 600 .73rem/1.25 var(--destiny-body);
+  cursor: pointer;
+}
+.build-mc-remove-btn:is(:hover, :focus-visible) {
+  border-color: var(--destiny-red);
+  color: var(--destiny-red);
+  background: var(--destiny-red-soft);
+}
+.build-multi-compare-item :is(.build-skill, .build-ascension) {
+  margin: 0;
+  min-inline-size: 0;
+}
+@media (max-width: 1179.98px) {
+  .build-multi-compare-grid[data-columns="3"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 759.98px) {
+  dialog.studio-glass-dialog.build-multi-compare-dialog {
+    inline-size: calc(100vw - 1rem);
+    max-block-size: 92dvh;
+  }
+  .build-multi-compare-grid,
+  .build-multi-compare-grid[data-columns="2"],
+  .build-multi-compare-grid[data-columns="3"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .build-multi-compare-head {
+    padding: .68rem .85rem;
+  }
+  .build-multi-compare-body {
+    padding: .75rem .85rem 1rem;
+  }
+}
+
+/* ==================== WO-60 支线 A：技能筛选方案 A（桌面吸顶左栏 + 窄屏毛玻璃弹窗 + 单行轻提示） ==================== */
+
+.build-rail-skill-filters {
+  display: grid;
+  min-inline-size: 0;
+  padding-block-start: .62rem;
+  border-block-start: 1px solid var(--destiny-hairline, var(--build-line));
+}
+.build-rail-skill-filters[hidden] {
+  display: none;
+}
+.build-rail-skill-box {
+  display: grid;
+  gap: .46rem;
+  min-inline-size: 0;
+}
+.build-rail-skill-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .35rem;
+}
+.build-rail-skill-title {
+  color: var(--build-gold);
+  font: 700 .76rem/1.3 var(--destiny-body, system-ui, sans-serif);
+  letter-spacing: .04em;
+}
+.build-rail-skill-head-meta,
+.build-narrow-skill-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: .38rem;
+  min-inline-size: 0;
+}
+.build-rail-skill-count,
+.build-narrow-skill-count {
+  color: var(--build-muted);
+  font: 600 .72rem/1.3 var(--destiny-body, system-ui, sans-serif);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.build-rail-skill-clear {
+  min-block-size: 22px;
+  margin: 0;
+  padding: .06rem .42rem;
+  border: 1px solid color-mix(in srgb, var(--build-gold-line) 46%, var(--build-line));
+  border-radius: var(--destiny-radius-pill, 999px);
+  background: transparent;
+  box-shadow: none;
+  color: var(--build-gold);
+  font: 650 .71rem/1.25 var(--destiny-body, system-ui, sans-serif);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease, opacity 150ms ease;
+}
+.build-rail-skill-clear:hover:not(:disabled),
+.build-rail-skill-clear:focus-visible:not(:disabled) {
+  border-color: var(--build-gold-line);
+  background: color-mix(in srgb, var(--build-gold) 14%, var(--build-panel));
+  color: var(--build-heading);
+}
+.build-rail-skill-clear:disabled {
+  border-color: transparent;
+  color: var(--build-muted);
+  opacity: .48;
+  cursor: default;
+}
+.build-rail-skill-groups {
+  display: grid;
+  gap: .38rem;
+  min-inline-size: 0;
+}
+.build-rail-skill-group {
+  display: grid;
+  grid-template-columns: 2.35rem minmax(0, 1fr);
+  align-items: start;
+  gap: .3rem;
+  min-inline-size: 0;
+}
+.build-rail-skill-label {
+  padding-block-start: .28rem;
+  color: var(--build-muted);
+  font: 650 .73rem/1.2 var(--destiny-body, system-ui, sans-serif);
+  white-space: nowrap;
+}
+.build-rail-skill-pills,
+.build-narrow-skill-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .24rem;
+  min-inline-size: 0;
+}
+.build-skill-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 25px;
+  margin: 0;
+  padding: .1rem .48rem;
+  border: 1px solid var(--destiny-hairline, var(--build-line));
+  border-radius: var(--destiny-radius-pill, 999px);
+  background: var(--build-panel);
+  box-shadow: none;
+  color: var(--build-muted);
+  font: 650 .74rem/1.2 var(--destiny-body, system-ui, sans-serif);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+.build-skill-chip:is(:hover, :focus-visible) {
+  border-color: var(--build-gold-line);
+  color: var(--build-heading);
+  background: color-mix(in srgb, var(--build-gold) 10%, var(--build-panel));
+}
+.build-skill-chip[aria-pressed="true"] {
+  border-color: var(--destiny-gold-line, var(--build-gold-line));
+  background: color-mix(in srgb, var(--destiny-gold, var(--build-gold)) 18%, var(--build-panel));
+  color: var(--destiny-bright, var(--build-heading));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--destiny-gold-line, var(--build-gold-line)) 36%, transparent);
+}
+:root:not([data-theme="night"]) .build-skill-chip[aria-pressed="true"] {
+  border-color: #8c602a;
+  background: linear-gradient(180deg, #faf1de, #f1dfb9);
+  color: #26170f;
+  box-shadow: inset 0 0 0 1px rgba(140, 96, 42, .22);
+}
+
+/* 右侧标题旁的轻巧单行已筛提示（仅激活筛选时露面） */
+.build-section-heading-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .36rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.build-section-heading-pills:not(:has(> :not([hidden]))) {
+  display: none;
+}
+.build-active-skill-filter-bar {
+  flex-wrap: nowrap;
+  gap: .38rem;
+  justify-self: start;
+  max-inline-size: 100%;
+  padding: .16rem .52rem;
+  border-color: color-mix(in srgb, var(--destiny-gold-line, var(--build-gold-line)) 78%, var(--build-line));
+  background: color-mix(in srgb, var(--destiny-gold, var(--build-gold)) 11%, var(--build-panel));
+  font-size: .76rem;
+  line-height: 1.3;
+}
+.build-active-skill-filter-bar[hidden] {
+  display: none;
+}
+.build-active-skill-filter-bar .build-active-filter-clear {
+  flex: none;
+  white-space: nowrap;
+}
+.build-skill-active-text {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.build-skill-active-text strong {
+  color: var(--destiny-bright, var(--build-heading));
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.build-skill-active-narrow {
+  display: none;
+}
+:root:not([data-theme="night"]) .build-active-skill-filter-bar {
+  border-color: rgba(140, 96, 42, .48);
+  background: linear-gradient(180deg, #faf3e4, #f3e6ca);
+}
+
+/* 窄屏（< 900px）：隐藏顶部左栏技能筛，统一收进毛玻璃弹窗第 3 块与左下胶囊 */
+.build-narrow-dot[data-skill-filter="active"] {
+  background: var(--destiny-gold, #c9a25e);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--destiny-gold, #c9a25e) 28%, transparent);
+}
+.build-narrow-skill-groups {
+  display: grid;
+  gap: .52rem;
+}
+.build-narrow-skill-group {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+  align-items: start;
+  gap: .4rem;
+  min-inline-size: 0;
+}
+.build-narrow-skill-group-label {
+  padding-block-start: .42rem;
+  color: var(--build-muted);
+  font: 650 .78rem/1.2 var(--destiny-body, system-ui, sans-serif);
+  white-space: nowrap;
+}
+.build-narrow-skill-section .build-skill-chip {
+  min-block-size: 32px;
+  padding: .2rem .66rem;
+  font-size: .8rem;
+}
+/* 主区顶部 1 行折叠技能筛选条（桌面全屏 / 稍窄屏 / 宽小窗 / 聚焦态统一启用，点击就地展开 4 条对齐短行） */
+.build-main-skill-filters {
+  display: grid;
+}
+.build-workbench--split .build-main-skill-filters {
+  display: grid;
+}
+.build-workbench--split .build-rail-skill-filters {
+  display: none;
+}
+.build-workbench--split .build-active-skill-filter-bar {
+  display: none;
+}
+.build-main-skill-filters .build-filter-group {
+  gap: .38rem;
+  font-size: .76rem;
+}
+.build-main-skill-filters .build-filter-group > span {
+  color: var(--build-gold);
+  font-weight: 650;
+}
+@media (max-width: 1279.98px) and (min-width: 900px) {
+  .build-workbench--split .build-main-skill-filters {
+    display: grid;
+  }
+  .build-workbench--split .build-rail-skill-filters {
+    display: none;
+  }
+}
+:is(.codex-sheet, .bench-dialog, dialog) .build-workbench--split .build-main-skill-filters {
+  display: grid;
+}
+:is(.codex-sheet, .bench-dialog, dialog) .build-workbench--split .build-rail-skill-filters {
+  display: none;
+}
+@media (max-width: 899.98px) {
+  .build-workbench--has-narrow-dock .build-rail-skill-filters,
+  .build-workbench--has-narrow-dock .build-main-skill-filters {
+    display: none;
+  }
+  .build-workbench--has-narrow-dock .build-active-skill-filter-bar:not([hidden]) {
+    display: inline-flex;
+  }
+  .build-skill-active-wide {
+    display: none;
+  }
+  .build-skill-active-narrow {
+    display: inline;
+  }
+}
+:root:not([data-theme="night"]) .build-skill-filters {
+  border-color: rgba(140, 96, 42, .26);
+  background: color-mix(in srgb, #faf4e8 76%, transparent);
+}
+:root:not([data-theme="night"]) .build-skill-selected-chip {
+  border-color: rgba(140, 96, 42, .48);
+  background: linear-gradient(180deg, #faf1de, #f1dfb9);
+  color: #26170f;
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-skill-filters {
+  border-color: rgba(226, 189, 122, 0.2);
+  background: linear-gradient(180deg, rgba(13, 19, 40, 0.62) 0%, rgba(10, 15, 32, 0.56) 100%);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-skill-filter-toggle {
+  border-color: rgba(226, 189, 122, 0.26);
+  background: rgba(14, 20, 42, 0.64);
+  color: var(--destiny-heading, #fbf4e4);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-skill-filter-toggle:is(:hover, :focus-visible),
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-skill-filter-toggle[aria-expanded="true"] {
+  border-color: rgba(226, 189, 122, 0.48);
+  background: rgba(226, 189, 122, 0.14);
+  color: var(--destiny-bright, #fae3a8);
+}
+
+/* ==================== WO-64 支线 C：部分豁免 · 左栏轻精简 · 问题汇总弹窗 · 双壳与聚焦镜适配 ==================== */
+
+.build-compliance-badge[data-partial-exception="true"] {
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--destiny-gold-line, var(--build-gold-line)) 65%, transparent);
+}
+
+/* 左栏轻量「整理精简版」切换区（一次整理全构筑） */
+.build-rail-condensed-box {
+  display: grid;
+  gap: .36rem;
+  padding-block-start: .58rem;
+  border-block-start: 1px solid var(--destiny-hairline, var(--build-line));
+  min-inline-size: 0;
+}
+.build-rail-condensed-box[hidden] {
+  display: none;
+}
+.build-rail-condensed-inner {
+  display: grid;
+  gap: .38rem;
+  min-inline-size: 0;
+}
+.build-rail-condensed-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .32rem .5rem;
+}
+.build-rail-condensed-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .32rem;
+  min-block-size: 28px;
+  margin: 0;
+  padding: .16rem .56rem;
+  border: 1px solid color-mix(in srgb, var(--destiny-gold-line, var(--build-gold-line)) 52%, var(--build-line));
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  background: transparent;
+  box-shadow: none;
+  color: var(--build-gold);
+  font: 620 .76rem/1.25 var(--destiny-body, system-ui, sans-serif);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+.build-rail-condensed-btn .tag-icon {
+  inline-size: 13px;
+  block-size: 13px;
+  display: inline-flex;
+  flex: none;
+}
+.build-rail-condensed-btn:is(:hover, :focus-visible) {
+  border-color: var(--destiny-gold-line, var(--build-gold-line));
+  background: color-mix(in srgb, var(--destiny-gold, var(--build-gold)) 12%, var(--build-panel));
+  color: var(--build-heading);
+}
+.build-rail-condensed-hint {
+  color: var(--build-muted);
+  font-size: .72rem;
+  line-height: 1.3;
+  opacity: .84;
+}
+.build-rail-condensed-status {
+  color: var(--build-muted);
+  font-size: .73rem;
+  line-height: 1.4;
+}
+
+/* 「查看问题汇总」典籍毛玻璃弹窗（含整改委托口令） */
+dialog.studio-glass-dialog.build-review-dialog {
+  inline-size: min(62rem, calc(100vw - 1.6rem));
+  max-inline-size: none;
+  max-block-size: min(86dvh, 56rem);
+  padding: 1rem 1.15rem 1.25rem;
+  border: 1px solid var(--destiny-gold-line);
+  border-radius: var(--destiny-radius-card, 2px);
+}
+dialog.studio-glass-dialog.build-review-dialog:not([open]) {
+  display: none;
+}
+.build-review-dialog-body {
+  display: grid;
+  gap: .82rem;
+  min-inline-size: 0;
+}
+.build-review-top-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem;
+}
+
+/* 宽小窗 / 聚焦镜内尊重 --studio-masthead-height（0px 零黑洞、零遮挡） */
+:is(.codex-sheet, .codex-sheet-dialog, .codex-focus-frame, [data-codex-shell], dialog) .build-workbench--split .build-split-rail,
+.build-workbench--split.build-in-sheet .build-split-rail {
+  inset-block-start: calc(var(--studio-masthead-height, 0px) + 10px);
+  max-block-size: calc(100dvh - var(--studio-masthead-height, 0px) - 20px);
+}
+
+/* ==================== WO-65 支线 C：宽小窗极薄左栏微头 · 零滚动全露 · 夜间左栏与宏观矩阵去塑料 ==================== */
+
+/* 宽小窗极薄 1 行微头（32px 小圆头像 + 层级徽章 + 单行极简协议名，总高 <= 48px） */
+.build-rail-micro {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-inline-size: 0;
+  min-block-size: 34px;
+  max-block-size: 48px;
+  padding-block-end: .42rem;
+  border-block-end: 1px solid var(--destiny-hairline, var(--build-line));
+}
+.build-rail-micro-avatar {
+  flex: none;
+  inline-size: 32px;
+  block-size: 32px;
+  overflow: hidden;
+  border: 1px solid var(--destiny-gold-line, var(--build-gold-line));
+  border-radius: 50%;
+  background: var(--build-panel);
+}
+.build-rail-micro-avatar img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+}
+.build-rail-micro-meta {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-inline-size: 0;
+  flex: 1 1 auto;
+}
+.build-rail-micro-badge {
+  display: inline-flex;
+  align-items: center;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  padding: .04rem .42rem;
+  border: 1px solid var(--destiny-hairline, var(--build-line));
+  border-radius: var(--destiny-radius-pill, 999px);
+  background: var(--build-panel);
+  color: var(--build-gold);
+  font: 650 .71rem/1.25 var(--destiny-body, system-ui, sans-serif);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.build-rail-micro-protocol {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  min-inline-size: 0;
+  color: var(--build-muted);
+  font: 550 .71rem/1.25 var(--destiny-body, system-ui, sans-serif);
+}
+.build-rail-micro-protocol > .build-protocol-dot {
+  inline-size: 5px;
+  block-size: 5px;
+  box-shadow: none;
+}
+.build-rail-micro-protocol > span:last-child {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 宽小窗内左栏紧凑纵向密度：1440x900 首屏零滚动完整露出全部视角、5 大子分区与合规胶囊 */
+.build-in-sheet .build-rail-portrait,
+:is(dialog.codex-sheet-dialog, .codex-sheet-dialog, .codex-focus-frame) .build-rail-portrait {
+  display: none;
+}
+.build-in-sheet .build-split-rail,
+:is(dialog.codex-sheet-dialog, .codex-sheet-dialog) .build-workbench--split .build-split-rail {
+  gap: .4rem;
+  padding: .54rem .64rem;
+}
+.build-in-sheet .build-compliance-filter-box {
+  gap: .28rem;
+  padding-block-end: .4rem;
+}
+.build-in-sheet .build-compliance-pill {
+  min-height: 25px;
+  min-block-size: 25px;
+  padding: .08rem .46rem;
+  font-size: .73rem;
+}
+.build-in-sheet .build-review-summary-link {
+  min-height: 27px;
+  min-block-size: 27px;
+  padding: .14rem .52rem;
+  font-size: .74rem;
+}
+.build-in-sheet .build-split-rail .build-view-choices {
+  gap: .06rem;
+}
+.build-in-sheet .build-split-rail [data-build-view] {
+  min-block-size: 1.9rem;
+  padding: .22rem .42rem;
+  font-size: .84rem;
+}
+.build-in-sheet .build-split-rail .build-view-node .build-chapter-choices {
+  margin-block: .08rem .16rem;
+  margin-inline-start: .72rem;
+  padding-inline-start: .56rem;
+  gap: .06rem;
+}
+.build-in-sheet .build-split-rail [data-build-tab] {
+  min-block-size: 1.74rem;
+  padding: .16rem .4rem;
+  font-size: .79rem;
+}
+.build-in-sheet .build-rail-condensed-box {
+  padding-block-start: .4rem;
+  gap: .24rem;
+}
+
+/* 夜间星穹深空半透质感：构筑左栏与宏观演进矩阵彻底去塑料蓝（保留日间棉纸典籍质感，且零 backdrop-filter） */
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-split-rail {
+  border-color: rgba(226, 189, 122, 0.2);
+  background: linear-gradient(180deg, rgba(12, 18, 38, 0.76) 0%, rgba(9, 14, 30, 0.68) 100%);
+  box-shadow: inset 0 1px 0 rgba(250, 227, 168, 0.08), 0 10px 26px rgba(2, 5, 16, 0.34);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-rail-micro {
+  border-block-end-color: rgba(226, 189, 122, 0.16);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-rail-micro-badge {
+  border-color: rgba(226, 189, 122, 0.28);
+  background: rgba(226, 189, 122, 0.1);
+  color: var(--destiny-bright, #fae3a8);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-split-rail .build-protocol-line {
+  border-color: rgba(226, 189, 122, 0.2);
+  background: rgba(16, 22, 44, 0.54);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-split-rail .build-compliance-filter-box {
+  border-block-end-color: rgba(226, 189, 122, 0.16);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-split-rail .build-compliance-pill {
+  border-color: rgba(226, 189, 122, 0.18);
+  background: rgba(14, 20, 42, 0.58);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-split-rail .build-compliance-pill[data-compliance] {
+  border-color: color-mix(in srgb, var(--pill-ink) 36%, rgba(226, 189, 122, 0.16));
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-split-rail .build-compliance-pill:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  border-color: var(--pill-ink, rgba(226, 189, 122, 0.44));
+  background: var(--pill-bg, rgba(226, 189, 122, 0.15));
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-split-rail .build-review-summary-link {
+  border-color: rgba(226, 189, 122, 0.26);
+  background: linear-gradient(135deg, rgba(226, 189, 122, 0.11), rgba(14, 20, 42, 0.6));
+  color: var(--destiny-bright, #fae3a8);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-split-rail .build-review-summary-link:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  border-color: rgba(226, 189, 122, 0.46);
+  background: linear-gradient(135deg, rgba(226, 189, 122, 0.2), rgba(18, 26, 52, 0.68));
+  color: var(--destiny-heading, #fbf4e4);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-split-rail :is([data-build-view], [data-build-tab]) {
+  border-radius: 4px;
+  color: rgba(214, 218, 236, 0.86);
+  transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-split-rail :is([data-build-view], [data-build-tab]):is(:hover, :focus-visible) {
+  background: rgba(226, 189, 122, 0.08);
+  color: var(--destiny-heading, #fbf4e4);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-split-rail [data-build-tab][aria-selected="true"],
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-split-rail [data-build-view][aria-pressed="true"] {
+  border-radius: 4px;
+  color: var(--destiny-bright, #fae3a8);
+  background: linear-gradient(90deg, rgba(226, 189, 122, 0.16) 0%, rgba(226, 189, 122, 0.06) 68%, rgba(16, 22, 44, 0.22) 100%);
+  box-shadow: inset 2.5px 0 0 var(--destiny-gold, #d9b56e), inset 0 0 0 1px rgba(226, 189, 122, 0.24);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-split-rail .build-view-node .build-chapter-choices {
+  border-inline-start-color: rgba(226, 189, 122, 0.22);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-split-rail .build-rail-condensed-box {
+  border-block-start-color: rgba(226, 189, 122, 0.16);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-split-rail .build-rail-condensed-btn {
+  border-color: rgba(226, 189, 122, 0.24);
+  background: rgba(14, 20, 42, 0.5);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-split-rail .build-rail-condensed-btn:is(:hover, :focus-visible) {
+  border-color: rgba(226, 189, 122, 0.44);
+  background: rgba(226, 189, 122, 0.12);
+}
+
+/* 夜间宏观演进矩阵彻底去塑料：星穹深空半透层次 + 细金分隔线 + 高不透深空冻结首列 */
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-evolution-matrix {
+  border: 1px solid rgba(226, 189, 122, 0.2);
+  background: rgba(11, 16, 35, 0.72);
+  box-shadow: inset 0 1px 0 rgba(250, 227, 168, 0.06), 0 10px 28px rgba(2, 5, 16, 0.32);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-evolution-matrix :is(th, td) {
+  border-block-end-color: rgba(226, 189, 122, 0.14);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-evolution-matrix :is(th, td) + :is(th, td) {
+  border-inline-start-color: rgba(226, 189, 122, 0.12);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-evolution-matrix thead th {
+  background: linear-gradient(180deg, rgba(20, 28, 54, 0.84) 0%, rgba(13, 19, 40, 0.88) 100%);
+  border-block-end-color: rgba(226, 189, 122, 0.24);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-evolution-matrix tbody td {
+  background: rgba(12, 18, 38, 0.58);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-evolution-matrix tbody td:nth-child(even) {
+  background: rgba(18, 26, 52, 0.44);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-evolution-matrix th:first-child {
+  background: rgba(12, 18, 38, 0.94);
+  border-inline-end-color: rgba(226, 189, 122, 0.24);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-evolution-matrix thead th:first-child {
+  background: rgba(16, 23, 46, 0.96);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-matrix-pages button,
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-inspect-version > button {
+  border-color: rgba(226, 189, 122, 0.28);
+  background: rgba(16, 23, 46, 0.66);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-matrix-pages button:hover:not(:disabled),
+:is(:root[data-theme="night"], :root[data-theme="dark"], :root:not([data-theme])) .build-inspect-version > button:hover:not(:disabled) {
+  border-color: rgba(226, 189, 122, 0.48);
+  background: rgba(226, 189, 122, 0.14);
+}
+
+/* 右栏编辑聚焦镜（CodexFocusFrame）清爽单列 + 顶部紧凑子签 */
+.build-workbench--focus {
+  display: grid;
+  gap: .65rem;
+}
+.build-workbench--focus .build-local-review {
+  margin: 0;
+}
+.build-workbench--focus .build-compliance-filter-box {
+  padding-block-end: .45rem;
+  gap: .34rem;
+}
+.build-workbench--focus .build-local-rail {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.build-workbench--focus .build-chapter-choices {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: .28rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding-block-end: .35rem;
+  border-block-end: 1px solid var(--destiny-hairline, var(--build-line));
+}
+.build-workbench--focus .build-chapter-choices [data-build-tab] {
+  flex: none;
+  min-block-size: 32px;
+  padding: .2rem .58rem;
+  font-size: .8rem;
+  white-space: nowrap;
+}
+.build-workbench--focus .build-plan-group-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+.build-workbench--focus .build-rail-condensed-box {
+  padding-block: .32rem 0;
+  border-block-start: 0;
+}
+.build-workbench--focus .build-rail-condensed-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .36rem .6rem;
+}
+
+/* 刚改技能/装备/登神卡正片左细金竖标高亮 */
+:is(.build-skill, .build-ascension).codex-recently-changed,
+:is(.build-skill, .build-ascension)[data-recently-changed="true"] {
+  border-inline-start: 3px solid var(--destiny-gold, #d9b56e);
+  box-shadow:
+    inset 3px 0 0 color-mix(in srgb, var(--destiny-gold, #d9b56e) 32%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--destiny-gold-line, #d9b56e) 42%, transparent);
+  background: color-mix(in srgb, var(--destiny-gold, #d9b56e) 6%, var(--build-panel));
+}
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension).codex-recently-changed,
+:root:not([data-theme="night"]) :is(.build-skill, .build-ascension)[data-recently-changed="true"] {
+  border-inline-start: 3px solid var(--destiny-gold, #8c602a);
+  box-shadow:
+    inset 3px 0 0 color-mix(in srgb, var(--destiny-gold, #8c602a) 22%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--destiny-gold-line, #8c602a) 38%, transparent);
+  background: color-mix(in srgb, var(--destiny-gold, #8c602a) 5%, var(--build-panel));
+}

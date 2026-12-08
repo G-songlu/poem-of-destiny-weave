@@ -1,0 +1,130 @@
+/* =====================================================================
+   WO-67 · 事件档案目录卡片紧凑排版与双世界典籍精修 (web/event-showcase.css)
+   - 收紧双列卡片留白与行高节奏，消除同行异高造成的底部大空洞
+   - 顶行来源标签单行截断防折行撑高，标题与摘要严格限行保持高度一致
+   - 保持夜间《虚幻星穹仪》与日间《博物水彩典籍》双世界通透质感
+   ===================================================================== */
+
+.event-directory .event-directory-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  gap: 0.72rem 0.85rem;
+  align-items: stretch;
+}
+
+.event-directory .event-directory-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: 0.36rem;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: 0.78rem 0.96rem 0.82rem;
+  border: 1px solid var(--codex-gold-hairline, var(--destiny-hairline));
+  border-inline-start: 2.5px solid var(--codex-gold-dim, var(--destiny-gold-line));
+  border-radius: 4px;
+  background: var(--codex-surface-panel, var(--destiny-panel));
+  box-shadow: var(--destiny-shadow-control);
+  color: var(--destiny-text);
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  transition:
+    border-color var(--destiny-motion, 180ms ease),
+    background-color var(--destiny-motion, 180ms ease),
+    box-shadow var(--destiny-motion, 180ms ease),
+    transform var(--destiny-motion, 180ms ease);
+}
+
+.event-directory .event-directory-card[data-accent="local"] {
+  border-inline-start-color: var(--codex-gold, var(--destiny-gold));
+}
+
+.event-directory .event-directory-card:hover,
+.event-directory .event-directory-card:focus-visible {
+  border-color: var(--codex-gold-dim, var(--destiny-gold-line));
+  border-inline-start-color: var(--codex-gold, var(--destiny-gold));
+  box-shadow:
+    0 8px 22px -12px color-mix(in srgb, var(--codex-gold, var(--destiny-gold)) 42%, transparent),
+    inset 0 1px 0 var(--destiny-highlight, rgba(255, 250, 236, 0.12));
+  transform: translateY(-1px);
+}
+
+:root:not([data-theme="night"]) .event-directory .event-directory-card {
+  border-radius: 2px;
+  background: linear-gradient(180deg, rgba(254, 252, 246, 0.96), rgba(248, 243, 233, 0.90));
+}
+
+:root:not([data-theme="night"]) .event-directory .event-directory-card:hover,
+:root:not([data-theme="night"]) .event-directory .event-directory-card:focus-visible {
+  border-color: rgba(140, 96, 42, 0.45);
+  border-inline-start-color: #9e3d2b;
+  box-shadow: 0 6px 18px -10px rgba(107, 60, 20, 0.24);
+}
+
+.event-directory .event-card-top {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-inline-size: 0;
+}
+
+.event-directory .event-card-origin {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--codex-gold, var(--destiny-gold));
+  font: 680 0.75rem/1.35 var(--destiny-body);
+  letter-spacing: 0.02em;
+}
+
+.event-directory .event-card-status {
+  flex: 0 0 auto;
+  padding: 0.06rem 0.46rem;
+  border: 1px solid var(--codex-gold-hairline, var(--destiny-hairline));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--destiny-surface) 76%, transparent);
+  color: var(--destiny-muted);
+  font-size: 0.72rem;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.event-directory .event-card-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--destiny-heading);
+  font: 700 0.98rem/1.38 var(--destiny-serif);
+  overflow-wrap: anywhere;
+}
+
+.event-directory .event-card-summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-block-start: 0.04rem;
+  color: var(--destiny-muted);
+  font: 460 0.8rem/1.48 var(--destiny-body);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 767.98px) {
+  .event-directory .event-directory-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.62rem;
+  }
+
+  .event-directory .event-directory-card {
+    padding: 0.72rem 0.86rem 0.76rem;
+  }
+}

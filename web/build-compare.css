@@ -1,0 +1,1790 @@
+/* 独立全宽「双角镜像对照台」样式：完整兼容日间与夜间两套典籍主题。 */
+
+.bc-page {
+  --bc-left: #d9b56c;
+  --bc-left-soft: color-mix(in srgb, #d9b56c 16%, transparent);
+  --bc-left-line: color-mix(in srgb, #d9b56c 48%, transparent);
+  --bc-left-fill: linear-gradient(270deg, #e7c882, #b88b3d);
+
+  --bc-right: #b597ea;
+  --bc-right-soft: color-mix(in srgb, #b597ea 16%, transparent);
+  --bc-right-line: color-mix(in srgb, #b597ea 48%, transparent);
+  --bc-right-fill: linear-gradient(90deg, #c6aef2, #8663c7);
+
+  /* 向内兼容 build-board.css 卡片所需变量，确保 SkillTags / 登神长阶无缝着色 */
+  --build-text: var(--destiny-text, #ede7d9);
+  --build-heading: var(--destiny-heading, #ede7d9);
+  --build-muted: var(--destiny-muted, #bfc1d3);
+  --build-panel: var(--destiny-panel, #161b30);
+  --build-surface: var(--destiny-surface, #20263e);
+  --build-line: var(--destiny-line, #363a51);
+  --build-gold-line: var(--destiny-gold-line, #95825e);
+  --build-link: var(--destiny-blue, #a7c2ef);
+  --build-gold: var(--destiny-bright, #f2dfa7);
+
+  display: grid;
+  gap: 1.15rem;
+  min-inline-size: 0;
+  color: var(--destiny-text);
+}
+
+:root:not([data-theme="night"]) .bc-page {
+  --bc-left: #9d6b1f;
+  --bc-left-soft: rgba(157, 107, 31, .11);
+  --bc-left-line: rgba(157, 107, 31, .42);
+  --bc-left-fill: linear-gradient(270deg, #c7933b, #96641b);
+
+  --bc-right: #6d4ba8;
+  --bc-right-soft: rgba(109, 75, 168, .11);
+  --bc-right-line: rgba(109, 75, 168, .4);
+  --bc-right-fill: linear-gradient(90deg, #8f6bc8, #63429b);
+
+  --build-panel: var(--destiny-panel, #fcf8f0);
+  --build-surface: var(--destiny-surface, #f5ede1);
+  --build-gold-line: var(--destiny-gold-line, #9d7c50);
+  --build-link: var(--destiny-blue, #314f78);
+  --build-gold: var(--destiny-bright, #643f25);
+}
+
+.bc-page *, .bc-page *::before, .bc-page *::after {
+  box-sizing: border-box;
+}
+
+/* ---------- 1. 典籍星盘清爽页头 ---------- */
+
+.bc-header {
+  display: grid;
+  gap: .75rem;
+  min-inline-size: 0;
+}
+
+.bc-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+}
+
+.bc-hero {
+  position: relative;
+  display: grid;
+  gap: .3rem;
+  padding: 1.05rem clamp(1.2rem, 3vw, 2.2rem);
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius);
+  background:
+    var(--destiny-page-rule) left bottom / 100% 1px no-repeat,
+    radial-gradient(ellipse 68% 120% at 88% 10%, color-mix(in srgb, var(--destiny-gold) 14%, transparent), transparent 64%),
+    radial-gradient(ellipse 46% 100% at 12% 100%, color-mix(in srgb, var(--bc-right) 10%, transparent), transparent 68%),
+    var(--destiny-panel);
+  box-shadow: var(--destiny-shadow);
+}
+
+.bc-hero::before {
+  content: "";
+  position: absolute;
+  inset: 10px;
+  pointer-events: none;
+  --bc-corner: linear-gradient(var(--destiny-gold-line), var(--destiny-gold-line));
+  background:
+    var(--bc-corner) left top / 14px 1px no-repeat, var(--bc-corner) left top / 1px 14px no-repeat,
+    var(--bc-corner) right top / 14px 1px no-repeat, var(--bc-corner) right top / 1px 14px no-repeat,
+    var(--bc-corner) left bottom / 14px 1px no-repeat, var(--bc-corner) left bottom / 1px 14px no-repeat,
+    var(--bc-corner) right bottom / 14px 1px no-repeat, var(--bc-corner) right bottom / 1px 14px no-repeat;
+  opacity: .72;
+}
+
+.bc-hero .cabinet-eyebrow {
+  margin: 0;
+  color: var(--destiny-gold);
+  font: 700 .72rem/1.35 var(--destiny-body);
+  letter-spacing: .16em;
+}
+
+.bc-hero h1 {
+  margin: 0;
+  font-size: clamp(1.55rem, 3.2vw, 2.2rem);
+  line-height: 1.24;
+  color: var(--destiny-heading);
+}
+
+.bc-hero-sub {
+  margin: 0;
+  color: var(--destiny-muted);
+  font-size: .9rem;
+  line-height: 1.55;
+}
+.bc-lead-note {
+  margin: -.15rem 0 0;
+  color: var(--destiny-muted);
+  font-size: .88rem;
+  line-height: 1.55;
+}
+
+/* ---------- 2. 一行对称选角条（即时联动刷新） ---------- */
+
+.bc-picker-bar {
+  position: relative;
+  z-index: 12;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: .75rem;
+  padding: .7rem .85rem;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius);
+  background:
+    linear-gradient(90deg, var(--bc-left-soft) 0%, transparent 28%, transparent 72%, var(--bc-right-soft) 100%),
+    var(--destiny-panel);
+  box-shadow: var(--destiny-shadow);
+}
+
+.bc-picker-skeleton {
+  grid-column: 1 / -1;
+  text-align: center;
+  color: var(--destiny-muted);
+  font-size: .88rem;
+  padding: .4rem 0;
+}
+
+.bc-combobox {
+  position: relative;
+  min-inline-size: 0;
+}
+
+.bc-picker-trigger {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  inline-size: 100%;
+  min-block-size: 52px;
+  padding: .48rem .82rem;
+  border: 1px solid var(--destiny-control-line);
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  background: color-mix(in srgb, var(--destiny-input) 88%, transparent);
+  color: var(--destiny-text);
+  text-align: start;
+  box-shadow: var(--destiny-shadow-control);
+  cursor: pointer;
+  transition: border-color var(--destiny-motion), background-color var(--destiny-motion), box-shadow var(--destiny-motion);
+}
+
+.bc-combobox[data-side="left"] .bc-picker-trigger:is(:hover, :focus-visible),
+.bc-combobox[data-side="left"][data-open="true"] .bc-picker-trigger {
+  border-color: var(--bc-left);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--bc-left) 20%, transparent);
+}
+
+.bc-combobox[data-side="right"] .bc-picker-trigger:is(:hover, :focus-visible),
+.bc-combobox[data-side="right"][data-open="true"] .bc-picker-trigger {
+  border-color: var(--bc-right);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--bc-right) 20%, transparent);
+}
+
+.bc-picker-side-badge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: 26px;
+  block-size: 26px;
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  font-size: .78rem;
+  font-weight: 700;
+}
+
+.bc-picker-side-badge[data-side="left"] {
+  color: var(--bc-left);
+  background: var(--bc-left-soft);
+  border: 1px solid var(--bc-left-line);
+}
+
+.bc-picker-side-badge[data-side="right"] {
+  color: var(--bc-right);
+  background: var(--bc-right-soft);
+  border: 1px solid var(--bc-right-line);
+}
+
+.bc-picker-trigger-text {
+  display: grid;
+  gap: .08rem;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.bc-picker-name-row {
+  display: flex;
+  align-items: center;
+  gap: .42rem;
+  min-inline-size: 0;
+}
+
+.bc-picker-name-row strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--destiny-heading);
+  font: 700 .98rem/1.3 var(--destiny-serif);
+}
+
+.bc-picker-trigger-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--destiny-muted);
+  font-size: .76rem;
+  font-weight: 500;
+}
+
+.bc-chevron {
+  flex: none;
+  inline-size: .46rem;
+  block-size: .46rem;
+  margin-inline-start: auto;
+  border: solid var(--destiny-gold);
+  border-width: 0 1.6px 1.6px 0;
+  transform: translateY(-1px) rotate(45deg);
+  transition: transform 160ms ease;
+}
+
+.bc-combobox[data-open="true"] .bc-chevron {
+  transform: translateY(2px) rotate(225deg);
+}
+
+.bc-swap-btn {
+  flex: none;
+  min-block-size: 42px;
+  padding: .4rem .88rem;
+  border-color: var(--destiny-gold-line);
+  white-space: nowrap;
+}
+
+/* 可搜索分组弹出层（典籍毛玻璃） */
+.bc-picker-popover {
+  position: absolute;
+  inset-block-start: calc(100% + 8px);
+  inset-inline: 0;
+  z-index: 40;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  max-block-size: min(440px, 64dvh);
+  border: 1px solid var(--destiny-gold-line);
+  border-radius: var(--destiny-radius-card, 2px);
+  background:
+    radial-gradient(ellipse at 85% 0%, color-mix(in srgb, var(--destiny-gold) 14%, transparent), transparent 52%),
+    color-mix(in srgb, var(--destiny-panel) 95%, transparent);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: 0 22px 54px var(--destiny-shadow-color), inset 0 1px 0 var(--destiny-highlight);
+  overflow: hidden;
+  animation: bc-pop-in 130ms ease-out;
+}
+
+@keyframes bc-pop-in {
+  from { opacity: 0; transform: translateY(-4px) scale(.99); }
+}
+
+.bc-picker-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .55rem .72rem;
+  border-block-end: 1px solid var(--destiny-hairline);
+  background: color-mix(in srgb, var(--destiny-input) 75%, transparent);
+  color: var(--destiny-gold);
+}
+
+.bc-picker-search-wrap svg { flex: none; }
+
+.bc-page input.bc-picker-search {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-height: 32px;
+  min-block-size: 32px;
+  padding: .25rem .35rem;
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: var(--destiny-text);
+  font-size: .88rem;
+}
+
+.bc-page input.bc-picker-search:focus { outline: none; }
+
+.bc-page button.bc-picker-clear {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: 26px;
+  block-size: 26px;
+  min-height: 26px;
+  min-block-size: 26px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--destiny-hairline);
+  background: var(--destiny-surface);
+  color: var(--destiny-muted);
+  box-shadow: none;
+}
+
+.bc-picker-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: .42rem;
+  display: grid;
+  gap: .3rem;
+}
+
+.bc-picker-group {
+  display: grid;
+  gap: .14rem;
+}
+
+.bc-picker-group + .bc-picker-group {
+  padding-block-start: .35rem;
+  border-block-start: 1px solid var(--destiny-hairline);
+}
+
+.bc-picker-group-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: .25rem .55rem;
+  color: var(--destiny-gold);
+  font-size: .74rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  user-select: none;
+}
+
+.bc-picker-group-title small {
+  color: var(--destiny-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.bc-page button.bc-picker-option {
+  display: flex;
+  align-items: center;
+  gap: .58rem;
+  inline-size: 100%;
+  min-height: 40px;
+  min-block-size: 40px;
+  padding: .42rem .58rem;
+  border: 1px solid transparent;
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  background: transparent;
+  box-shadow: none;
+  color: var(--destiny-text);
+  text-align: start;
+  justify-content: flex-start;
+  font-weight: 500;
+}
+
+.bc-page button.bc-picker-option:is(:hover, .is-highlighted) {
+  background: color-mix(in srgb, var(--destiny-gold) 13%, transparent);
+  border-color: color-mix(in srgb, var(--destiny-gold) 36%, transparent);
+}
+
+.bc-page button.bc-picker-option[aria-selected="true"] {
+  background: var(--destiny-selected);
+  border-color: var(--destiny-gold-line);
+}
+
+.bc-picker-option-main {
+  display: grid;
+  gap: .06rem;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.bc-picker-option-main strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .9rem;
+  font-weight: 650;
+  color: var(--destiny-heading);
+}
+
+.bc-picker-option-main small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .75rem;
+  color: var(--destiny-muted);
+}
+
+.bc-opt-badge {
+  flex: none;
+  padding: .1rem .44rem;
+  border-radius: 999px;
+  border: 1px solid var(--destiny-hairline);
+  background: var(--destiny-surface);
+  color: var(--destiny-muted);
+  font-size: .71rem;
+  font-weight: 650;
+}
+
+.bc-opt-badge.is-current {
+  border-color: var(--destiny-gold-line);
+  color: var(--destiny-gold);
+  background: color-mix(in srgb, var(--destiny-gold) 14%, transparent);
+}
+
+.bc-picker-empty {
+  padding: 1.2rem .8rem;
+  text-align: center;
+  color: var(--destiny-muted);
+  font-size: .86rem;
+}
+
+/* 官方 1–7 阶生命层级色点与徽章（日夜高对比度双调校） */
+.bc-tier-dot {
+  --tier-color: var(--destiny-muted);
+  flex: none;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--tier-color);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tier-color) 24%, transparent);
+}
+
+.bc-page [data-life-tier="1"] { --tier-color: #8c9099; --tier-ink: #cbd0db; }
+.bc-page [data-life-tier="2"] { --tier-color: #50c878; --tier-ink: #89e3a8; }
+.bc-page [data-life-tier="3"] { --tier-color: #2196f3; --tier-ink: #8ac8ff; }
+.bc-page [data-life-tier="4"] { --tier-color: #a94be0; --tier-ink: #dfb4ff; }
+.bc-page [data-life-tier="5"] { --tier-color: #ffd700; --tier-ink: #ffe677; }
+.bc-page [data-life-tier="6"] { --tier-color: #dc143c; --tier-ink: #ff99ac; }
+.bc-page [data-life-tier="7"] { --tier-color: #00e5ff; --tier-ink: #9bf6ff; }
+
+:root:not([data-theme="night"]) .bc-page [data-life-tier="1"] { --tier-color: #57595d; --tier-ink: #474a50; }
+:root:not([data-theme="night"]) .bc-page [data-life-tier="2"] { --tier-color: #2b9450; --tier-ink: #1b6535; }
+:root:not([data-theme="night"]) .bc-page [data-life-tier="3"] { --tier-color: #1976d2; --tier-ink: #125293; }
+:root:not([data-theme="night"]) .bc-page [data-life-tier="4"] { --tier-color: #8428b3; --tier-ink: #641c8a; }
+:root:not([data-theme="night"]) .bc-page [data-life-tier="5"] { --tier-color: #b78400; --tier-ink: #7d5600; }
+:root:not([data-theme="night"]) .bc-page [data-life-tier="6"] { --tier-color: #c2183a; --tier-ink: #91102a; }
+:root:not([data-theme="night"]) .bc-page [data-life-tier="7"] { --tier-color: #008b99; --tier-ink: #00646e; }
+
+/* ---------- 3. 互斥四页签栏 + 右侧精简视图切换工具条 ---------- */
+
+.bc-tabs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .55rem 1rem;
+  min-inline-size: 0;
+}
+.bc-tabs-bar[hidden] {
+  display: none;
+}
+.bc-tabs-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  margin-inline-start: auto;
+}
+.bc-tabs-tools[hidden] {
+  display: none;
+}
+.bc-condensed-mode-group {
+  border-color: var(--destiny-hairline);
+}
+
+.bc-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+  width: fit-content;
+  max-inline-size: 100%;
+  padding: .24rem;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: var(--destiny-surface);
+  box-shadow: var(--destiny-shadow-inset);
+}
+
+.bc-page button.bc-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 38px;
+  min-block-size: 38px;
+  padding: .42rem .96rem;
+  border: 1px solid transparent;
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: transparent;
+  box-shadow: none;
+  color: var(--destiny-muted);
+  font-family: var(--destiny-serif);
+  font-size: .9rem;
+  font-weight: 600;
+  letter-spacing: .02em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--destiny-motion), border-color var(--destiny-motion), background-color var(--destiny-motion), box-shadow var(--destiny-motion);
+}
+
+.bc-tab svg { flex: none; color: currentColor; opacity: .82; }
+
+.bc-tab small {
+  padding: .05rem .4rem;
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: color-mix(in srgb, currentColor 11%, transparent);
+  font-family: var(--destiny-body);
+  font-size: .73rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.bc-page button.bc-tab:hover {
+  color: var(--destiny-bright);
+  background: color-mix(in srgb, var(--destiny-raised) 70%, transparent);
+}
+
+.bc-page button.bc-tab[aria-selected="true"],
+.bc-page button.bc-tab[aria-selected="true"]:hover {
+  color: var(--destiny-bright);
+  border-color: var(--destiny-gold-line);
+  background: color-mix(in srgb, var(--destiny-gold, #d9b56e) 18%, var(--destiny-input));
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--destiny-gold, #d9b56e) 26%, transparent), var(--destiny-shadow-control);
+}
+
+:root:not([data-theme="night"]) .bc-page button.bc-tab[aria-selected="true"],
+:root:not([data-theme="night"]) .bc-page button.bc-tab[aria-selected="true"]:hover {
+  border-color: #8c602a;
+  border-block-end: 2px solid #9e3530;
+  background: linear-gradient(180deg, #faf2e1, #f1e1c0);
+  color: #23160f;
+  box-shadow: 0 1px 4px rgba(74, 52, 28, .10);
+}
+
+.bc-page button.bc-tab[aria-selected="true"] svg {
+  color: var(--destiny-gold);
+  opacity: 1;
+}
+
+/* ---------- 4. 主视窗与载入/空态 ---------- */
+
+.bc-stage {
+  min-inline-size: 0;
+  transition: opacity 160ms ease;
+}
+
+.bc-stage[data-loading="true"] {
+  opacity: .56;
+  pointer-events: none;
+}
+
+.bc-loading-card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .75rem;
+  padding: 2.8rem 1.2rem;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius);
+  background: var(--destiny-panel);
+  color: var(--destiny-muted);
+  font-size: .92rem;
+}
+
+.bc-spinner {
+  inline-size: 18px;
+  block-size: 18px;
+  border: 2px solid color-mix(in srgb, var(--destiny-gold) 26%, transparent);
+  border-top-color: var(--destiny-gold);
+  border-radius: 50%;
+  animation: bc-spin 800ms linear infinite;
+}
+
+@keyframes bc-spin { to { transform: rotate(360deg); } }
+
+.bc-panel {
+  display: grid;
+  gap: .95rem;
+  min-inline-size: 0;
+  padding: 1.15rem clamp(1rem, 2.4vw, 1.45rem);
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius);
+  background: var(--destiny-panel);
+  box-shadow: var(--destiny-shadow);
+}
+
+.bc-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+  padding-block-end: .65rem;
+  border-block-end: 1px solid var(--destiny-hairline);
+}
+
+.bc-panel-head h3 {
+  margin: 0;
+  color: var(--destiny-heading);
+  font: 700 1.12rem/1.3 var(--destiny-serif);
+}
+
+.bc-panel-sub {
+  margin: .18rem 0 0;
+  color: var(--destiny-muted);
+  font-size: .81rem;
+}
+
+.bc-panel-meta {
+  color: var(--destiny-gold);
+  font-size: .8rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.bc-panel-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .85rem;
+  font-size: .82rem;
+  color: var(--destiny-muted);
+}
+
+.bc-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: .38rem;
+  font-weight: 600;
+}
+
+.bc-legend-item i {
+  inline-size: 10px;
+  block-size: 10px;
+  border-radius: 3px;
+}
+
+.bc-legend-item[data-side="left"] i { background: var(--bc-left); }
+.bc-legend-item[data-side="right"] i { background: var(--bc-right); }
+
+.bc-honest-empty {
+  padding: 1.45rem 1rem;
+  border: 1px dashed var(--destiny-line);
+  border-radius: var(--destiny-radius-card, 2px);
+  background: color-mix(in srgb, var(--destiny-surface) 58%, transparent);
+  color: var(--destiny-muted);
+  text-align: center;
+  font-size: .9rem;
+}
+
+.bc-error-card {
+  justify-items: center;
+  text-align: center;
+  color: var(--destiny-red);
+}
+
+/* ---------- 5. Tab 1：对称双角色名片栏 ---------- */
+
+.bc-overview {
+  display: grid;
+  gap: 1.15rem;
+  min-inline-size: 0;
+}
+
+.bc-versus-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: .85rem;
+}
+
+.bc-vs-divider {
+  display: grid;
+  place-items: center;
+  padding-inline: .1rem;
+}
+
+.bc-vs-emblem {
+  display: grid;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+  border: 1px solid var(--destiny-gold-line);
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  transform: rotate(45deg);
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--destiny-gold) 18%, transparent), transparent 72%),
+    var(--destiny-panel);
+  box-shadow: var(--destiny-shadow-control);
+}
+
+.bc-vs-emblem > span {
+  transform: rotate(-45deg);
+  color: var(--destiny-gold);
+  font: 700 .78rem/1 var(--destiny-serif);
+  letter-spacing: .08em;
+}
+
+.bc-identity-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: clamp(118px, 13.5vw, 152px) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0;
+  min-inline-size: 0;
+  padding: 0;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius);
+  background: var(--destiny-panel);
+  box-shadow: var(--destiny-shadow);
+  overflow: hidden;
+}
+
+.bc-identity-card[data-side="left"] {
+  border-inline-start: 3px solid var(--bc-left);
+  background:
+    radial-gradient(ellipse 75% 110% at 18% 0%, var(--bc-left-soft), transparent 66%),
+    var(--destiny-panel);
+}
+
+.bc-identity-card[data-side="right"] {
+  grid-template-columns: minmax(0, 1fr) clamp(118px, 13.5vw, 152px);
+  border-inline-end: 3px solid var(--bc-right);
+  background:
+    radial-gradient(ellipse 75% 110% at 82% 0%, var(--bc-right-soft), transparent 66%),
+    var(--destiny-panel);
+}
+
+.bc-identity-card[data-side="right"] .bc-portrait-pane {
+  order: 2;
+}
+
+.bc-identity-card[data-side="right"] .bc-identity-body {
+  order: 1;
+  text-align: end;
+  justify-items: end;
+}
+
+.bc-identity-card[data-side="right"] :is(.bc-identity-kicker, .bc-tier-row, .bc-compliance-row) {
+  justify-content: flex-end;
+}
+
+/* 独立无套框舒展立绘块（贴边全出血，去双层边框） */
+.bc-portrait-pane {
+  position: relative;
+  display: flex;
+  min-inline-size: 0;
+  min-block-size: 172px;
+  overflow: hidden;
+}
+
+.bc-portrait {
+  position: relative;
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 172px;
+  border: 0;
+  border-radius: 0;
+  background:
+    radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--tier-color, var(--destiny-gold)) 22%, #2b3048), #141828 78%);
+  overflow: hidden;
+  box-shadow: none;
+}
+
+.bc-portrait::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  block-size: 3px;
+  background: linear-gradient(90deg, transparent, var(--tier-color, var(--destiny-gold)), transparent);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.bc-portrait-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #e6cfa0;
+}
+
+.bc-portrait-crest {
+  position: absolute;
+  inline-size: 74%;
+  block-size: auto;
+  stroke: currentColor;
+  opacity: .55;
+}
+
+.bc-portrait-initial {
+  position: relative;
+  font: 700 1.95rem/1 var(--destiny-serif);
+  color: #f3dfb3;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, .55);
+}
+
+.bc-portrait img {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: center 18%;
+  opacity: 0;
+  transition: opacity 200ms ease;
+  z-index: 1;
+}
+
+.bc-portrait[data-loaded="true"] img { opacity: 1; }
+.bc-portrait[data-loaded="true"] .bc-portrait-fallback { visibility: hidden; }
+
+.bc-identity-body {
+  display: grid;
+  gap: .4rem;
+  min-inline-size: 0;
+  align-content: center;
+  padding: 1rem 1.18rem;
+}
+
+.bc-identity-kicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem;
+}
+
+.bc-side-tag {
+  padding: .08rem .46rem;
+  border-radius: 999px;
+  font-size: .72rem;
+  font-weight: 700;
+}
+
+.bc-side-tag[data-side="left"] {
+  color: var(--bc-left);
+  background: var(--bc-left-soft);
+  border: 1px solid var(--bc-left-line);
+}
+
+.bc-side-tag[data-side="right"] {
+  color: var(--bc-right);
+  background: var(--bc-right-soft);
+  border: 1px solid var(--bc-right-line);
+}
+
+.bc-status-chip {
+  padding: .08rem .46rem;
+  border-radius: 999px;
+  border: 1px solid var(--destiny-hairline);
+  background: var(--destiny-surface);
+  color: var(--destiny-muted);
+  font-size: .72rem;
+  font-weight: 600;
+}
+
+.bc-identity-heading {
+  margin: 0;
+  font-size: clamp(1.16rem, 2.2vw, 1.46rem);
+  line-height: 1.28;
+  min-inline-size: 0;
+}
+
+.bc-card-name {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  color: var(--destiny-heading);
+  text-decoration: none;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  transition: color var(--destiny-motion);
+}
+
+.bc-card-name:hover {
+  color: var(--destiny-gold);
+}
+
+.bc-card-link-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--destiny-gold);
+  opacity: .72;
+  transition: transform var(--destiny-motion), opacity var(--destiny-motion);
+}
+
+.bc-card-name:hover .bc-card-link-icon {
+  opacity: 1;
+  transform: translate(1px, -1px);
+}
+
+.bc-tier-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .38rem;
+}
+
+.bc-tier-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: .38rem;
+  padding: .14rem .58rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--tier-color) 52%, transparent);
+  background: color-mix(in srgb, var(--tier-color) 13%, transparent);
+  color: var(--tier-ink);
+  font-size: .78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.bc-tier-badge i {
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background: var(--tier-color);
+}
+
+.bc-tier-badge--muted {
+  border-color: var(--destiny-hairline);
+  background: var(--destiny-surface);
+  color: var(--destiny-muted);
+}
+
+.bc-level-badge {
+  padding: .14rem .5rem;
+  border-radius: 999px;
+  border: 1px solid var(--destiny-hairline);
+  background: var(--destiny-surface);
+  color: var(--destiny-gold);
+  font-size: .76rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.bc-identity-meta {
+  margin: 0;
+  color: var(--destiny-muted);
+  font-size: .82rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.bc-compliance-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .38rem .58rem;
+  margin-block-start: .1rem;
+  font-size: .78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.bc-lamp {
+  display: inline-flex;
+  align-items: center;
+  gap: .28rem;
+  color: var(--destiny-muted);
+}
+
+.bc-lamp strong { font-weight: 700; }
+
+.bc-lamp i {
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.bc-lamp[data-lamp="green"] { color: var(--destiny-green); }
+.bc-lamp[data-lamp="yellow"] { color: var(--destiny-amber); }
+.bc-lamp[data-lamp="red"] { color: var(--destiny-red); }
+.bc-lamp[data-zero="true"] { opacity: .5; color: var(--destiny-muted); }
+.bc-lamp--quiet { color: var(--destiny-muted); }
+
+/* ---------- 6. 蝴蝶对比条、资源对称条、机制标签分布 ---------- */
+
+.bc-bf-rows {
+  display: grid;
+  gap: .58rem;
+}
+
+.bc-bf-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(94px, 128px) minmax(0, 1fr);
+  align-items: center;
+  gap: .75rem;
+  min-inline-size: 0;
+  padding: .36rem .45rem;
+  border-radius: var(--destiny-radius-compact, 2px);
+  transition: background-color var(--destiny-motion);
+}
+
+.bc-bf-row:hover {
+  background: color-mix(in srgb, var(--destiny-surface) 64%, transparent);
+}
+
+.bc-bf-wing {
+  display: grid;
+  align-items: center;
+  gap: .6rem;
+  min-inline-size: 0;
+}
+
+.bc-bf-wing--left {
+  grid-template-columns: minmax(4.2rem, auto) minmax(0, 1fr);
+}
+
+.bc-bf-wing--right {
+  grid-template-columns: minmax(0, 1fr) minmax(4.2rem, auto);
+}
+
+.bc-bf-val {
+  display: inline-flex;
+  align-items: center;
+  gap: .26rem;
+  font-size: .92rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--destiny-text);
+  white-space: nowrap;
+}
+
+.bc-bf-wing--left .bc-bf-val { justify-content: flex-end; }
+.bc-bf-wing--right .bc-bf-val { justify-content: flex-start; }
+
+.bc-bf-val strong { font-weight: 700; }
+.bc-bf-val[data-zero="true"] { color: var(--destiny-muted); opacity: .55; }
+
+.bc-bf-wing[data-lead="true"] .bc-bf-val strong {
+  color: var(--destiny-bright);
+}
+
+.bc-lead-star {
+  color: var(--destiny-gold);
+  font-size: .78rem;
+  line-height: 1;
+}
+
+.bc-bf-track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  block-size: 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--destiny-surface) 92%, var(--destiny-line));
+  overflow: hidden;
+  box-shadow: inset 0 1px 2px var(--destiny-depth);
+}
+
+.bc-bf-track--left { justify-content: flex-end; }
+.bc-bf-track--right { justify-content: flex-start; }
+
+.bc-bf-fill {
+  display: block;
+  inline-size: var(--bar-pct, 0%);
+  block-size: 100%;
+  border-radius: 999px;
+  transition: inline-size 320ms var(--destiny-ease);
+}
+
+.bc-bf-fill[data-side="left"] {
+  background: var(--bc-left-fill);
+  box-shadow: 0 0 10px -2px color-mix(in srgb, var(--bc-left) 55%, transparent);
+}
+
+.bc-bf-fill[data-side="right"] {
+  background: var(--bc-right-fill);
+  box-shadow: 0 0 10px -2px color-mix(in srgb, var(--bc-right) 55%, transparent);
+}
+
+/* 资源条在保留左右方向感的同时注入 HP/MP/SP 柔和语意色 */
+.bc-res-fill[data-resource="hp"] {
+  background: linear-gradient(90deg, #c75b57, #e28681);
+}
+.bc-res-fill[data-resource="mp"] {
+  background: linear-gradient(90deg, #4b82c4, #7cb0eb);
+}
+.bc-res-fill[data-resource="sp"] {
+  background: linear-gradient(90deg, #409966, #74c796);
+}
+.bc-res-fill[data-side="left"][data-resource="hp"] {
+  background: linear-gradient(270deg, #c75b57, #e28681);
+}
+.bc-res-fill[data-side="left"][data-resource="mp"] {
+  background: linear-gradient(270deg, #4b82c4, #7cb0eb);
+}
+.bc-res-fill[data-side="left"][data-resource="sp"] {
+  background: linear-gradient(270deg, #409966, #74c796);
+}
+
+.bc-bf-missing {
+  display: flex;
+  align-items: center;
+  color: var(--destiny-muted);
+  font-size: .8rem;
+}
+
+.bc-bf-missing.bc-bf-wing--left { justify-content: flex-end; }
+.bc-bf-missing.bc-bf-wing--right { justify-content: flex-start; }
+
+.bc-bf-missing span {
+  padding: .16rem .62rem;
+  border: 1px dashed var(--destiny-line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--destiny-surface) 50%, transparent);
+}
+
+.bc-bf-axis {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .36rem;
+  min-block-size: 30px;
+  padding: .18rem .6rem;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: 999px;
+  background: var(--destiny-surface);
+  color: var(--destiny-heading);
+  font-size: .83rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.bc-bf-axis .tag-icon {
+  display: inline-flex;
+  inline-size: 1em;
+  block-size: 1em;
+  color: var(--destiny-gold);
+}
+
+.bc-bf-axis .tag-icon svg { inline-size: 100%; block-size: 100%; }
+
+.bc-bf-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: .75rem;
+  padding-block-start: .65rem;
+  border-block-start: 1px solid var(--destiny-hairline);
+  font-size: .84rem;
+  color: var(--destiny-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.bc-bf-sum-side--left { text-align: end; }
+.bc-bf-sum-side--right { text-align: start; }
+.bc-bf-sum-side strong { color: var(--destiny-heading); font-size: .95rem; }
+.bc-bf-sum-side[data-lead="true"] strong { color: var(--destiny-gold); }
+.bc-bf-sum-mid {
+  padding: .14rem .58rem;
+  border-radius: 999px;
+  background: var(--destiny-surface);
+  font-size: .76rem;
+  font-weight: 650;
+}
+
+/* 资源胶囊徽标 */
+.bc-res-pill {
+  padding: .04rem .36rem;
+  border-radius: 4px;
+  font-size: .72rem;
+  font-weight: 800;
+  letter-spacing: .04em;
+}
+.bc-res-pill[data-resource="hp"] { color: #f6b7b4; background: rgba(176, 58, 53, .36); }
+.bc-res-pill[data-resource="mp"] { color: #b5d5f8; background: rgba(47, 102, 163, .36); }
+.bc-res-pill[data-resource="sp"] { color: #a7e4be; background: rgba(48, 126, 81, .36); }
+
+:root:not([data-theme="night"]) .bc-res-pill[data-resource="hp"] { color: #8c2722; background: rgba(176, 58, 53, .14); }
+:root:not([data-theme="night"]) .bc-res-pill[data-resource="mp"] { color: #1e4b80; background: rgba(47, 102, 163, .14); }
+:root:not([data-theme="night"]) .bc-res-pill[data-resource="sp"] { color: #1d5d38; background: rgba(48, 126, 81, .14); }
+
+/* 机制标签可点击行 + 标签语义色 */
+.bc-page button.bc-tag-row {
+  inline-size: 100%;
+  min-height: 38px;
+  min-block-size: 38px;
+  padding: .34rem .45rem;
+  border: 1px solid transparent;
+  background: transparent;
+  box-shadow: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.bc-page button.bc-tag-row:hover {
+  border-color: var(--destiny-gold-line);
+  background: color-mix(in srgb, var(--destiny-gold) 8%, var(--destiny-surface));
+}
+
+.bc-tag-axis i,
+.bc-tag-pill i {
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 50%;
+  background: var(--tag-dot, var(--destiny-gold));
+  flex: none;
+}
+
+.bc-page [data-tag-tone="red"] { --tag-dot: #e78886; }
+.bc-page [data-tag-tone="violet"] { --tag-dot: #b8a0ea; }
+.bc-page [data-tag-tone="blue"] { --tag-dot: #86b8e6; }
+.bc-page [data-tag-tone="amber"] { --tag-dot: #e5a866; }
+.bc-page [data-tag-tone="plum"] { --tag-dot: #c99ad8; }
+.bc-page [data-tag-tone="teal"] { --tag-dot: #72c8bc; }
+.bc-page [data-tag-tone="slate"] { --tag-dot: #9eabbd; }
+.bc-page [data-tag-tone="sand"] { --tag-dot: #e3d18a; }
+.bc-page [data-tag-tone="orange"] { --tag-dot: #f3a77b; }
+.bc-page [data-tag-tone="green"] { --tag-dot: #83d3a0; }
+
+:root:not([data-theme="night"]) .bc-page [data-tag-tone="red"] { --tag-dot: #b83f3a; }
+:root:not([data-theme="night"]) .bc-page [data-tag-tone="violet"] { --tag-dot: #7150c0; }
+:root:not([data-theme="night"]) .bc-page [data-tag-tone="blue"] { --tag-dot: #2f6aa6; }
+:root:not([data-theme="night"]) .bc-page [data-tag-tone="amber"] { --tag-dot: #a9600f; }
+:root:not([data-theme="night"]) .bc-page [data-tag-tone="plum"] { --tag-dot: #94478c; }
+:root:not([data-theme="night"]) .bc-page [data-tag-tone="teal"] { --tag-dot: #1d7f74; }
+:root:not([data-theme="night"]) .bc-page [data-tag-tone="slate"] { --tag-dot: #56657a; }
+:root:not([data-theme="night"]) .bc-page [data-tag-tone="sand"] { --tag-dot: #8d6c12; }
+:root:not([data-theme="night"]) .bc-page [data-tag-tone="orange"] { --tag-dot: #b55423; }
+:root:not([data-theme="night"]) .bc-page [data-tag-tone="green"] { --tag-dot: #26794a; }
+
+/* ---------- 7. Tab 2：技能对照（联动筛选栏 + 左右等宽双栏） ---------- */
+
+.bc-skills-view,
+.bc-holdings-view,
+.bc-ascension-view {
+  display: grid;
+  gap: 1.15rem;
+  min-inline-size: 0;
+}
+
+/* 面板页附加区：战斗风格摘要与状态效果镜像 */
+.bc-style-copy {
+  margin: 0;
+  color: var(--destiny-text);
+  font-size: .9rem;
+  line-height: 1.68;
+  white-space: pre-wrap;
+}
+
+/* 持有页内嵌 MingdingBuild.renderHoldingsBlock 协调适配 */
+.bc-holdings-host .build-holdings-block {
+  gap: .75rem;
+}
+.bc-holdings-host :is(.build-skill, .build-ascension) {
+  margin: 0;
+  gap: .56rem;
+  padding: .85rem .95rem;
+  border-radius: var(--destiny-radius-compact, 2px);
+}
+
+.bc-skill-toolbar {
+  display: grid;
+  gap: .68rem;
+  padding: .85rem 1rem;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius);
+  background: var(--destiny-panel);
+  box-shadow: var(--destiny-shadow);
+}
+
+.bc-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .75rem;
+}
+
+.bc-toolbar-row--tags {
+  padding-block-start: .62rem;
+  border-block-start: 1px solid var(--destiny-hairline);
+}
+
+.bc-toolbar-label {
+  flex: none;
+  color: var(--destiny-muted);
+  font-size: .8rem;
+  font-weight: 700;
+  min-inline-size: 4.2rem;
+}
+
+.bc-kind-pills,
+.bc-tag-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .36rem;
+}
+
+.bc-page button.bc-pill,
+.bc-page button.bc-tag-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .36rem;
+  min-height: 32px;
+  min-block-size: 32px;
+  padding: .24rem .72rem;
+  border: 1px solid var(--destiny-hairline);
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: var(--destiny-surface);
+  box-shadow: none;
+  color: var(--destiny-muted);
+  font-size: .82rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color var(--destiny-motion), background-color var(--destiny-motion), color var(--destiny-motion), box-shadow var(--destiny-motion);
+}
+
+.bc-pill small,
+.bc-tag-pill small {
+  color: inherit;
+  opacity: .78;
+  font-size: .74rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.bc-page button.bc-pill:hover,
+.bc-page button.bc-tag-pill:hover {
+  border-color: var(--destiny-gold-line);
+  color: var(--destiny-heading);
+  background: var(--destiny-raised);
+}
+
+.bc-page button.bc-pill[aria-pressed="true"],
+.bc-page button.bc-tag-pill[aria-pressed="true"],
+.bc-page button.bc-pill[aria-pressed="true"]:hover,
+.bc-page button.bc-tag-pill[aria-pressed="true"]:hover {
+  border-color: var(--destiny-gold, #d9b56e);
+  background: color-mix(in srgb, var(--destiny-gold, #d9b56e) 22%, var(--destiny-input));
+  color: var(--destiny-bright, #fae3a8);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--destiny-gold, #d9b56e) 38%, transparent), var(--destiny-shadow-control);
+}
+
+html[data-theme="day"] .bc-page button.bc-pill[aria-pressed="true"],
+html[data-theme="day"] .bc-page button.bc-tag-pill[aria-pressed="true"],
+html[data-theme="day"] .bc-page button.bc-pill[aria-pressed="true"]:hover,
+html[data-theme="day"] .bc-page button.bc-tag-pill[aria-pressed="true"]:hover,
+:root:not([data-theme="night"]) .bc-page button.bc-pill[aria-pressed="true"],
+:root:not([data-theme="night"]) .bc-page button.bc-tag-pill[aria-pressed="true"],
+:root:not([data-theme="night"]) .bc-page button.bc-pill[aria-pressed="true"]:hover,
+:root:not([data-theme="night"]) .bc-page button.bc-tag-pill[aria-pressed="true"]:hover {
+  border-color: #9e3530;
+  background: linear-gradient(180deg, #f9f0db, #f1dfb8);
+  color: #22160f;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px rgba(158, 53, 48, .24), 0 1px 4px rgba(74, 52, 28, .12);
+}
+
+/* 等宽双栏布局（WO-64：去除外层与内层套娃圆角方框，改用细金/紫顶边 + 留白分割） */
+.bc-dual-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 1.05rem;
+  min-inline-size: 0;
+}
+
+.bc-dual-col {
+  display: grid;
+  gap: .78rem;
+  min-inline-size: 0;
+  padding: .75rem 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.bc-dual-col[data-side="left"] {
+  border-block-start: 2px solid var(--bc-left);
+}
+
+.bc-dual-col[data-side="right"] {
+  border-block-start: 2px solid var(--bc-right);
+}
+
+.bc-col-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .45rem;
+  padding-block-end: .55rem;
+  border-block-end: 1px solid var(--destiny-hairline);
+}
+
+.bc-col-head--compact {
+  padding-block-end: .42rem;
+}
+
+.bc-col-title {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  min-inline-size: 0;
+}
+
+.bc-col-title :is(h3, h4) {
+  margin: 0;
+  color: var(--destiny-heading);
+  font: 700 1.04rem/1.3 var(--destiny-serif);
+  overflow-wrap: anywhere;
+}
+
+.bc-col-head--compact .bc-col-title h4 {
+  font-size: .95rem;
+}
+
+.bc-col-dot {
+  flex: none;
+  inline-size: 9px;
+  block-size: 9px;
+  border-radius: 3px;
+}
+
+.bc-col-dot[data-side="left"] { background: var(--bc-left); }
+.bc-col-dot[data-side="right"] { background: var(--bc-right); }
+
+.bc-col-tier {
+  padding: .06rem .44rem;
+  border-radius: 999px;
+  border: 1px solid var(--destiny-hairline);
+  background: var(--destiny-panel);
+  color: var(--destiny-muted);
+  font-size: .72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.bc-col-count {
+  color: var(--destiny-gold);
+  font-size: .79rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bc-col-body {
+  display: grid;
+  gap: .75rem;
+  min-inline-size: 0;
+}
+
+.bc-skill-subhead {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  color: var(--destiny-gold);
+  font-size: .8rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+.bc-skill-subhead::after {
+  content: "";
+  flex: 1;
+  border-block-start: 1px solid var(--destiny-hairline);
+}
+
+.bc-skill-subhead span {
+  color: var(--destiny-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.bc-card-stack {
+  display: grid;
+  gap: .78rem;
+  min-inline-size: 0;
+}
+
+.bc-card-stack :is(.build-skill, .build-ascension) {
+  margin: 0;
+  gap: .58rem;
+  padding: .88rem 1rem;
+  border-radius: var(--destiny-radius-card, 2px);
+}
+
+.bc-card-stack :is(.build-skill, .build-ascension):not([data-quality], :hover) {
+  border-color: var(--destiny-hairline);
+}
+
+.bc-card-stack .build-skill-header h3 {
+  font: 700 1.05rem/1.35 var(--destiny-serif);
+}
+
+.bc-card-stack :is(.build-purpose, .build-description, .build-effects, .build-skill-copy-preview) {
+  font-size: .88rem;
+  line-height: 1.6;
+}
+
+.bc-col-empty {
+  padding: 1.55rem 1rem;
+  border: 1px dashed var(--destiny-line);
+  border-radius: var(--destiny-radius-compact, 2px);
+  background: color-mix(in srgb, var(--destiny-panel) 52%, transparent);
+  color: var(--destiny-muted);
+  text-align: center;
+  font-size: .88rem;
+}
+
+/* ---------- 8. Tab 3：持有与登神分区 ---------- */
+
+.bc-holdings-section {
+  display: grid;
+  gap: .82rem;
+  min-inline-size: 0;
+}
+
+.bc-holdings-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .45rem 1rem;
+  padding: .2rem .2rem .5rem;
+  border-block-end: 1px solid var(--destiny-hairline);
+}
+
+.bc-holdings-head h3 {
+  margin: 0;
+  color: var(--destiny-heading);
+  font: 700 1.16rem/1.3 var(--destiny-serif);
+}
+
+.bc-holdings-head p {
+  margin: .15rem 0 0;
+  color: var(--destiny-muted);
+  font-size: .81rem;
+}
+
+/* ---------- 9. 响应式断点与动效降级（WO-64：全端保持左右并排对照，彻底告别滑完 A 才见 B） ---------- */
+
+@media (max-width: 920px) {
+  .bc-versus-cards {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: .55rem;
+  }
+  .bc-vs-emblem {
+    inline-size: 30px;
+    block-size: 30px;
+  }
+  .bc-vs-emblem > span {
+    font-size: .68rem;
+  }
+  .bc-identity-card,
+  .bc-identity-card[data-side="right"] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: 0;
+  }
+  .bc-identity-card[data-side="right"] .bc-portrait-pane {
+    order: 0;
+  }
+  .bc-identity-card[data-side="right"] .bc-identity-body {
+    order: 1;
+  }
+  .bc-portrait-pane {
+    min-block-size: 132px;
+    aspect-ratio: 16 / 10;
+  }
+  .bc-portrait {
+    min-block-size: 132px;
+  }
+  .bc-identity-body {
+    padding: .78rem .86rem;
+  }
+}
+
+@media (max-width: 767.98px) {
+  /* 手机端选角条保持紧凑左右并排（左角色 · 互换 · 右角色） */
+  .bc-picker-bar {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: .36rem;
+    padding: .46rem .48rem;
+  }
+  .bc-picker-trigger {
+    min-block-size: 42px;
+    padding: .34rem .46rem;
+    gap: .38rem;
+  }
+  .bc-picker-side-badge {
+    inline-size: 20px;
+    block-size: 20px;
+    font-size: .7rem;
+  }
+  .bc-picker-name-row strong {
+    font-size: .84rem;
+  }
+  .bc-picker-trigger-text small {
+    font-size: .68rem;
+  }
+  .bc-swap-btn {
+    min-block-size: 38px;
+    min-inline-size: 36px;
+    padding: .3rem .42rem;
+  }
+  .bc-swap-btn span {
+    display: none;
+  }
+  .bc-picker-popover {
+    position: fixed;
+    inset-block-start: 18dvh;
+    inset-inline: .75rem;
+    max-block-size: 64dvh;
+    z-index: 80;
+  }
+
+  /* 手机端顶部双角名片保持紧凑左右并排 */
+  .bc-versus-cards {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: .36rem;
+  }
+  .bc-vs-divider {
+    padding: 0;
+  }
+  .bc-vs-emblem {
+    inline-size: 24px;
+    block-size: 24px;
+  }
+  .bc-vs-emblem > span {
+    font-size: .62rem;
+    letter-spacing: 0;
+  }
+  .bc-identity-card,
+  .bc-identity-card[data-side="right"] {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: stretch;
+    gap: 0;
+    padding: 0;
+  }
+  .bc-identity-card[data-side="right"] .bc-portrait-pane {
+    order: 0;
+  }
+  .bc-identity-card[data-side="right"] .bc-identity-body {
+    order: 1;
+    text-align: end;
+    justify-items: end;
+  }
+  .bc-portrait-pane {
+    min-block-size: 108px;
+    aspect-ratio: 4 / 3;
+  }
+  .bc-portrait {
+    min-block-size: 108px;
+  }
+  .bc-identity-body {
+    padding: .6rem .62rem;
+  }
+  .bc-identity-body h2,
+  .bc-identity-body h3 {
+    font-size: .92rem;
+  }
+
+  /* 手机端技能 / 持有 / 登神长阶保持同维度紧凑左右并排双列对照 */
+  .bc-dual-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .45rem;
+  }
+  .bc-dual-col {
+    gap: .52rem;
+    padding-block-start: .52rem;
+  }
+  .bc-col-head {
+    gap: .24rem;
+    padding-block-end: .36rem;
+  }
+  .bc-col-title :is(h3, h4) {
+    font-size: .86rem;
+  }
+  .bc-col-tier,
+  .bc-col-count {
+    font-size: .68rem;
+  }
+  .bc-card-stack {
+    gap: .52rem;
+  }
+  .bc-card-stack :is(.build-skill, .build-ascension),
+  .bc-holdings-host :is(.build-skill, .build-ascension) {
+    gap: .4rem;
+    padding: .56rem .52rem;
+  }
+  .bc-card-stack .build-skill-header h3,
+  .bc-holdings-host .build-skill-header :is(h3, h4) {
+    font-size: .88rem;
+    line-height: 1.3;
+  }
+  .bc-card-stack :is(.build-purpose, .build-description, .build-effects, .build-skill-copy-preview),
+  .bc-holdings-host :is(.build-purpose, .build-description, .build-effects) {
+    font-size: .78rem;
+    line-height: 1.5;
+  }
+  .bc-holdings-host .build-equipment-slot-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bc-holdings-host .build-equipment-map {
+    padding: .48rem .46rem;
+  }
+  .bc-tabs-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .bc-tabs-tools {
+    margin-inline-start: 0;
+    justify-content: flex-end;
+  }
+  .bc-tabs {
+    inline-size: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .2rem;
+  }
+  .bc-page button.bc-tab {
+    justify-content: center;
+    padding: .36rem .28rem;
+    font-size: .78rem;
+    gap: .2rem;
+  }
+  .bc-page button.bc-tab small {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .bc-hero { padding: .82rem .95rem; }
+  .bc-panel { padding: .72rem .62rem; }
+  .bc-bf-row {
+    grid-template-columns: minmax(0, 1fr) minmax(66px, 84px) minmax(0, 1fr);
+    gap: .36rem;
+    padding: .24rem .12rem;
+  }
+  .bc-bf-wing { gap: .28rem; }
+  .bc-bf-wing--left { grid-template-columns: minmax(2rem, auto) minmax(0, 1fr); }
+  .bc-bf-wing--right { grid-template-columns: minmax(0, 1fr) minmax(2rem, auto); }
+  .bc-bf-val { font-size: .78rem; }
+  .bc-bf-axis { padding: .12rem .34rem; font-size: .72rem; }
+  .bc-res-axis span:last-child { display: none; }
+}
+
+.bc-compare-tray {
+  z-index: 66;
+}
+.bc-page .build-compare-pick-btn {
+  margin-inline-start: auto;
+}
+.bc-page .build-skill-header .build-compliance-badge + .build-compare-pick-btn,
+.bc-page .build-skill-header .build-change-badge + .build-compare-pick-btn,
+.bc-page .build-skill-header .build-card-view-toggle + .build-compare-pick-btn {
+  margin-inline-start: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bc-picker-popover,
+  .bc-spinner,
+  .bc-bf-fill,
+  .bc-portrait img,
+  .bc-chevron {
+    animation: none;
+    transition: none;
+  }
+}

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 980" preserveAspectRatio="xMidYMid slice">
+  <g fill="none" stroke="currentColor">
+    <g stroke-width="1.1">
+      <path d="M-132 532C207 212 737 128 1282 352c124 51 219 117 267 185"/>
+      <path d="M-89 731C218 994 938 869 1478 316"/>
+      <path d="M-58 187C339 480 858 565 1495 342"/>
+      <path d="M68 1016C298 699 772 488 1427 510"/>
+    </g>
+    <g transform="translate(1123 334)">
+      <circle r="378" stroke-width="1.15"/>
+      <circle r="363" stroke-width="1" opacity=".65"/>
+      <circle r="354" stroke-dasharray="1.1 14.35" stroke-width="6" opacity=".8"/>
+      <circle r="335" stroke-dasharray="1 42.85" stroke-width="13" opacity=".65"/>
+      <circle r="320" stroke-width="1" opacity=".85"/>
+      <circle r="286" stroke-width="1" opacity=".55"/>
+      <path d="M-363 0h37m652 0h37M0-363v37m0 652v37M-257-257l24 24m466 466 24 24m-514 0 24-24m466-466 24-24" stroke-width="1.25"/>
+      <path d="M-26 0 0-26 26 0 0 26ZM0-47v94m-47-47h94" stroke-width="1"/>
+    </g>
+    <g transform="translate(138 802)" opacity=".65">
+      <circle r="182" stroke-width="1"/>
+      <circle r="166" stroke-dasharray="1 12" stroke-width="7"/>
+      <circle r="150" stroke-width=".9"/>
+    </g>
+  </g>
+  <g fill="currentColor">
+    <path d="M295 94q0 13 14 14-14 1-14 14 0-13-14-14 14-1 14-14Z"/>
+    <path d="M654 367q0 13 14 14-14 1-14 14 0-13-14-14 14-1 14-14Z"/>
+    <path d="M980 185q0 13 14 14-14 1-14 14 0-13-14-14 14-1 14-14Z"/>
+    <path d="M1236 678q0 13 14 14-14 1-14 14 0-13-14-14 14-1 14-14Z"/>
+  </g>
+</svg>
