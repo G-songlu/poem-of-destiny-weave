@@ -805,7 +805,30 @@ async function ensureStudioSession() {
   } catch {
     studioSession = { isRemote: false, readOnly: false };
   }
+  window.StudioMemory?.syncRemoteIndicators?.(studioSession);
   return studioSession;
+}
+
+const REMOTE_READONLY_HINT_VIEWS = new Set([
+  "expansions", "workshop", "events", "era-legacy", "lorebook-sim", "consistency-lab", "merge", "rehearsal",
+]);
+
+function mountRemoteReadonlyBar(container, activeView) {
+  if (!container || !studioSession?.isRemote) return;
+  if (!REMOTE_READONLY_HINT_VIEWS.has(activeView)) return;
+  if (container.querySelector("[data-studio-remote-readonly-bar]")) return;
+  const bar = document.createElement("aside");
+  bar.className = "studio-remote-readonly-bar";
+  bar.dataset.studioRemoteReadonlyBar = activeView;
+  bar.setAttribute("role", "note");
+  const modeText = studioSession.readOnly === false ? "手机轻写已开放" : "手机只读阅览中";
+  bar.innerHTML = `<span>${modeText} · 本页编辑、保存与导出请在电脑端操作。</span><a href="/?view=remote-memory&amp;tab=remote">查看手机权限 ›</a>`;
+  const heading = container.querySelector(".page-heading, .studio-banner");
+  if (heading && heading.parentNode === container) {
+    heading.insertAdjacentElement("afterend", bar);
+  } else {
+    container.prepend(bar);
+  }
 }
 
 async function fetchWorldlines(params = {}, signal) {
@@ -4924,6 +4947,7 @@ async function runStudioHooks() {
     else if (view === "merge") await renderWorkshopUpdates();
     else await renderCatalog();
     if (typeof StudioControls !== "undefined") StudioControls.enhanceSelects(main);
+    mountRemoteReadonlyBar(main, view);
     const ctx = _studioExt.getContext();
     await runStudioHooks();
     const host = typeof window !== "undefined" ? window : globalThis;

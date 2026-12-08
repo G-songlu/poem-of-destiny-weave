@@ -106,9 +106,17 @@
         const rumor = kind === "rumor";
         const importButton = !remote && !rumor && detail.discussion_preview?.available && detail.discussion_preview.count
           ? deepButton("discussion-open", "从已装数据库的讨论表导入", "adopt") : "";
+        const remoteNote = remote
+          ? (rumor
+            ? (locked
+              ? '<p class="rm-remote-notice" role="status"><span>手机当前为只读阅览，在电脑端顶栏手机图标关闭「只读阅览锁」并刷新后即可切换风闻状态。</span><a href="/?view=remote-memory&amp;tab=remote">查看手机权限 ›</a></p>'
+              : "")
+            : '<p class="rm-remote-notice" role="note"><span>决策台账仅限电脑端新增或更改状态，手机端供随身查阅。</span><a href="/?view=remote-memory&amp;tab=remote">查看手机权限 ›</a></p>')
+          : "";
         return `<section class="pro-deep-section" data-journal="${kind}"><header class="pro-deep-head">
           <div class="pro-deep-title">${proIcon(cfg.icon, 22)}<h2>${cfg.title}</h2><small>${rows.length} 条</small></div>
           <div class="pro-deep-actions">${remote ? "" : deepButton("deep-new", "新增" + cfg.singular, "quill", kind)}</div></header>
+          ${remoteNote}
           ${rows.length ? rows.map(row => {
             const current = row[cfg.key];
             const meta = rumor ? [row.tone_or_region, VISIBILITY_META[row.visibility]?.short].filter(Boolean).join(" · ") : row.source;

@@ -8,9 +8,48 @@
       const response = await fetch("/api/studio/remote-session", {cache: "no-store"});
       if (!response.ok) return {isRemote: !local, readOnly: !local};
       const data = await response.json();
-      return {isRemote: Boolean(data?.isRemote), readOnly: Boolean(data?.readOnly)};
+      const session = {isRemote: Boolean(data?.isRemote), readOnly: Boolean(data?.readOnly)};
+      syncRemoteIndicators(session);
+      return session;
     } catch {
-      return {isRemote: !local, readOnly: !local};
+      const fallback = {isRemote: !local, readOnly: !local};
+      syncRemoteIndicators(fallback);
+      return fallback;
+    }
+  }
+  function syncRemoteIndicators(session) {
+    if (typeof document === "undefined") return;
+    const isRemote = Boolean(session?.isRemote);
+    const readOnly = session?.readOnly !== false;
+    const rootEl = document.documentElement;
+    if (!isRemote) {
+      rootEl.removeAttribute("data-remote-session");
+      document.querySelectorAll(".remote-shortcut").forEach(el => {
+        el.removeAttribute("data-remote-state");
+      });
+      document.querySelectorAll("[data-rm-nav-pill]").forEach(el => el.remove());
+      return;
+    }
+    const mode = readOnly ? "readonly" : "writable";
+    const label = readOnly ? "只读阅览" : "轻写已开放";
+    rootEl.setAttribute("data-remote-session", mode);
+    document.querySelectorAll(".remote-shortcut").forEach(el => {
+      el.setAttribute("data-remote-state", mode);
+      el.setAttribute("title", `手机随身阅读 · 当前：${label}`);
+      el.setAttribute("aria-label", `手机随身阅读（当前：${label}）`);
+    });
+    const footer = document.querySelector(".mobile-nav-footer");
+    if (footer) {
+      let pill = footer.querySelector("[data-rm-nav-pill]");
+      if (!pill) {
+        pill = document.createElement("a");
+        pill.className = "rm-nav-mode-pill";
+        pill.dataset.rmNavPill = "";
+        pill.href = "/?view=remote-memory&tab=remote";
+        footer.append(pill);
+      }
+      pill.dataset.mode = mode;
+      pill.innerHTML = `<i></i><span>${readOnly ? "手机 · 只读阅览" : "手机 · 轻写已开放"}</span>`;
     }
   }
   const fmtTime = seconds => seconds ? new Date(seconds * 1000).toLocaleTimeString("zh-CN", {hour:"2-digit",minute:"2-digit",hour12:false}) : "—";
@@ -70,11 +109,94 @@
       statusTimer = setTimeout(() => { status.textContent = ""; }, 3200);
     };
     try {
-      if ((await getRemoteSession()).isRemote) { root.innerHTML = '<p class="rm-card">请在电脑的命定织谱管理手机配对和连接。</p>'; return; }
+      const session = await getRemoteSession();
+      if (session.isRemote) {
+        await renderPhoneSessionCard(root, {esc, icon, message, initialSession: session});
+        return;
+      }
       await remote(root, {api, esc, icon, message});
     } catch (error) {
       root.innerHTML = `<div class="rm-card"><p role="alert">${esc(error.message)}</p><a class="studio-action" href="/?view=remote-memory&amp;tab=remote">${icon("history",16)}重新读取</a></div>`;
     }
+  }
+
+  async function renderPhoneSessionCard(root, {esc, icon, message, initialSession}) {
+    let session = initialSession || await getRemoteSession();
+    function draw() {
+      const writable = session.readOnly === false;
+      const entries = [
+        {
+          icon: icon("spark", 18),
+          title: "记一条灵感",
+          desc: "打开灵感抽屉并直接弹出随手便笺框，收存机制脑洞或人设片段。",
+          href: "/?view=lineage&tab=drawer&quickAdd=1",
+          cta: "立即去记",
+        },
+        {
+          icon: icon("compass", 18),
+          title: "拨动风闻状态",
+          desc: "在主控档案的慢燃风闻池中切换风闻阶段（决策台账仅限电脑端修改）。",
+          href: "/?view=protagonist",
+          cta: "前往主控档案",
+        },
+        {
+          icon: icon("feather", 18),
+          title: "管理个人长期偏好",
+          desc: "增改删个人长期偏好与避雷事项，或启停偏好池总开关。",
+          href: "/?view=preferences",
+          cta: "前往创作准则",
+        },
+      ];
+      root.innerHTML = `<div class="rm-phone-status-wrap">
+        <section class="rm-card rm-phone-status-card" data-phone-mode="${writable ? "writable" : "readonly"}">
+          ${title(phoneIcon(21), "当前手机权限状态", badge(writable ? "轻写已开放" : "只读阅览中", writable))}
+          <p class="rm-phone-status-desc">${writable
+            ? "电脑端已关闭「只读阅览锁」，现在可直接在手机使用以下 3 项轻操作；其余重编辑、导入导出与更新仍受保护、仅限电脑端操作。"
+            : "当前处于「只读阅览」模式，可自由翻阅全站角色、主控、事件、战报与扩展。如需记灵感、拨风闻或改偏好，请先在电脑端解锁。"}</p>
+          <div class="rm-phone-guide-box">
+            <strong>如何切换手机权限？</strong>
+            <p>在电脑端打开命定织谱，点击顶栏右侧的<strong>手机图标</strong>进入「手机随身阅读」，在右侧「访问权限」中关闭或开启<strong>「只读阅览锁」</strong>，再点下方按钮刷新即可生效。</p>
+            <div class="rm-phone-guide-actions">
+              <button type="button" class="studio-action" data-rm-refresh-session>${icon("history", 15)}刷新权限状态</button>
+            </div>
+          </div>
+          <div class="rm-phone-actions" aria-label="手机轻写功能入口">
+            ${entries.map(item => writable
+              ? `<a class="rm-phone-action" href="${esc(item.href)}">
+                  <span class="rm-phone-action-icon">${item.icon}</span>
+                  <div class="rm-phone-action-copy">
+                    <h3>${esc(item.title)}</h3>
+                    <p>${esc(item.desc)}</p>
+                  </div>
+                  <span class="rm-phone-action-cta">${esc(item.cta)} ›</span>
+                </a>`
+              : `<div class="rm-phone-action is-locked" aria-disabled="true">
+                  <span class="rm-phone-action-icon">${item.icon}</span>
+                  <div class="rm-phone-action-copy">
+                    <h3>${esc(item.title)}</h3>
+                    <p>${esc(item.desc)}</p>
+                  </div>
+                  <span class="rm-phone-action-lock">关锁后可用</span>
+                </div>`).join("")}
+          </div>
+          <p class="rm-phone-footnote">配对码刷新、已连设备管理与断开局域网服务请在电脑端操作。</p>
+        </section>
+      </div>`;
+    }
+    draw();
+    root.addEventListener("click", async event => {
+      const btn = event.target.closest("[data-rm-refresh-session]");
+      if (!btn || btn.disabled) return;
+      btn.disabled = true;
+      try {
+        session = await getRemoteSession();
+        draw();
+        message(session.readOnly === false ? "已同步：当前已开放手机轻写。" : "已同步：当前仍为只读阅览模式。");
+      } catch {
+        btn.disabled = false;
+        message("刷新权限状态失败，请稍后重试。");
+      }
+    });
   }
 
   async function remote(root, {api, esc, icon, message}) {
@@ -504,7 +626,7 @@
          ${canEdit ? "" : "disabled"}><i></i></button></div></header>
       <p>开启后，池内每一条偏好和避雷事项都会用于后续创作。平时在聊天中提及的长期口味与避雷，助手会自动按需记入此池；也可在此手动增改。</p>
       <p class="rm-pool-priority">单项目豁免 <span aria-hidden="true">›</span><span class="sr-only"> 优先于 </span>个人长期偏好池 <span aria-hidden="true">›</span><span class="sr-only"> 优先于 </span>系统内置通用准则</p>
-      ${canEdit ? action("add", icon("plus",16)+"添加偏好") : "<p>手机当前为只读阅览。可以在电脑上关闭只读阅览锁。</p>"}
+      ${canEdit ? action("add", icon("plus",16)+"添加偏好") : '<p class="rm-remote-notice">手机当前为只读阅览。在电脑端点击顶栏手机图标，关闭「只读阅览锁」后刷新即可编辑。<a href="/?view=remote-memory&amp;tab=remote">查看手机权限 ›</a></p>'}
       <div data-rm-preferences></div><div data-rm-summary></div></section>`;
     const prefList = root.querySelector("[data-rm-preferences]");
     const toggle = root.querySelector('[data-rm-action="toggle-pool"]');
@@ -680,6 +802,6 @@
     });
   }
   StudioExtensions.registerView("remote-memory",mount);
-  window.StudioMemory = {inbox, memory, getRemoteSession};
+  window.StudioMemory = {inbox, memory, getRemoteSession, syncRemoteIndicators};
   StudioExtensions.onAfterRender(reader);
 })();

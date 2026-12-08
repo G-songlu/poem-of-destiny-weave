@@ -1060,9 +1060,23 @@
     }
   }
 
+  function isRemoteHost() {
+    if (typeof location === "undefined") return false;
+    return !["localhost", "127.0.0.1", "[::1]", ""].includes(location.hostname);
+  }
+
   function renderUpdateContainer(container) {
     if (!container || !container.isConnected) return;
     ensureSelfUpdateStyle();
+    if (isRemoteHost()) {
+      container.innerHTML = `<section class="studio-self-update" aria-label="版本与更新">
+        <div class="studio-self-update-head">
+          <div class="studio-self-update-title"><h3>版本与更新</h3></div>
+        </div>
+        <p class="studio-self-update-meta">当前为手机随身阅读连接，版本检查与一键原地升级仅限在电脑端操作。</p>
+      </section>`;
+      return;
+    }
     const st = selfUpdateState.status;
     if (!st) {
       container.innerHTML = `<section class="studio-self-update" aria-label="版本与更新"><p class="studio-self-update-meta">正在读取当前版本信息…</p></section>`;
@@ -1142,6 +1156,10 @@
     if (!target) return;
     ensureSelfUpdateStyle();
     selfUpdateState.containers.add(target);
+    if (isRemoteHost()) {
+      renderUpdateContainer(target);
+      return;
+    }
     bindUpdateContainerEvents(target);
     renderUpdateContainer(target);
     fetchStatus().catch(() => {});
@@ -1151,6 +1169,7 @@
     if (selfUpdateState.badgeInitialized || typeof window === "undefined") return;
     selfUpdateState.badgeInitialized = true;
     ensureSelfUpdateStyle();
+    if (isRemoteHost()) return;
     window.setTimeout(async () => {
       try {
         const status = await fetchStatus();

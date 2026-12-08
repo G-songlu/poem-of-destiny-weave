@@ -2330,15 +2330,21 @@
       const kindMap = activeBucket === "combat" ? combatKinds : personaKinds;
       const availableKinds = [...new Set(currentList.map(it => it.kind))].filter(k => Object.hasOwn(kindMap, k));
 
+      const isRemoteReadOnly = Boolean(remote?.isRemote && remote.readOnly !== false);
       content.innerHTML = `<header class="ld-section-head">
           <div>
             <h2>${icon("feather")}灵感抽屉</h2>
             <p>跨角色灵感收纳柜与跨阶折算台：先随手记下机制脑洞与人设片段，既可一键以此新建角色档，也可请助手细化为正式构筑卡后折算借用。</p>
           </div>
           <div class="ld-actions">
-            <button type="button" class="studio-action ld-primary" data-action="free-add">${icon("spark")}+ 记一条灵感</button>
+            ${isRemoteReadOnly
+              ? `<a class="studio-action" href="/?view=remote-memory&amp;tab=remote">${icon("phone")}手机只读中 · 查看解锁方式</a>`
+              : `<button type="button" class="studio-action ld-primary" data-action="free-add">${icon("spark")}+ 记一条灵感</button>`}
           </div>
         </header>
+        ${isRemoteReadOnly
+          ? `<p class="rm-remote-notice" role="status"><span>手机当前为只读阅览，在电脑端顶栏手机图标关闭「只读阅览锁」并刷新后即可记灵感。</span><a href="/?view=remote-memory&amp;tab=remote">查看手机权限 ›</a></p>`
+          : ""}
         <div class="ld-tabs" role="tablist" aria-label="灵感抽屉分区">
           <button type="button" role="tab" data-bucket-tab="combat" aria-selected="${activeBucket === "combat"}" aria-pressed="${activeBucket === "combat"}">${icon("crest")}战斗机制灵感 <small>(${combatItems.length})</small></button>
           <button type="button" role="tab" data-bucket-tab="persona" aria-selected="${activeBucket === "persona"}" aria-pressed="${activeBucket === "persona"}">${icon("feather")}人设与设定片段 <small>(${personaItems.length})</small></button>
@@ -2386,9 +2392,13 @@
           </article>`;
         }).join("") : `<p class="ld-empty">${currentList.length
             ? "当前筛选条件下没有匹配的灵感。"
-            : (activeBucket === "combat"
-              ? "战斗机制灵感区还是空的。点上方「+ 记一条灵感」随手记下脑洞，或点击任意构筑卡右上角的星标微收藏。"
-              : "人设与设定片段区还是空的。点上方「+ 记一条灵感」随手收存台词、性格反差或剧情点子。")}</p>`}</div>`;
+            : (isRemoteReadOnly
+              ? (activeBucket === "combat"
+                ? "战斗机制灵感区还是空的。在电脑端关闭「只读阅览锁」并刷新后，即可在手机随手记下脑洞。"
+                : "人设与设定片段区还是空的。在电脑端关闭「只读阅览锁」并刷新后，即可在手机随手收存台词或剧情点子。")
+              : (activeBucket === "combat"
+                ? "战斗机制灵感区还是空的。点上方「+ 记一条灵感」随手记下脑洞，或点击任意构筑卡右上角的星标微收藏。"
+                : "人设与设定片段区还是空的。点上方「+ 记一条灵感」随手收存台词、性格反差或剧情点子。"))}</p>`}</div>`;
 
       const byId = new Map(visible.map(it => [it.id, it]));
       content.querySelectorAll("[data-memo-markdown]").forEach(node => {
@@ -2499,6 +2509,14 @@
     });
     await watcher?.ready;
     await refresh();
+    if (context.route.get("quickAdd") === "1" && (!remote?.isRemote || remote.readOnly === false)) {
+      try {
+        const cleanUrl = new URL(location.href);
+        cleanUrl.searchParams.delete("quickAdd");
+        history.replaceState(null, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+      } catch { /* ignore history errors */ }
+      openFreeAddModal(activeBucket, refresh);
+    }
   }
 
   StudioExtensions.registerView("lineage", mountDrawer);
