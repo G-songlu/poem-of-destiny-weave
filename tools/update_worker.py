@@ -65,6 +65,11 @@ PROTECTED_BLACKLIST_DIRS: frozenset[str] = frozenset({
     "tests",
 })
 _SKILL_NAME = "mingding-dlc-studio"
+_NO_WINDOW_KWARGS: dict[str, Any] = (
+    {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)}
+    if os.name == "nt"
+    else {}
+)
 
 
 def _utc_now_iso() -> str:
@@ -272,6 +277,7 @@ def _sync_hosts_standalone(project_root: Path, home_dir: Path | None) -> dict[st
                         timeout=10,
                         encoding="utf-8",
                         errors="replace",
+                        **_NO_WINDOW_KWARGS,
                     )
                     if completed.returncode == 0:
                         dsh_refreshed = True

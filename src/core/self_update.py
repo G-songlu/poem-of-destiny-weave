@@ -80,6 +80,11 @@ _JOB_FILENAME = "self_update_job.json"
 _SKILL_NAME = "mingding-dlc-studio"
 _MAX_RELEASE_NOTES_CHARS = 2400
 _SHA256_RE = re.compile(r"\b([0-9a-fA-F]{64})\b")
+_NO_WINDOW_KWARGS: dict[str, Any] = (
+    {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)}
+    if os.name == "nt"
+    else {}
+)
 
 
 def _utc_now_iso() -> str:
@@ -224,6 +229,7 @@ def detect_install_mode(project_root: Path | None = None) -> dict[str, Any]:
             timeout=3,
             encoding="utf-8",
             errors="replace",
+            **_NO_WINDOW_KWARGS,
         )
     except (FileNotFoundError, OSError, subprocess.TimeoutExpired):
         return {
@@ -589,6 +595,7 @@ def sync_installed_host_skills(
                         timeout=10,
                         encoding="utf-8",
                         errors="replace",
+                        **_NO_WINDOW_KWARGS,
                     )
                     if completed.returncode == 0:
                         dsh_sidebar_refreshed = True
@@ -772,6 +779,7 @@ def apply_update(
                 timeout=30,
                 encoding="utf-8",
                 errors="replace",
+                **_NO_WINDOW_KWARGS,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
             _atomic_write_json(status_file, {
