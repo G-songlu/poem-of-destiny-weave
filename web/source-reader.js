@@ -1197,7 +1197,7 @@
     loadPortraitCandidates(img, fallback && fallback !== primaryURL ? [primaryURL, fallback] : [primaryURL], onFailure);
   }
 
-  // 1.7.8 头像保留竖图上部，横图居中。大图和副页标题头像共用同一裁切。
+  // 头像保留竖图上部，横图居中。大图和副页标题头像共用同一裁切。
   function loadCharacterPortrait(frame, urls, alt, { failed, loaded, eager = false } = {}) {
     const img = element(frame, "img");
     img.alt = alt;
@@ -2126,6 +2126,85 @@
     }
   }
 
+  // 严格遵循《更复杂与全面的战斗协议》《角色辅助指导》五维动机性格码定义。
+  const PERSONALITY_DIMENSIONS = Object.freeze([
+    { key: "relation", title: "关系动机", map: { Rc: "汲取型", Rr: "确认型", Rh: "庇护型", Rf: "给予型" } },
+    { key: "emotion", title: "情绪定位", map: { Eu: "涌流型", Ed: "信标型", Et: "调控型", Ep: "私域型" } },
+    { key: "action", title: "行动触发", map: { Ap: "迫动型", Ac: "应动型", Ai: "念动型", Aw: "蓄动型" } },
+    { key: "conflict", title: "冲突核心", map: { Cp: "护则型", Cr: "护系型", Ct: "护己型", Cm: "护局型" } },
+    { key: "meaning", title: "意义安置", map: { Pf: "锚泊型", Pw: "编织型", Pv: "游牧型", Ps: "散逸型" } },
+  ]);
+  const PERSONALITY_STABILITY = Object.freeze({ Sk: "固核型", Sm: "塑核型", Sf: "流核型" });
+  const PERSONALITY_CODE_RE = /\b(R[crhf])(E[udtp])(A[pciw])(C[prtm])(P[fwvs])\s*[-–—]\s*(S[kmf])\b/;
+
+  function parsePersonalityCode(input) {
+    if (typeof window.MingdingBuild?.parsePersonalityCode === "function") {
+      return window.MingdingBuild.parsePersonalityCode(input);
+    }
+    const raw = typeof input === "string" ? input.trim() : "";
+    if (!raw) return null;
+    const hit = PERSONALITY_CODE_RE.exec(raw);
+    if (!hit) return null;
+    const [, r, e, a, c, p, s] = hit;
+    const tokens = [r, e, a, c, p];
+    const dimensions = PERSONALITY_DIMENSIONS.map((dim, idx) => {
+      const code = tokens[idx];
+      const full = dim.map[code] || "";
+      return { key: dim.key, title: dim.title, code, label: full, short: full.replace(/型$/u, "") };
+    });
+    const stabFull = PERSONALITY_STABILITY[s] || "";
+    const stability = { code: s, label: stabFull, short: stabFull.replace(/型$/u, "") };
+    const code = `${r}${e}${a}${c}${p}-${s}`;
+    const shortSummary = `${dimensions.map(d => d.short).join(" / ")} · ${stability.short}`;
+    const fullSummary = `${dimensions.map(d => `${d.title}：${d.label}`).join("；")}；稳定性：${stability.label}`;
+    return { code, dimensions, stability, shortSummary, fullSummary };
+  }
+
+  function extractCharacterPersonality(panel, facts) {
+    const candidates = [
+      facts?.personalityCode,
+      facts?.personality_code,
+      panel?.personalityCode,
+      panel?.personality_code,
+      facts?.build?.personalityCode,
+      facts?.build?.personality_code,
+      facts?.build?.plans?.[0]?.personalityCode,
+      facts?.build?.plans?.[0]?.personality_code,
+      facts?.personality,
+      facts?.["性格码"],
+      facts?.quote,
+    ];
+    for (const item of facts?.identity || []) {
+      candidates.push(valueText(item?.value), item?.text);
+    }
+    for (const item of facts?.profile || []) {
+      candidates.push(item?.text, valueText(item?.value));
+    }
+    for (const candidate of candidates) {
+      const parsed = parsePersonalityCode(candidate);
+      if (parsed) return parsed;
+    }
+    return null;
+  }
+
+  function renderCharacterPersonality(parent, rawOrParsed) {
+    const parsed = rawOrParsed && typeof rawOrParsed === "object" && rawOrParsed.code && rawOrParsed.shortSummary
+      ? rawOrParsed
+      : parsePersonalityCode(rawOrParsed);
+    if (!parsed) return null;
+    const box = classed(parent, "div", "build-personality-badge character-personality-badge");
+    box.dataset.personalityCode = parsed.code;
+    box.title = parsed.fullSummary;
+    box.setAttribute("aria-label", `性格码 ${parsed.code}：${parsed.shortSummary}`);
+    classed(box, "span", "build-personality-label").textContent = "性格码";
+    classed(box, "code", "build-personality-code").textContent = parsed.code;
+    const sep = classed(box, "span", "build-personality-sep");
+    sep.setAttribute("aria-hidden", "true");
+    sep.textContent = "·";
+    classed(box, "span", "build-personality-summary").textContent = parsed.shortSummary;
+    return box;
+  }
+
   function renderCharacterOverview(container, panel, { id, facts }, options = {}) {
     const sheet = classed(container, "div", "character-sheet");
     const targetKey = options?.targetKey || panel?.sourceRef || panel?.source?.refId || "";
@@ -2188,6 +2267,8 @@
     }
 
     addFacts(content, facts.identity, "character-identity", "身份与状态");
+    const personality = extractCharacterPersonality(panel, facts);
+    if (personality) renderCharacterPersonality(content, personality);
     if (facts.quote?.trim()) {
       const quote = classed(content, "blockquote", "character-quote");
       classed(quote, "p", "character-detail-label").textContent = id === "save" ? "心里话" : "登场原话";
@@ -2228,6 +2309,11 @@
       });
     }
     let target;
+    let profilePersonality = null;
+    for (const item of profile) {
+      if (!profilePersonality) profilePersonality = parsePersonalityCode(item?.text);
+    }
+    if (profilePersonality) renderCharacterPersonality(contents, profilePersonality);
     for (const item of profile) {
       const section = classed(contents, "section", "character-profile-section");
       const title = element(section, "h2");
@@ -2283,5 +2369,6 @@
     applyChangedSections, focusHeading, openRequestedSection,
     verifiedCharacterPanel, hasCharacterFacts, shownCharacterEdition, characterReadingLinks, characterReadingRequest, renderCharacterOverview,
     renderCharacterHeadingPortrait, loadPortraitImage, bindSourceNavigation, skillFor, renderCharacterSkills, characterProfileField,
-    renderCharacterProfile, renderCharacterAttributes, renderCharacterResources, renderRadarSvg, openPortraitManager, openPortraitViewer });
+    renderCharacterProfile, renderCharacterAttributes, renderCharacterResources, renderRadarSvg, openPortraitManager, openPortraitViewer,
+    parsePersonalityCode, renderCharacterPersonality });
 })();

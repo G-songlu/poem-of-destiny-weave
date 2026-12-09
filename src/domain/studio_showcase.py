@@ -662,13 +662,15 @@ _RAW_SIDE = re.compile(r"[【\[［]\s*(蓝方|藍方|红方|紅方)\s*[】\]］]
 
 
 def _raw_battle_participants(action: str) -> tuple[list[str], list[list[str]] | None]:
-    # Use the named sides and position axis in the 1.7.8 protocol's action rows.
+    # Use the named sides and position axis in the 1D/2D combat protocol's action rows.
     names = re.findall(r"(?:^|[|｜])\s*(?:攻方|守方|受方|单位|單位)\s*[:：]\s*([^|｜\r\n]+)", action, re.M)
     sides = [set(), set()]
     for axis in re.findall(r"(?:^|[|｜])\s*位置轴\s*[:：]\s*([^|｜\r\n]+)", action, re.M):
         for unit in re.split(r"\s*(?:[—–]+|→|->)\s*", axis):
             if re.search(r"[（(]\s*位置", unit):
-                units = re.split(r"[、/／]", re.split(r"[（(]", unit, maxsplit=1)[0])
+                head = re.split(r"[（(]\s*位置", unit, maxsplit=1)[0]
+                head = re.sub(r"[（(]\s*(?:MC\s*[=＝]\s*\d+(?:\.\d+)?|\d+\s*/\s*\d+)\s*[)）]", "", head, flags=re.I)
+                units = re.split(r"[、/／]", head)
                 names.extend(units)
                 side = None
                 for name in units:

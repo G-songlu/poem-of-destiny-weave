@@ -400,14 +400,14 @@ def preflight_workshop_submission(
                 "检测到破坏旧档的整包覆写初始化逻辑",
                 str(risk.get("reason") or "存在不安全的旧档覆写逻辑。"),
                 entry=ename,
-                suggestion="改用 `stat_data.系统初始化记录.<key>` 幂等标记 + `mergeMissing` 仅补缺不覆盖，绝不写空对象 `{}` 覆写背包。",
+                suggestion="改用 `stat_data.事件._角色初始化.<key>` 幂等标记配合 `setMessageVar(..., { scope: 'message', index: message_id, noCache: true })` 与 `mergeMissing` 仅补缺不覆盖，绝不写空对象 `{}` 覆写背包。",
             ))
             startup_risks_found.append({"entry": ename, "kind": rkind, "paths": risk.get("paths")})
 
         # 检测强制 setvar / setMessageVar 覆盖主角核心变量或整棵系统状态树
         has_idempotent_guard = bool(
             re.search(
-                r"mergeMissing|系统初始化记录|alreadyInitialized|initKey|initToken|首次校准|Object\.assign\s*\(\s*\{\}",
+                r"mergeMissing|_角色初始化|系统初始化记录|alreadyInitialized|initKey|initToken|首次校准|Object\.assign\s*\(\s*\{\}",
                 clean_content,
             )
         )
@@ -443,9 +443,9 @@ def preflight_workshop_submission(
                 "SUB-INIT-UNSAFE-OVERWRITE",
                 "startup_pollution",
                 "检测到缺少幂等合并保护的 `setvar` 整块写入",
-                f"直接向 `{', '.join(unsafe_rel_overwrites[:4])}` 写入且未检测到 `mergeMissing` / `系统初始化记录` 幂等保护，反复触发或中途更新可能覆盖已有成长数据。",
+                f"直接向 `{', '.join(unsafe_rel_overwrites[:4])}` 写入且未检测到 `mergeMissing` / `_角色初始化` 幂等保护，反复触发或中途更新可能覆盖已有成长数据。",
                 entry=ename,
-                suggestion="改用 `stat_data.系统初始化记录.<key>` 一次性标记并配合 `mergeMissing` 仅补缺不覆盖。",
+                suggestion="改用 `stat_data.事件._角色初始化.<key>` 一次性标记配合 `setMessageVar(..., { scope: 'message', index: message_id, noCache: true })` 与 `mergeMissing` 仅补缺不覆盖。",
             ))
             startup_risks_found.append({"entry": ename, "kind": "unguarded_setvar_overwrite", "paths": unsafe_rel_overwrites[:4]})
 

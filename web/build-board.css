@@ -4013,22 +4013,22 @@ dialog.studio-glass-dialog.build-review-dialog:not([open]) {
 }
 .build-rail-micro-protocol {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: .3rem;
   min-inline-size: 0;
   color: var(--build-muted);
-  font: 550 .71rem/1.25 var(--destiny-body, system-ui, sans-serif);
+  font: 550 .71rem/1.35 var(--destiny-body, system-ui, sans-serif);
 }
 .build-rail-micro-protocol > .build-protocol-dot {
+  flex: none;
   inline-size: 5px;
   block-size: 5px;
   box-shadow: none;
 }
 .build-rail-micro-protocol > span:last-child {
   min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* 宽小窗内左栏紧凑纵向密度：1440x900 首屏零滚动完整露出全部视角、5 大子分区与合规胶囊 */
@@ -4257,4 +4257,174 @@ dialog.studio-glass-dialog.build-review-dialog:not([open]) {
     inset 3px 0 0 color-mix(in srgb, var(--destiny-gold, #8c602a) 22%, transparent),
     0 0 0 1px color-mix(in srgb, var(--destiny-gold-line, #8c602a) 38%, transparent);
   background: color-mix(in srgb, var(--destiny-gold, #8c602a) 5%, var(--build-panel));
+}
+
+/* ===== WO-71 v1.3.50 装备拉丁铭文碑铭带 / 技能新徽标 / 五维动机性格码（双世界纯血 · 零塑料框 · 零无限动画） ===== */
+
+/* 装备古典拉丁碑铭带 */
+.build-inscription-band {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .52rem;
+  margin: .38rem 0 .22rem;
+  padding: .46rem .68rem;
+  border-block: 1px solid transparent;
+  border-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--build-gold-line, #9d7c50) 56%, transparent) 18%, color-mix(in srgb, var(--build-gold-line, #9d7c50) 56%, transparent) 82%, transparent) 1;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--build-gold-line, #9d7c50) 6%, transparent) 20%, color-mix(in srgb, var(--build-gold-line, #9d7c50) 6%, transparent) 80%, transparent);
+  min-inline-size: 0;
+}
+.build-inscription-ornament {
+  flex: none;
+  color: color-mix(in srgb, var(--build-gold-line, #9d7c50) 76%, transparent);
+  font-size: .68rem;
+  line-height: 1;
+  user-select: none;
+}
+.build-inscription-text {
+  margin: 0;
+  min-inline-size: 0;
+  text-align: center;
+  font-family: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Times New Roman", var(--destiny-serif, serif);
+  font-style: italic;
+  font-weight: 500;
+  font-size: .86rem;
+  line-height: 1.52;
+  letter-spacing: .02em;
+  color: color-mix(in srgb, var(--build-heading, #573b30) 86%, var(--build-gold, #643f25) 14%);
+  overflow-wrap: anywhere;
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"]) .build-inscription-band {
+  border-image: linear-gradient(90deg, transparent, rgba(226, 189, 122, .38) 18%, rgba(226, 189, 122, .38) 82%, transparent) 1;
+  background: linear-gradient(90deg, transparent, rgba(226, 189, 122, .055) 22%, rgba(226, 189, 122, .055) 78%, transparent);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"]) .build-inscription-ornament {
+  color: rgba(232, 198, 134, .68);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"]) .build-inscription-text {
+  color: #efe1bc;
+  text-shadow: 0 0 12px rgba(226, 189, 122, .16);
+}
+
+/* 技能 v1.3.50 机制特性微章（战阵 / 先手+X / [消耗: 无] 独立子效果） */
+.build-v1350-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem .42rem;
+  margin: .22rem 0 .12rem;
+  min-inline-size: 0;
+}
+.build-v1350-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: .28rem;
+  padding: .12rem .48rem;
+  border: 1px solid color-mix(in srgb, var(--v1350-accent, var(--build-gold-line)) 44%, var(--build-line));
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  background: color-mix(in srgb, var(--v1350-accent, var(--build-gold-line)) 9%, var(--build-panel));
+  color: var(--v1350-accent, var(--build-gold));
+  font: 650 .74rem/1.38 var(--destiny-body);
+  letter-spacing: .01em;
+  max-inline-size: 100%;
+}
+.build-v1350-badge :is(.tag-icon, svg) {
+  display: inline-flex;
+  flex: none;
+  inline-size: 13px;
+  block-size: 13px;
+}
+.build-v1350-badge--formation { --v1350-accent: var(--destiny-amber, #9a6523); }
+.build-v1350-badge--initiative { --v1350-accent: var(--destiny-blue, #2d537f); }
+.build-v1350-badge--free-sub { --v1350-accent: var(--destiny-teal, #27604b); }
+:is(:root[data-theme="night"], :root[data-theme="dark"]) .build-v1350-badge--formation { --v1350-accent: #eab86a; }
+:is(:root[data-theme="night"], :root[data-theme="dark"]) .build-v1350-badge--initiative { --v1350-accent: #9ec5f8; }
+:is(:root[data-theme="night"], :root[data-theme="dark"]) .build-v1350-badge--free-sub { --v1350-accent: #7ad7b6; }
+:is(:root[data-theme="night"], :root[data-theme="dark"]) .build-v1350-badge {
+  background: color-mix(in srgb, var(--v1350-accent) 11%, rgba(14, 19, 38, .66));
+  border-color: color-mix(in srgb, var(--v1350-accent) 38%, rgba(226, 189, 122, .14));
+}
+.dlc-inline--free-sub {
+  border-color: color-mix(in srgb, var(--destiny-teal, #27604b) 44%, var(--build-line));
+  background: color-mix(in srgb, var(--destiny-teal, #27604b) 10%, transparent);
+  color: var(--destiny-teal, #27604b);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"]) .dlc-inline--free-sub {
+  border-color: rgba(122, 215, 182, .38);
+  background: rgba(122, 215, 182, .1);
+  color: #8ee2c3;
+}
+
+/* 角色五维动机性格码典籍徽标（展板 + 概览复用） */
+.build-personality-badge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .2rem .44rem;
+  min-inline-size: 0;
+  margin: .18rem 0 .42rem;
+  padding: .36rem .62rem;
+  border-inline-start: 2px solid color-mix(in srgb, var(--build-gold-line, #9d7c50) 76%, transparent);
+  border-block: 1px solid color-mix(in srgb, var(--build-gold-line, #9d7c50) 20%, transparent);
+  border-inline-end: 1px solid color-mix(in srgb, var(--build-gold-line, #9d7c50) 16%, transparent);
+  border-radius: var(--destiny-radius-ctrl, 2px);
+  background: color-mix(in srgb, var(--build-gold-line, #9d7c50) 5%, var(--build-panel, transparent));
+  color: var(--build-text, var(--destiny-text));
+  font-size: .8rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.build-personality-label {
+  color: var(--build-muted, var(--destiny-muted));
+  font: 650 .73rem/1.4 var(--destiny-body);
+  letter-spacing: .04em;
+}
+.build-personality-code {
+  font-family: var(--destiny-serif, "Noto Serif SC", Georgia, serif);
+  font-weight: 700;
+  font-size: .86rem;
+  letter-spacing: .04em;
+  color: var(--build-gold, var(--destiny-bright));
+  background: transparent;
+  padding: 0;
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"]) .build-personality-code {
+  font-family: var(--destiny-mono, "JetBrains Mono", ui-monospace, monospace);
+  font-size: .8rem;
+  color: #f0d798;
+}
+.build-personality-sep {
+  color: var(--build-gold-line, var(--destiny-gold-line));
+  opacity: .72;
+}
+.build-personality-summary {
+  color: var(--build-heading, var(--destiny-heading));
+  font-family: var(--destiny-serif, "Noto Serif SC", serif);
+  font-size: .8rem;
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"]) .build-personality-badge {
+  border-inline-start-color: rgba(226, 189, 122, .62);
+  border-block-color: rgba(226, 189, 122, .16);
+  border-inline-end-color: rgba(226, 189, 122, .12);
+  background: rgba(16, 22, 44, .54);
+}
+:is(:root[data-theme="night"], :root[data-theme="dark"]) .build-personality-summary {
+  color: #e7decb;
+}
+.character-personality-badge {
+  margin-block: .34rem .48rem;
+}
+@media (max-width: 480px) {
+  .build-inscription-band {
+    padding: .38rem .46rem;
+    gap: .36rem;
+  }
+  .build-inscription-text {
+    font-size: .8rem;
+  }
+  .build-personality-badge {
+    padding: .32rem .5rem;
+    font-size: .76rem;
+  }
 }

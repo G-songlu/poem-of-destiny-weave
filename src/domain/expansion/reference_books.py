@@ -31,27 +31,36 @@ from .directives import (
 from .worldbook_entries import _clean_tag_token
 
 
-# canDLC 核心协议条目分类锚点（核对真实 UID：109519/182309/583937/741753/26/567034/160142/398702/356501/371733/562969/516989/938089）
+# 扩展战斗协议核心条目分类锚点（按条目标题语义动态定位，不硬编码工坊随机 UID）
 CANDLC_CORE_PROTOCOLS: dict[str, dict[str, Any]] = {
     "combat_protocol": {
         "label": "核心战斗协议",
-        "known_uids": (109519, 182309, 567034, 938089),
-        "title_tokens": ("战斗协议概览", "战斗协议", "战前资源推演", "战斗生产规则"),
+        "known_uids": (),
+        "title_tokens": (
+            "战斗协议概览",
+            "战斗协议",
+            "战前资源推演",
+            "战斗生产规则",
+            "二维战场坐标",
+            "[开关][二维战场坐标]",
+        ),
     },
     "core_numbers": {
         "label": "核心数值表与状态规则",
-        "known_uids": (741753, 356501, 371733),
+        "known_uids": (),
         "title_tokens": ("核心数值表", "状态规则", "随机池"),
     },
     "quality_and_generation": {
         "label": "品质效果限定与技能装备生成规则",
-        "known_uids": (583937, 160142, 398702, 516989, 562969),
+        "known_uids": (),
         "title_tokens": (
             "品质效果限定",
             "技能装备道具生成规则",
             "技能装备道具与登神长阶效果多样化规则",
             "角色辅助指导",
             "登神长阶",
+            "铭文规则",
+            "[铭文规则]",
         ),
     },
     "heart_wall": {
@@ -67,7 +76,7 @@ _DIVIDER_COMMENT_RE = re.compile(r"➡️.*(?:开始|结束|起|末)\s*$")
 
 
 # ============================================================================
-# 三、本机官方世界书 & canDLC 冲突扫描器 (`scan_expansion_conflicts`)
+# 三、本机官方世界书与扩展战斗协议冲突扫描器 (`scan_expansion_conflicts`)
 # ============================================================================
 
 
@@ -244,7 +253,7 @@ def _resolve_reference_books(
         ),
         "candlc_framework": (
             candlc_framework if candlc_framework is not None else source_paths.get("candlc_framework"),
-            "canDLC 战斗协议框架",
+            "扩展战斗协议框架",
         ),
         "primary_dlc": (
             primary_dlc if primary_dlc is not None else source_paths.get("primary_dlc"),

@@ -34,7 +34,7 @@
   function pinnedRole(row) {
     const comment = String(row?.comment || "").trim();
     const order = Number(row?.order);
-    if (/[\[［]mvu_update[\]］]/iu.test(comment) || order === 99994) return "mvu_update";
+    if (/[\[［]mvu_update[\]］]/iu.test(comment) || order === 99998 || order === 99994) return "mvu_update";
     if (order === 114514 || /(?:[\]］]入口触发器|配套事件入口)(?:（[^）]*）|\([^)]*\))?\s*$/u.test(comment)) return "entry_trigger";
     if (/(?:[\]］])启用替换(?:（[^）]*）|\([^)]*\))?\s*$/u.test(comment)) return "enable_replace";
     return "";
@@ -50,18 +50,18 @@
     }
     const normalOrders = normals
       .map(r => Number(r.order))
-      .filter(n => Number.isFinite(n) && n !== 99994 && n !== 114514)
+      .filter(n => Number.isFinite(n) && n !== 99998 && n !== 99994 && n !== 114514)
       .sort((a, b) => a - b);
     const controlMax = controls.reduce((m, r) => Math.max(m, Number.isFinite(Number(r.order)) ? Number(r.order) : 1), 0);
     let prevOrder = null;
     normals.forEach((row, idx) => {
       const base = normalOrders[idx] ?? (prevOrder !== null ? prevOrder + 1 : Math.max(100, controlMax + 1));
       let next = prevOrder !== null ? Math.max(base, prevOrder + 1) : base;
-      if (next === 99994 || next === 114514) next += 1;
+      if (next === 99998 || next === 99994 || next === 114514) next += 1;
       row.order = next;
       prevOrder = next;
     });
-    mvus.forEach(row => { row.order = 99994; });
+    mvus.forEach(row => { row.order = 99998; });
     triggers.forEach(row => { row.order = 114514; });
     const ordered = [...controls, ...normals, ...mvus, ...triggers];
     ordered.forEach((row, idx) => { row.displayIndex = idx; });
@@ -750,7 +750,7 @@
         : audit.mode === "batch" ? field("巡检范围",select("scope",{dossiers:"编辑中档案",installed:"现装 DLC"},audit.scope))
         : field("草稿正文",area("draft",audit.draft,7,"粘贴设定或变量更新内容，稍后会自动检查。"));
       return `<div class="ws-grid"><div class="ws-main ws-stack"><section class="ws-card">
-        ${heading("检查条目","crest","对照官方世界书与 canDLC 战斗协议，找出战斗面板、寿元位格与变量写法中值得再看的地方。")}
+        ${heading("检查条目","crest","对照官方世界书与《更复杂与全面的战斗协议》，找出战斗面板、寿元位格与变量写法中值得再看的地方。")}
         ${selector(modes,audit.mode,"mode")}${controls}<div class="ws-actions">${action("audit",audit.mode === "batch" ? "开始批量巡检" : "开始体检","crest",true)}</div></section>
         <div data-results>${auditResults()}</div></div>
         <aside class="ws-aside ws-stack"><section class="ws-card"><div class="ws-kicker">官方世界书《生命层级与社会阶级》</div>
@@ -784,7 +784,7 @@
         pack.summary.trim() ? `扩展简介：「${pack.summary.trim()}」` : "",
       ].filter(Boolean);
       const context = hints.length ? `目前构思线索：${hints.join("；")}。` : "";
-      return `我想构思一份《命定之诗》原生世界书扩展包。${context}请先只读核对官方世界书《世界规则》（uid=60）、《变量更新规则》（uid=7）、《生命层级与社会阶级》（uid=62）与 canDLC 协议，结合现有扩展规范和我一起讨论主题边界、条目拆分方案与防冲突要点；确定方向后再帮我逐条起草并保存到扩展草案。`;
+      return `我想构思一份《命定之诗》原生世界书扩展包。${context}请先只读核对官方世界书《世界规则》（uid=60）、《变量更新规则》（uid=7）、《生命层级与社会阶级》（uid=62）与《更复杂与全面的战斗协议》，结合现有扩展规范和我一起讨论主题边界、条目拆分方案与防冲突要点；确定方向后再帮我逐条起草并保存到扩展草案。`;
     }
     function expansion() {
       const isEmptyDraft = pack.entries.length === 0 && !pack.id;
@@ -857,7 +857,7 @@
         ${drafts.length
           ? `${field("选择草案",draftSelector())}<div class="ws-actions">${action("loadDraft","打开草案","book",false,draftPick?"":"disabled")}${action("deleteDraft","删除草案","trash",false,draftPick?"":"disabled")}${action("newDraft","新建工程","branch")}</div>`
           : `<p class="ws-muted ws-empty-hint">当前还没有保存过的本地草案。点击左侧「保存草案」即可留档。</p><div class="ws-actions">${action("newDraft","新建工程","branch")}</div>`}</section>
-        <section class="ws-card">${heading("本机冲突扫描","crest","核对官方世界书、canDLC 与现装 DLC 中的同名条目和挂接位置。")}
+        <section class="ws-card">${heading("本机冲突扫描","crest","核对官方世界书、扩展战斗协议与现装 DLC 中的同名条目和挂接位置。")}
         <div class="ws-actions">${action("scan","扫描本机冲突","compare",true,tree?"":"disabled")}</div>
         ${s ? `${stats({red:s.summary.critical_count,yellow:s.summary.warning_count,green:s.summary.info_count},["强冲突","需核对","提示"])}
         <h3>启用替换指令预览</h3><pre class="ws-code">${e(s.recommended_directives.suggested_enable_replace_comment)}</pre>
@@ -1964,7 +1964,7 @@
           if(pack.scan.summary.candlc_critical_count){
             draw();
             const detail=pack.scan.findings.filter(f=>f.dimension==="candlc_protocol" && f.severity==="critical").map(f=>pretty(f.detail)).join("；");
-            if(!await confirmChoice(main,"确认覆盖 canDLC 战斗规则",detail,"按扩展规则导出"))return;
+            if(!await confirmChoice(main,"确认覆盖扩展战斗协议核心规则",detail,"按扩展规则导出"))return;
             body.allow_candlc_override=true;
           }
           await download("expansion/export",body,body.name+".json");modal(main,"装回酒馆",StudioPrompt.installSteps());return;

@@ -772,7 +772,7 @@ class StudioService:
         )
         role, filename, _, entry = worldbook_entry(source_ref, source_paths=paths)
         if role == "candlc_framework":
-            raise ValueError("canDLC 战斗协议条目仅供只读引用，请选择具体角色条目。")
+            raise ValueError("《更复杂与全面的战斗协议》条目仅供只读引用，请选择具体角色条目。")
         content = entry.get("content")
         if not isinstance(content, str):
             content = str(content or "")
@@ -1430,7 +1430,7 @@ class StudioService:
                     page = {**build_page(character["name"], saved["build"], review), "saveId": requested_save}
             for plan in page["value"]["plans"]:
                 plan["exceptionEditable"] = True
-            page.update(sourceRef=ref, projectId=key)
+            page.update(sourceRef=ref, projectId=key, active_protocol=baseline["active_protocol"])
             if requested_save is not None and str(requested_save).strip():
                 page["saveId"] = requested_save
             return page
@@ -1439,6 +1439,8 @@ class StudioService:
             result = self.enrich_battle_page(result)
             if sheet is None:
                 result["recent"] = self.recent_battles()
+        elif kind == "build":
+            result.setdefault("active_protocol", self.dossiers.protocol_baseline()["active_protocol"])
         return result
 
     def cabinet(self, kind: str) -> dict:
@@ -1539,14 +1541,15 @@ class StudioService:
             except (ValueError, TypeError, OverflowError):
                 return 0
         if kind == "report":
-            return {"items": sorted([*local, *sheets], key=sort_time, reverse=True)}
+            return {"items": sorted([*local, *sheets], key=sort_time, reverse=True),
+                    "active_protocol": (self.dossiers.protocol_baseline() or {}).get("active_protocol") or {}}
         origins = {"original": "local", "dlc": "dlc"}
         tavern = [{"kind": "tavern", "id": row["sourceRef"], "title": row["name"], "updatedAt": None,
                    "sourceLabel": row["sourceLabel"], "status": "酒馆现装",
                    **build_cabinet_metadata({}, row["name"], character=row, origin=origins.get(row["ownership"]))}
                   for row in characters()]
         return {"items": [*sorted(local, key=sort_time, reverse=True), *sheets, *tavern],
-                "active_protocol": self.dossiers.protocol_baseline()["active_protocol"]}
+                "active_protocol": (self.dossiers.protocol_baseline() or {}).get("active_protocol") or {}}
 
     def recent_battles(self) -> list[dict]:
         from src.domain.studio_showcase import recent_report_sheets
@@ -1587,6 +1590,7 @@ class StudioService:
             self.with_battle_portraits(page)
             page["skillGlossary"] = skill_glossary(self, page["value"])
             page["badge"] = showcase_badge(page)
+            page.setdefault("active_protocol", self.dossiers.protocol_baseline()["active_protocol"])
         return page
 
     def stage_rules(self, args: dict) -> dict:

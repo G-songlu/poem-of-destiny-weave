@@ -17,6 +17,130 @@ _FIELD = re.compile(r"""^([ \t]*)(-\s+)?['"]?([^:：\n<>]{1,80}?)['"]?\s*[:：]\
 _STYLE_HEADING = re.compile(r"^\s*(?:(#{1,6})\s+(战斗风格(?:与战术)?)\s*#*|【(战斗风格(?:与战术)?)】)\s*$")
 _SECTION_HEADING = re.compile(r"^\s*(?:(#{1,6})\s+\S|【[^】]+】\s*$)")
 _EMPTY = {"", "无", "暂无", "[]", "{}", "—", "NONE"}
+_INSCRIPTION_TAG_RE = re.compile(r"^\[?\s*铭文\s*[:：]\s*(.+?)\s*\]?$")
+_INITIATIVE_BONUS_RE = re.compile(r"本技能先手(?:修正)?\s*[+＋]\s*(\d+)")
+_FREE_SUB_EFFECT_RE = re.compile(r"\[?\s*消耗\s*[:：]\s*无\s*\]?")
+_FORMATION_NEED_RE = re.compile(r"战阵需求\s*[:：]?")
+
+
+def _find_matching_bracket(text: str, start: int) -> int:
+    depth = 0
+    quote = ""
+    for idx in range(start, len(text)):
+        ch = text[idx]
+        if quote:
+            if ch == quote and (idx == 0 or text[idx - 1] != "\\"):
+                quote = ""
+        elif ch in ("'", '"'):
+            quote = ch
+        elif ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+            if depth == 0:
+                return idx
+    return -1
+
+
+def _split_top_level_delims(text: str, delims: str = ",，;；") -> list[str]:
+    parts: list[str] = []
+    buf: list[str] = []
+    depth = 0
+    quote = ""
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if quote:
+            buf.append(ch)
+            if ch == quote and (i == 0 or text[i - 1] != "\\"):
+                quote = ""
+        elif ch in ("'", '"'):
+            quote = ch
+            buf.append(ch)
+        elif ch == "[":
+            depth += 1
+            buf.append(ch)
+        elif ch == "]":
+            depth = max(0, depth - 1)
+            buf.append(ch)
+            if depth == 0:
+                # 处理紧连的 `[A][B]`
+                j = i + 1
+                while j < n and text[j].isspace():
+                    j += 1
+                if j < n and text[j] == "[":
+                    token = "".join(buf).strip()
+                    if token:
+                        parts.append(token)
+                    buf = []
+                    i = j
+                    continue
+        elif depth == 0 and ch in delims:
+            token = "".join(buf).strip()
+            if token:
+                parts.append(token)
+            buf = []
+        else:
+            buf.append(ch)
+        i += 1
+    tail = "".join(buf).strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def split_bracket_tags(raw: str) -> list[str]:
+    """切分标签字符串并完整保护 `[...]` 方括号内部的逗号与分号（如拉丁文铭文）。"""
+    text = raw.strip()
+    if not text:
+        return []
+
+    def _clean_item(item: str) -> str:
+        s = item.strip()
+        if len(s) >= 2 and s[0] == s[-1] and s[0] in ("'", '"'):
+            s = s[1:-1].strip()
+        if s.startswith("[") and _find_matching_bracket(s, 0) == len(s) - 1:
+            s = s[1:-1].strip()
+        return s
+
+    # 单个外层 `[...]`：区分单条铭文/键值标签 vs YAML 数组
+    if text.startswith("[") and _find_matching_bracket(text, 0) == len(text) - 1:
+        inner = text[1:-1].strip()
+        if not inner:
+            return []
+        if re.match(r"^铭文\s*[:：]", inner):
+            return [inner]
+        # 若内部包含引号元素或嵌套方括号，按顶层逗号切分（保留内部方括号/引号中的逗号分号）
+        if any(ch in inner for ch in ('"', "'", "[")):
+            return [tok for tok in (_clean_item(p) for p in _split_top_level_delims(inner, ",，")) if tok]
+        # 常规单层 `[物理, 单体, 战技]`（但单个 `[攻击: 800]` 不含逗号则原样返回）
+        if any(sep in inner for sep in (",", "，")):
+            return [tok for tok in (_clean_item(p) for p in _split_top_level_delims(inner, ",，")) if tok]
+        return [inner]
+
+    # 多段方括号块 `[A][B]`、`[A], [B]`、`[A]; [B]` 或混合文本
+    parts = _split_top_level_delims(text, ",，;；、")
+    return [tok for tok in (_clean_item(p) for p in parts) if tok]
+
+
+def extract_inscription(card: dict) -> str:
+    """从装备卡的铭文字段或 `[铭文: ...]` 标签中提取纯铭文文本（不含外层标签前缀）。"""
+    explicit = clean_text(card.get("inscription") or card.get("铭文"))
+    if explicit:
+        m = _INSCRIPTION_TAG_RE.match(explicit)
+        return m.group(1).strip() if m else explicit
+    raw_tags = card.get("tagsList") or card.get("tags") or card.get("标签")
+    tag_items: list[str] = []
+    if isinstance(raw_tags, list):
+        tag_items = [str(t).strip() for t in raw_tags if isinstance(t, str) and t.strip()]
+    elif isinstance(raw_tags, str) and raw_tags.strip():
+        tag_items = split_bracket_tags(raw_tags)
+    for tag in tag_items:
+        m = _INSCRIPTION_TAG_RE.match(tag)
+        if m:
+            return m.group(1).strip()
+    return ""
 
 
 def clean_text(value) -> str:
@@ -61,7 +185,7 @@ _CONTROL_CONTEXT = re.compile(r"(?:免疫|抵抗|解除|驱散|防止|避免)(?:
 
 
 def skill_control(effects) -> list[str]:
-    """Recognize action restrictions from resolved effect prose, per canDLC 583937."""
+    """Recognize action restrictions from resolved effect prose, per extended combat protocol quality limits."""
     if isinstance(effects, dict):
         texts = list(effects.values())
     elif isinstance(effects, list):
@@ -179,6 +303,7 @@ def normalize_named(row: dict, kind: str) -> dict:
         "部位": "slot", "穿戴部位": "slot", "攻击": "attack", "防御": "defense", "层数": "stacks",
         "剩余时间": "duration", "来源": "source", "内部资产": "children", "总空间": "space", "结算": "settlement",
         "承载依据": "exceptionReason", "附加依据": "exceptionReason", "越阶说明": "exceptionReason",
+        "铭文": "inscription",
         "cost": "costText", "desc": "description", "count": "quantity", "totalSpace": "space", "subAssets": "children",
     }
     for source, dest in aliases.items():
@@ -190,15 +315,13 @@ def normalize_named(row: dict, kind: str) -> dict:
         if kind != "skill":
             result["kind"] = kind
     if isinstance(result.get("tags"), str):
-        tags = result["tags"]
-        if re.search(r"\]\s*\[", tags):
-            result["tags"] = re.split(r"\]\s*\[", tags.strip("[] "))
-        else:
-            result["tags"] = _parse_yaml_tag_list(tags)
+        result["tags"] = split_bracket_tags(result["tags"])
     if kind == "equipment":
         for tag in result.get("tags") or ():
             if isinstance(tag, str) and (match := re.fullmatch(r"\[?(攻击|防御)\s*[:：]\s*([+-]?\d+(?:\.\d+)?)\]?", tag.strip())):
                 result.setdefault("attack" if match[1] == "攻击" else "defense", float(match[2]))
+        if insc := extract_inscription(result):
+            result["inscription"] = insc
     if isinstance(result.get("children"), (dict, list)):
         result["children"] = [normalize_named(dict(child), "asset") for child in named_rows(result["children"])]
     effects = result.get("effectsList") or result.get("effects") or result.get("效果")
@@ -208,10 +331,27 @@ def normalize_named(row: dict, kind: str) -> dict:
     if effects is not None and "effectsList" not in result:
         result["effects"] = _effect_data(effects)
     if kind == "skill":
-        if control := skill_control(result.get("effectsList") or result.get("effects")):
+        eff_src = result.get("effectsList") or result.get("effects")
+        if control := skill_control(eff_src):
             result["control"] = control
         else:
             result.pop("control", None)
+        eff_texts: list[str] = []
+        if isinstance(eff_src, dict):
+            eff_texts = [str(v) for v in eff_src.values() if isinstance(v, str)]
+        elif isinstance(eff_src, list):
+            eff_texts = [str(item.get("text") or item.get("val") or "") for item in eff_src if isinstance(item, dict)]
+        elif isinstance(eff_src, str):
+            eff_texts = [eff_src]
+        tag_items = [str(t).strip() for t in (result.get("tags") or ()) if isinstance(t, str)]
+        combined_skill_text = "\n".join(filter(None, [*tag_items, *eff_texts, clean_text(result.get("description"))]))
+        if any(t.strip("[] ") == "战阵" for t in tag_items) or _FORMATION_NEED_RE.search(combined_skill_text):
+            result["isFormation"] = True
+        if init_m := _INITIATIVE_BONUS_RE.search(combined_skill_text):
+            result["initiativeBonus"] = int(init_m.group(1))
+        sub_effect_text = "\n".join(filter(None, [*eff_texts, clean_text(result.get("description"))]))
+        if _FREE_SUB_EFFECT_RE.search(sub_effect_text):
+            result["hasFreeSubEffect"] = True
     return result
 
 
@@ -237,7 +377,7 @@ def _value(text: str):
     if text in _EMPTY:
         return {}
     if text.startswith("[") and text.endswith("]"):
-        return _parse_yaml_tag_list(text)
+        return split_bracket_tags(text)
     return text.strip("\"'")
 
 

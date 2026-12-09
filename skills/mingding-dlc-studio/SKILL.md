@@ -54,8 +54,8 @@ description: 在聊天中为《命定之诗与黄昏之歌》查原件、续写�
 
 ## 按任务读对应分册
 
-- [角色与谱系](references/characters-and-lineage.md) 涵盖角色、角色语料、修订、试戏、双角对比、母题与灵感抽屉。
-- [战斗与战报](references/combat-and-reports.md) 涵盖协议护栏、精简速览、1.7.8 推演、同阶试金石与专属机制。
+- [角色与谱系](references/characters-and-lineage.md) 涵盖角色、五维动机性格码、角色语料、修订、试戏、双角对比、母题与灵感抽屉。
+- [战斗与战报](references/combat-and-reports.md) 涵盖 v1.3.50（1D/2D）协议护栏、精简速览、战报推演、同阶试金石与专属机制。
 - [主控档案](references/protagonist.md) 涵盖在玩存档热强化、新开局、通用开局模组、同行伙伴、风闻决策与成长。
 - [事件与扩展](references/events-and-expansions.md) 涵盖事件链、干跑、扩展增量编辑、覆写与 MVU、后世编年。
 - [工坊与仿真](references/workshop-and-lorebook-sim.md) 涵盖 Token 仿真、巡检、阅读版、体检、第三方 A/B 更新与收编、投稿与手机阅览。

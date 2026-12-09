@@ -94,7 +94,7 @@ _CANDLC_CONTENT_RULES: tuple[dict[str, Any], ...] = (
             r"品质\s*[:：]\s*`?唯一`?|天生唯一技能|唯一灵魂|暗金(?:区域)?词条|唯一变异(?:敌人|强敌)",
             re.IGNORECASE,
         ),
-        "summary": "引入超出 `canDLC` 常规六档品质框架的「唯一」品质/暗金词条机制",
+        "summary": "引入超出扩展战斗协议常规六档品质框架的「唯一」品质/暗金词条机制",
     },
     {
         "rule_id": "CANDLC-HOOK-PROTOCOL-RULES",
@@ -104,11 +104,11 @@ _CANDLC_CONTENT_RULES: tuple[dict[str, Any], ...] = (
             r"调用\s*《?\s*技能装备道具与登神长阶效果多样化规则\s*》?|在战前资源推演(?:算出|中)|<action_info>|tactical_formation_and_resolve_system|darkest_dungeon",
             re.IGNORECASE,
         ),
-        "summary": "深度耦合或叠加 `canDLC` 战斗推演、敌人倍率、区域词条或状态结算协议",
+        "summary": "深度耦合或叠加《更复杂与全面的战斗协议》战斗推演、敌人倍率、区域词条或状态结算协议",
     },
 )
 
-CANDLC_WARNING_SUFFIX = "将影响默认 canDLC 协议，需作者显式确认是否为独立战斗扩展"
+CANDLC_WARNING_SUFFIX = "将影响默认《更复杂与全面的战斗协议》，需作者显式确认是否为独立战斗扩展"
 
 
 def _resolve_candlc_refs(category: str, candlc_descs: list[dict[str, Any]]) -> tuple[list[Any], list[str]]:

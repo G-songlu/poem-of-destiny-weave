@@ -1,4 +1,4 @@
-"""从生效的 canDLC 与官方世界书只读提取战斗协议快照。"""
+"""从生效的扩展战斗协议与官方世界书只读提取战斗协议快照。"""
 
 from __future__ import annotations
 
@@ -15,9 +15,9 @@ from src.core.worldbook_discovery import (_normalized_entries, _version, _versio
                                           active_extension, decode_worldbook, protocol_section, stable_worldbook_anchors, worldbook_folder)
 
 BASELINE_SNAPSHOT_PATH = PROJECT_ROOT / "data" / "snapshots" / "rules_baseline.json"
-_SCHEMA = 8
+_SCHEMA = 9
 _SNAPSHOT_LOCK = RLock()
-_ROLES = {"candlc_framework": ("candlc", "canDLC"), "official_worldbook": ("official_worldbook", "官方世界书")}
+_ROLES = {"candlc_framework": ("candlc", "扩展战斗协议"), "official_worldbook": ("official_worldbook", "官方世界书")}
 
 # 品质标准化顺序
 QUALITY_ORDER = ["普通", "优良", "稀有", "史诗", "传说", "神话"]
@@ -113,10 +113,19 @@ def _active_protocol(baseline: dict, status: str, warnings: list[str]) -> dict:
     extended = bool(result["candlc"])
     source = result["candlc"] if extended else result["official_worldbook"]
     scope = (baseline.get("source_configuration") or {}).get("protocol_scope", "configured") if extended else "official"
-    result.update(mode="extended" if extended else "official", display_name="更复杂与全面的战斗协议" if extended else "官方战斗协议",
-                  filename=source["filename"] if source else "", source_scope=scope,
-                  mount_source={"global": "酒馆全局世界书", "char_extra": "角色附加世界书", "char_main": "角色主绑定世界书",
-                                "configured": "配置文件", "official": "官方角色卡/世界书"}[scope])
+    result.update(
+        mode="extended" if extended else "official",
+        display_name="更复杂与全面的战斗协议" if extended else "官方战斗协议",
+        filename=source["filename"] if source else "",
+        source_scope=scope,
+        mount_source={"global": "酒馆全局世界书", "char_extra": "角色附加世界书", "char_main": "角色主绑定世界书",
+                      "configured": "配置文件", "official": "官方角色卡/世界书"}[scope],
+        coord_mode="2d" if baseline.get("coord_mode") == "2d" else "1d",
+        has_2d_switch=bool(baseline.get("has_2d_switch", False)),
+        protocol_display_version=str(baseline.get("protocol_display_version") or ""),
+        internal_version=str(baseline.get("protocol_internal_version") or ""),
+        protocol_entry_uids=dict(baseline.get("protocol_entry_uids") or {}),
+    )
     return result
 
 
@@ -358,42 +367,89 @@ def _build_baseline(books: dict, checked: dict, configured_paths: dict | None = 
     version = None
     official = _normalized_entries(books.get("official_worldbook", {}))
 
-    def active_text(title, signature, uid=None):
+    def active_entry(title, signature, uid=None):
         row = _official_entry(official, title, signature, uid)
-        return str(row["content"]) if row and not row.get("disable") else ""
+        return row if row and not row.get("disable") else None
 
-    core_table_text = active_text("核心数值表", "<核心数值总表>", 49)
-    combat_text = active_text("战斗协议", "<战斗协议>", 45)
-    quality_cap_text = active_text("品质效果限定", "<品质效果限定规则>")
-    status_rule_text = active_text("状态规则", "<状态规则>")
-    ascension_text = active_text("登神长阶", "<登神长阶>")
-    role_guide_text = active_text("角色辅助指导", "<角色辅助指导>")
-    gear_skill_text = active_text("技能装备道具生成规则", "<技能装备道具生成规则>")
+    protocol_entry_uids: dict[str, int] = {}
+
+    def active_text(title, signature, uid=None, role_key=None):
+        row = active_entry(title, signature, uid)
+        if row is not None and role_key and str(row.get("uid", "")).isdigit():
+            protocol_entry_uids[role_key] = int(row["uid"])
+        return str(row["content"]) if row else ""
+
+    core_table_text = active_text("核心数值表", "<核心数值总表>", 49, "core_table")
+    combat_text = active_text("战斗协议", "<战斗协议>", 45, "battle_protocol")
+    quality_cap_text = active_text("品质效果限定", "<品质效果限定规则>", role_key="quality_limits")
+    status_rule_text = active_text("状态规则", "<状态规则>", role_key="status")
+    ascension_text = active_text("登神长阶", "<登神长阶>", role_key="ascension")
+    role_guide_text = active_text("角色辅助指导", "<角色辅助指导>", role_key="role_guide")
+    gear_skill_text = active_text("技能装备道具生成规则", "<技能装备道具生成规则>", role_key="generation")
+    inscription_text = ""
+    has_2d_switch = False
+    coord_2d_enabled = False
+
+    _section_role_keys = {
+        "核心数值表": "core_table",
+        "战斗协议": "battle_protocol",
+        "品质效果限定": "quality_limits",
+        "状态规则": "status",
+        "登神长阶": "ascension",
+        "角色辅助指导": "role_guide",
+        "技能装备道具生成规则": "generation",
+    }
 
     for e in candlc_entries.values() if isinstance(candlc_entries, dict) else candlc_entries:
         if not isinstance(e, dict):
             continue
         cmt = str(e.get("comment", ""))
+        uid_val = e.get("uid")
+        uid_int = int(uid_val) if str(uid_val).isdigit() else None
         ex = e.get("extra") or {}
         if "更复杂与全面的战斗协议" in cmt and isinstance(ex, dict) and ex.get("cw_project_version"):
             version = ex['cw_project_version']
+        if "二维战场坐标" in cmt:
+            has_2d_switch = True
+            coord_2d_enabled = not bool(e.get("disable"))
+            if uid_int is not None:
+                protocol_entry_uids["coord_2d_switch"] = uid_int
+            continue
         if e.get("disable"):
             continue
+        content_str = str(e.get("content", ""))
         section = protocol_section(e)
+        if section in _section_role_keys and uid_int is not None:
+            protocol_entry_uids[_section_role_keys[section]] = uid_int
         if section == "核心数值表":
-            core_table_text = str(e.get("content", ""))
+            core_table_text = content_str
         elif section == "战斗协议":
-            combat_text = str(e.get("content", ""))
+            combat_text = content_str
         elif section == "品质效果限定":
-            quality_cap_text = str(e.get("content", ""))
+            quality_cap_text = content_str
         elif section == "状态规则":
-            status_rule_text = str(e.get("content", ""))
+            status_rule_text = content_str
         elif section == "登神长阶":
-            ascension_text = str(e.get("content", ""))
+            ascension_text = content_str
         elif section == "角色辅助指导":
-            role_guide_text = str(e.get("content", ""))
+            role_guide_text = content_str
         elif section == "技能装备道具生成规则":
-            gear_skill_text = str(e.get("content", ""))
+            gear_skill_text = content_str
+        elif "[铭文规则]" in cmt or cmt.strip() == "铭文规则" or content_str.lstrip().startswith("<铭文规则>"):
+            inscription_text = content_str
+            if uid_int is not None:
+                protocol_entry_uids["inscription"] = uid_int
+        elif "[战斗协议概览]" in cmt or "[战斗协议总览]" in cmt:
+            if uid_int is not None:
+                protocol_entry_uids["battle_overview"] = uid_int
+        elif "[战前资源推演]" in cmt or "[战前状态]" in cmt:
+            if uid_int is not None:
+                protocol_entry_uids["pre_battle"] = uid_int
+
+    internal_ver_match = re.search(r"@version\s+([0-9]+(?:\.[0-9]+)+)", combat_text)
+    protocol_internal_version = internal_ver_match.group(1) if internal_ver_match else ""
+    protocol_display_version = f"v{version}" if version else (f"v{protocol_internal_version}" if protocol_internal_version else "")
+    coord_mode = "2d" if coord_2d_enabled else "1d"
 
     if version:
         proto_ver = f"{proto_ver}@v{version}"
@@ -401,6 +457,8 @@ def _build_baseline(books: dict, checked: dict, configured_paths: dict | None = 
     gear_power: dict[str, Any] = {}
     skill_power: dict[str, Any] = {}
     skill_cost: dict[str, Any] = {}
+    formation_extra_power: dict[str, Any] = {}
+    formation_min_members: dict[str, int] = {}
     tier_qualities: dict[str, str] = {}
     tier_levels: dict[str, list[int]] = {}
     distance_layers: dict[str, tuple[int, int | None]] = {}
@@ -424,6 +482,11 @@ def _build_baseline(books: dict, checked: dict, configured_paths: dict | None = 
                 basic_attack_power = float(basic[1])
         elif core_section.startswith("# 技能消耗") and s.startswith("普:"):
             skill_cost = _parse_piped_quality_map(s)
+        elif core_section.startswith("# 战阵技能每人额外威力") and s.startswith("普:"):
+            formation_extra_power = _parse_piped_quality_map(s)
+        elif core_section.startswith("# 战阵最低需求人数") and s.startswith("普:"):
+            parsed_members = _parse_piped_quality_map(s)
+            formation_min_members = {q: int(bounds[0]) for q, bounds in parsed_members.items() if bounds is not None}
         elif core_section.startswith("# 层级/等级/品质对照"):
             for tier, levels, quality in re.findall(r"([一二三四五六七])层\s*=\s*([^|=]+?)(?:\s*=\s*([^|]+))?(?=\s*\||\s*$)", s):
                 if quality.strip() in QUALITY_ORDER:
@@ -527,12 +590,54 @@ def _build_baseline(books: dict, checked: dict, configured_paths: dict | None = 
         if q in skill_cost:
             quality_limits[q]["skill_cost"] = skill_cost[q]
 
-    # 特殊机制 DR% / 穿透% 硬编码自 uid=583937 文本提取（同时校验原文存在）
+    # 特殊机制 DR% / 穿透% 从品质效果限定正文动态提取（同时校验原文存在）
     dr_match = re.findall(r"(史|传|神):\s*DR\s*\[(\d+)-(\d+)\]%;\s*穿透\s*\[(\d+)-(\d+)\]%", quality_cap_text)
     for short_q, dr_lo, dr_hi, pen_lo, pen_hi in dr_match:
         q = SHORT_TO_FULL_QUALITY[short_q]
         quality_limits[q]["dr_pct"] = (float(dr_lo), float(dr_hi))
         quality_limits[q]["pen_pct"] = (float(pen_lo), float(pen_hi))
+
+    # 解析战阵、铭文与五维动机性格码规则（v1.3.50+）
+    formation_rules = {
+        "present": bool(formation_min_members or formation_extra_power),
+        "min_members": formation_min_members or {"普通": 12, "优良": 10, "稀有": 8, "史诗": 7, "传说": 6, "神话": 3},
+        "extra_power_per_member": formation_extra_power or {
+            "普通": (30.0, 60.0), "优良": (80.0, 150.0), "稀有": (200.0, 400.0),
+            "史诗": (500.0, 1000.0), "传说": (1200.0, 2000.0), "神话": (5000.0, 6000.0),
+        },
+    }
+
+    insc_qualities = [q for q in ("传说", "神话", "唯一") if q in inscription_text] or ["传说", "神话", "唯一"]
+    insc_words_m = re.search(r"词数控制在\s*(\d+)\s*[-~～]\s*(\d+)\s*个拉丁词", inscription_text)
+    inscription_rules = {
+        "enabled": bool(inscription_text),
+        "qualities": insc_qualities,
+        "word_range": [int(insc_words_m.group(1)), int(insc_words_m.group(2))] if insc_words_m else [4, 12],
+        "forbid_translation": "不附带译文或注释" in inscription_text if inscription_text else True,
+        "forbid_english": "禁止混用现代英语" in inscription_text if inscription_text else True,
+    }
+
+    p_dims: list[dict[str, Any]] = []
+    p_stability: dict[str, dict[str, str]] = {}
+    if p_block_m := re.search(r"#\s*角色性格指导([\s\S]*?)(?=\n#\s|\Z)", role_guide_text):
+        p_block = p_block_m.group(1)
+        for line in p_block.splitlines():
+            dm = re.match(r"^\s*(\d+)\.\s*([^\s—-]+)\s*[—-]+\s*(.+)$", line)
+            if dm:
+                codes_map = {}
+                for code, label, desc in re.findall(r"([A-Z][a-z])\(([^)]+)\)\s*[:：]\s*([^|]+)", dm.group(3)):
+                    codes_map[code] = {"label": label.strip(), "desc": desc.strip()}
+                if codes_map:
+                    p_dims.append({"index": int(dm.group(1)), "name": dm.group(2).strip(), "codes": codes_map})
+            elif line.strip().startswith("稳定性"):
+                for code, label, desc in re.findall(r"([A-Z][a-z])\(([^)]+)\)\s*[:：]\s*([^|]+)", line):
+                    p_stability[code] = {"label": label.strip(), "desc": desc.strip()}
+    personality_code_rules = {
+        "present": bool(p_dims and p_stability),
+        "dimensions": p_dims,
+        "stability": p_stability,
+        "pattern": r"\b(?:Rc|Rr|Rh|Rf)(?:Eu|Ed|Et|Ep)(?:Ap|Ac|Ai|Aw)(?:Cp|Cr|Ct|Cm)(?:Pf|Pw|Pv|Ps)-(?:Sk|Sm|Sf)\b",
+    }
 
     generation = _character_generation(books.get("official_worldbook", {}))
     if guide := re.search(r"NPC生成层级对应极值[^\n]*\n([^\n]+)", role_guide_text):
@@ -577,6 +682,11 @@ def _build_baseline(books: dict, checked: dict, configured_paths: dict | None = 
     baseline = {
         "snapshot_schema": _SCHEMA,
         "protocol_version": proto_ver,
+        "protocol_display_version": protocol_display_version,
+        "protocol_internal_version": protocol_internal_version,
+        "coord_mode": coord_mode,
+        "has_2d_switch": has_2d_switch,
+        "protocol_entry_uids": protocol_entry_uids,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "sources": sources,
         "source_files": checked,
@@ -586,6 +696,9 @@ def _build_baseline(books: dict, checked: dict, configured_paths: dict | None = 
         "tier_qualities": {**DEFAULT_TIER_QUALITIES, **tier_qualities},
         "tier_levels": tier_levels,
         "quality_limits": quality_limits,
+        "formation_rules": formation_rules,
+        "inscription_rules": inscription_rules,
+        "personality_code_rules": personality_code_rules,
         "distance_layers": distance_layers,
         "distance_restricted_quality": distance_restricted_quality,
         "character_generation": generation,

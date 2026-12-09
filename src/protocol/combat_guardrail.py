@@ -10,7 +10,9 @@ from typing import Any
 from src.protocol.auditor import (ABSOLUTE_WORD_RE, COST_NUM_RE, DAMAGE_SUBTYPES, DIRECT_ATTR_RE,
                       DRAWBACK_P3_RE, ENEMY_DEBUFF_TRIGGER_RE, POWER_TAG_RE, PURE_MODIFIER_CLAUSE_RE,
                       SAVE_FORMULA_RE, _effective_quality_cap)
-from src.domain.character.build_fields import GROUP_KEYS, authored_build_fields, battle_style, build_group, named_rows, normalize_named, normalize_ascension_entries
+from src.domain.character.build_fields import (GROUP_KEYS, authored_build_fields, battle_style, build_group,
+                                              extract_inscription, named_rows, normalize_ascension_entries,
+                                              normalize_named, split_bracket_tags)
 from src.protocol.rules_baseline import QUALITY_ORDER, SHORT_TO_FULL_QUALITY, TIER_ORDER, law_cost_details
 from src.core.scanner import extract_life_tier_and_race, extract_prose_abilities, infer_element_subtype, invoke_node_ejs_parser
 
@@ -28,8 +30,25 @@ _RANGE_RE = re.compile(r"\bAoE\b|范围(?:技|攻击|伤害|[:：(（\]]|$)|所�
 _TARGET_FILTER_RE = re.compile(r"友伤|敌我|友军|友方|盟友|仅(?:影响|命中|作用于|对)?敌|(?:只|仅)选敌|[（(]\s*(?:敌方|环境|所有)\s*[)）]")
 _EJS_COMBAT_RE = re.compile(r'''\b(?:skillObj|elementObj|gearObj|bagObj|houseObj|statusObj)\b|["'](?:技能|装备|道具|背包|资产|状态效果|登神长阶)["']''')
 _EJS_TAG_RE = re.compile(r"<%[\s\S]*?%>")
-_COMBAT_HEADER_RE = re.compile(r"^战斗|^(?:技能|技能面板|要素|权能|法则|神位|登神长阶|战斗构筑|战斗技能|战斗机制)$")
-_COMBAT_LINE_RE = re.compile(r"战斗机制|战斗技能|技能面板|(?:使用|主动|被动)效果|(?:技能|要素|权能|法则|威力|品质|消耗|范围)\s*[:：]|[力敏智体精]检定|(?:物理|能量|精神|真实)伤害")
+_COMBAT_HEADER_RE = re.compile(
+    r"^战斗|^(?:技能|主动技能|被动技能|技能面板|装备|持有装备|武器|防具|饰品|要素|权能|法则|神位|登神长阶|战斗构筑|战斗技能|战斗装备|战斗机制)$"
+)
+_EQUIPMENT_HEADER_RE = re.compile(r"^(?:装备|持有装备|武器|防具|饰品|战斗装备)$")
+_COMBAT_LINE_RE = re.compile(r"战斗机制|战斗技能|技能面板|(?:使用|主动|被动)效果|(?:技能|装备|要素|权能|法则|威力|品质|消耗|范围|战阵需求|铭文)\s*[:：]|[力敏智体精]检定|(?:物理|能量|精神|真实)伤害")
+_MAIN_POWER_RE = re.compile(r"(?<!额外)威力\s*[:：]\s*(\d+(?:\.\d+)?)")
+_FORMATION_NEED_COUNT_RE = re.compile(
+    r"战阵需求\s*[:：]?\s*(?:至少|不少于|≥|>=)?\s*(\d+)\s*(?:名|人|个)?|至少\s*(\d+)\s*名(?:存活)?成员"
+)
+_FORMATION_EXTRA_POWER_RE = re.compile(r"每人额外威力\s*(?:为|[:：=])?\s*(\d+(?:\.\d+)?)")
+_INSCRIPTION_INLINE_RE = re.compile(r"\[\s*铭文\s*[:：]\s*([^\]]+)\]")
+_LATIN_WORD_RE = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿĀ-ž]+(?:'[A-Za-z]+)?")
+_CJK_CHAR_RE = re.compile(r"[\u4e00-\u9fff]")
+_DEFAULT_PERSONALITY_CODE_RE = re.compile(
+    r"\b(?:Rc|Rr|Rh|Rf)(?:Eu|Ed|Et|Ep)(?:Ap|Ac|Ai|Aw)(?:Cp|Cr|Ct|Cm)(?:Pf|Pw|Pv|Ps)-(?:Sk|Sm|Sf)\b"
+)
+_SLASH_DISTANCE_BLOCK_RE = re.compile(
+    r"(?:有效距离|单体\s*/\s*范围|范围)\s*[:：]\s*([^\]\n]+)"
+)
 _MARKDOWN_HEADING_RE = re.compile(r"^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$")
 _ASCENSION_EFFECT_RE = re.compile(r"^\s*(?:[-*+]\s*)?(?:\*\*|__)?((?:主动|被动)(?:[·・]?[\u4e00-\u9fff]+)?)(?:\*\*|__)?\s*[:：]\s*([^\n]+)", re.M)
 _POWER_SECTION_HEAD_RE = re.compile(
@@ -404,7 +423,67 @@ def _distance_findings(text: str, quality: str, baseline: dict) -> list[dict]:
     layers = baseline.get("distance_layers") or {}
     if not layers:
         return []
-    findings = []
+    findings: list[dict] = []
+    seen_keys: set[tuple[str, str]] = set()
+
+    def _push(item: dict) -> None:
+        k = (item["rule_id"], item["reason"])
+        if k not in seen_keys:
+            seen_keys.add(k)
+            findings.append(item)
+
+    limit_quality = baseline.get("distance_restricted_quality")
+    extended_names = {name for name, (_, upper) in layers.items() if upper is None}
+    restrict_extended = (
+        quality in QUALITY_ORDER
+        and limit_quality in QUALITY_ORDER
+        and QUALITY_ORDER.index(quality) <= QUALITY_ORDER.index(limit_quality)
+        and bool(extended_names)
+    )
+    cutoff = min(layers[name][0] for name in extended_names) if extended_names else None
+
+    def _check_segment(segment: str) -> None:
+        seg_labels = list(_DISTANCE_LABEL_RE.finditer(segment))
+        for match in seg_labels:
+            name = match["label"]
+            if name not in layers or match["lo"] is None:
+                continue
+            lower, upper = layers[name]
+            lo = float(match["lo"])
+            hi = (math.inf if match["hi"] == "∞" or match["up"]
+                  else float(match["hi"] or match["lo"]))
+            if lo >= lower and hi >= lo and (upper is None or hi <= upper):
+                continue
+            allowed = f"{lower}+" if upper is None else (f"{lower}–{upper}" if upper != lower else str(lower))
+            matching_layer = next((layer for layer, (start, end) in layers.items()
+                                   if start <= lo <= hi and (end is None or hi <= end)), None)
+            hint = f"按协议把{name}写成 {allowed}。"
+            if matching_layer:
+                hint = f"若保留这个距离，请把层次改为{matching_layer}。"
+            _push(_finding("A-DISTANCE-LAYER", "red", f"「{match[0]}」的数字不在{name}的 {allowed} 范围。", hint))
+        if restrict_extended and cutoff is not None:
+            extended_label = next((match[0] for match in seg_labels if match["label"] in extended_names
+                                   or any(value and (value == "∞" or float(value) >= cutoff)
+                                          for value in (match["lo"], match["hi"]))), None)
+            extended_value = next((match[0] for match in _DISTANCE_VALUE_RE.finditer(segment)
+                                   if any(value and (value == "∞" or float(value) >= cutoff) for value in match.groups())), None)
+            if not extended_label and not extended_value:
+                bare_num = re.search(r"(?<![a-z\d_.%％])(\d+(?:\.\d+)?)(?![\d.%％])", segment)
+                if bare_num and float(bare_num.group(1)) >= cutoff and re.fullmatch(r"[\s\d.~～—–+∞()（）-]+", segment):
+                    extended_value = segment.strip()
+            if evidence := extended_label or extended_value:
+                _push(_finding("A-DISTANCE-QUALITY-CAP", "red", f"「{evidence}」是超距，{quality}技能禁止使用。",
+                               f"保留用途，把技能的有效距离和范围收回 {cutoff - 1} 以内。"))
+
+    # 先按斜杠拆段检查多独立目标距离表达式（如 `[有效距离: 贴身(0)/中程(4)]`、`[单体/范围: 近程(2)+圆(敌方)]`）
+    for blk in _SLASH_DISTANCE_BLOCK_RE.finditer(text):
+        raw_expr = blk.group(1)
+        if "/" in raw_expr or "／" in raw_expr:
+            for seg in re.split(r"[/／]", raw_expr):
+                if seg.strip():
+                    _check_segment(seg.strip())
+
+    # 全文距离标签与数值核对（_push 自动去重）
     labels = list(_DISTANCE_LABEL_RE.finditer(text))
     for match in labels:
         name = match["label"]
@@ -422,20 +501,16 @@ def _distance_findings(text: str, quality: str, baseline: dict) -> list[dict]:
         hint = f"按协议把{name}写成 {allowed}。"
         if matching_layer:
             hint = f"若保留这个距离，请把层次改为{matching_layer}。"
-        findings.append(_finding("A-DISTANCE-LAYER", "red", f"「{match[0]}」的数字不在{name}的 {allowed} 范围。", hint))
-    limit_quality = baseline.get("distance_restricted_quality")
-    extended_names = {name for name, (_, upper) in layers.items() if upper is None}
-    if (quality in QUALITY_ORDER and limit_quality in QUALITY_ORDER
-            and QUALITY_ORDER.index(quality) <= QUALITY_ORDER.index(limit_quality) and extended_names):
-        cutoff = min(layers[name][0] for name in extended_names)
+        _push(_finding("A-DISTANCE-LAYER", "red", f"「{match[0]}」的数字不在{name}的 {allowed} 范围。", hint))
+    if restrict_extended and cutoff is not None:
         extended_label = next((match[0] for match in labels if match["label"] in extended_names
                                or any(value and (value == "∞" or float(value) >= cutoff)
                                       for value in (match["lo"], match["hi"]))), None)
         extended_value = next((match[0] for match in _DISTANCE_VALUE_RE.finditer(text)
                                if any(value and (value == "∞" or float(value) >= cutoff) for value in match.groups())), None)
         if evidence := extended_label or extended_value:
-            findings.append(_finding("A-DISTANCE-QUALITY-CAP", "red", f"「{evidence}」是超距，{quality}技能禁止使用。",
-                                     f"保留用途，把技能的有效距离和范围收回 {cutoff - 1} 以内。"))
+            _push(_finding("A-DISTANCE-QUALITY-CAP", "red", f"「{evidence}」是超距，{quality}技能禁止使用。",
+                           f"保留用途，把技能的有效距离和范围收回 {cutoff - 1} 以内。"))
     return findings
 
 
@@ -447,15 +522,138 @@ def _quality_table_findings(text: str, effects: dict[str, str], quality: str, li
         if oversized and float(oversized[1]) > maximum:
             findings.append(_finding("A-MOVE-CAP", "red", f"「{oversized[0]}」超出{quality}位移上限 {maximum:g}。",
                                      f"保留移动方向和触发条件，把位移收回 {maximum:g} 以内。"))
-    if (maximum := limits.get("affix_max")) is not None and len(effects) > maximum:
-        findings.append(_finding("A-03-AFFIX-CAP", "red" if gear else "yellow", f"有 {len(effects)} 条效果，超过{quality}词条上限 {maximum} 条。",
+    counted_effects = {k: v for k, v in effects.items() if k.strip() != "战阵需求"}
+    if (maximum := limits.get("affix_max")) is not None and len(counted_effects) > maximum:
+        findings.append(_finding("A-03-AFFIX-CAP", "red" if gear else "yellow", f"有 {len(counted_effects)} 条效果，超过{quality}词条上限 {maximum} 条。",
                                  "合并相近效果，把纯背景描写归入描述。"))
     return findings
 
 
 def _quality_name(card: dict) -> str:
-    quality = _string(card.get("quality"))
+    quality = _string(card.get("quality") or card.get("品质"))
     return SHORT_TO_FULL_QUALITY.get(quality, quality)
+
+
+def _inscription_findings(card: dict, raw_quality: str, text: str, baseline: dict) -> list[dict]:
+    inscription = extract_inscription(card)
+    if not inscription:
+        if m := _INSCRIPTION_INLINE_RE.search(text):
+            inscription = m.group(1).strip()
+    if not inscription:
+        return []
+    rules = baseline.get("inscription_rules") or {}
+    allowed_qualities = set(rules.get("qualities") or ("传说", "神话", "唯一"))
+    word_range = rules.get("word_range") or [4, 12]
+    word_min, word_max = int(word_range[0]), int(word_range[1])
+    forbid_translation = rules.get("forbid_translation", True)
+
+    findings: list[dict] = []
+    quality_allowed = True
+    if raw_quality in QUALITY_ORDER and raw_quality not in allowed_qualities:
+        quality_allowed = False
+        findings.append(_finding(
+            "B-INSCRIPTION-QUALITY",
+            "yellow",
+            f"「{raw_quality}」品质装备携带了铭文，协议仅允许传说、神话、唯一品质装备镌刻铭文。",
+            "移除该铭文标签，或把刻字意象移入「描述」字段。",
+        ))
+    if quality_allowed:
+        if forbid_translation and _CJK_CHAR_RE.search(inscription):
+            findings.append(_finding(
+                "B-INSCRIPTION-FORMAT",
+                "yellow",
+                "装备铭文包含中文字符或译文注释，协议要求采用纯古典拉丁文碑铭体短句。",
+                "保留纯古典拉丁碑铭短句，不要在铭文标签内附带中文译文或注释。",
+            ))
+        else:
+            words = _LATIN_WORD_RE.findall(inscription)
+            if len(words) < word_min or len(words) > word_max:
+                findings.append(_finding(
+                    "B-INSCRIPTION-FORMAT",
+                    "yellow",
+                    f"装备铭文拉丁词数为 {len(words)} 词，建议控制在 {word_min}–{word_max} 词。",
+                    f"精炼或补足为 {word_min}–{word_max} 个古典拉丁词的碑铭短句。",
+                ))
+    return findings
+
+
+def _formation_findings(card: dict, text: str, declared_quality: str, baseline: dict) -> list[dict]:
+    tag_items = [t.strip("[] ") for t in (card.get("tags") or ()) if isinstance(t, str)]
+    eff_pairs = "\n".join(f"{k}: {v}" for k, v in _effects(card).items())
+    scan_text = "\n".join(filter(None, [text, eff_pairs]))
+    is_formation = bool(card.get("isFormation")) or ("战阵" in tag_items) or bool(re.search(r"战阵需求", scan_text))
+    if not is_formation:
+        return []
+    rules = baseline.get("formation_rules") or {}
+    min_members = rules.get("min_members") or {
+        "普通": 12, "优良": 10, "稀有": 8, "史诗": 7, "传说": 6, "神话": 3,
+    }
+    extra_power_map = rules.get("extra_power_per_member") or {
+        "普通": (30.0, 60.0), "优良": (80.0, 150.0), "稀有": (200.0, 400.0),
+        "史诗": (500.0, 1000.0), "传说": (1200.0, 2000.0), "神话": (5000.0, 6000.0),
+    }
+    findings: list[dict] = []
+    if declared_quality in min_members:
+        required = int(min_members[declared_quality])
+        need_m = _FORMATION_NEED_COUNT_RE.search(scan_text)
+        if need_m:
+            actual_members = int(need_m.group(1) or need_m.group(2))
+            if actual_members < required:
+                findings.append(_finding(
+                    "A-FORMATION-MEMBERS",
+                    "red",
+                    f"战阵需求至少 {actual_members} 名成员，低于{declared_quality}品质最低要求 {required} 名。",
+                    f"按核心数值表将{declared_quality}战阵最低人数调整至至少 {required} 名成员。",
+                ))
+        elif "战阵" in tag_items:
+            findings.append(_finding(
+                "A-FORMATION-MEMBERS",
+                "yellow",
+                f"战阵技能未写明最低成员数，{declared_quality}品质要求至少 {required} 名成员。",
+                f"在效果首行写明「战阵需求: 至少{required}名成员」。",
+            ))
+    if declared_quality in extra_power_map and extra_power_map[declared_quality]:
+        lo, hi = extra_power_map[declared_quality]
+        for em in _FORMATION_EXTRA_POWER_RE.finditer(scan_text):
+            val = float(em.group(1))
+            if val < lo or val > hi:
+                findings.append(_finding(
+                    "A-FORMATION-EXTRA-POWER",
+                    "red",
+                    f"战阵每人额外威力 {val:g} 超出{declared_quality}区间 {lo:g}–{hi:g}。",
+                    f"将战阵每人额外威力调整至 {lo:g}–{hi:g}。",
+                ))
+    return findings
+
+
+def extract_personality_code(
+    content: str = "",
+    structured_draft: dict | None = None,
+    dossier: dict | None = None,
+    baseline: dict | None = None,
+) -> str | None:
+    """从角色结构化字段或文本中提取合法五维动机性格码（如 RcEuApCpPf-Sk）。"""
+    raw_pattern = ((baseline or {}).get("personality_code_rules") or {}).get("pattern")
+    pattern = re.compile(raw_pattern) if isinstance(raw_pattern, str) and raw_pattern else _DEFAULT_PERSONALITY_CODE_RE
+    candidates: list[str] = []
+    for source in (structured_draft, dossier):
+        if not isinstance(source, dict):
+            continue
+        for key in ("personalityCode", "personality_code", "性格码", "性格", "personality"):
+            val = source.get(key)
+            if isinstance(val, str) and val.strip():
+                candidates.append(val)
+            elif isinstance(val, dict):
+                for sub_v in val.values():
+                    if isinstance(sub_v, str) and sub_v.strip():
+                        candidates.append(sub_v)
+    if content:
+        prose = _EJS_TAG_RE.sub(lambda match: "\n" * match[0].count("\n"), content)
+        candidates.append(prose)
+    for text in candidates:
+        if m := pattern.search(text):
+            return m.group(0)
+    return None
 
 
 def _unique_findings(card: dict, text: str, baseline: dict) -> list[dict]:
@@ -487,6 +685,7 @@ def _damage_stack_finding(effects: dict[str, str], baseline: dict) -> dict | Non
 def _holding_findings(card: dict, kind: str, text: str, baseline: dict, tier: int | None,
                       *, unverified: bool) -> list[dict]:
     quality = _quality_name(card)
+    raw_quality = quality
     quantity = _number(card.get("quantity"))
     findings = []
     if quantity is not None and (quantity < 0 or not quantity.is_integer()):
@@ -522,6 +721,8 @@ def _holding_findings(card: dict, kind: str, text: str, baseline: dict, tier: in
                 bounds = f"{stat_grade}上限 {limit[1]:g}" if unique_unknown_grade else f"{stat_grade}区间 {limit[0]:g}–{limit[1]:g}"
                 findings.append(_finding("A-GEAR-STAT-RANGE", "red", f"{label} {value:g} 超出{bounds}。",
                                          "检查攻防标签是否反映了单件装备的固有攻防值。"))
+    if kind == "equipment":
+        findings.extend(_inscription_findings(card, raw_quality, text, baseline))
     return findings
 
 
@@ -559,8 +760,10 @@ def _skill_findings(card: dict, text: str, baseline: dict, tier: int | None, *, 
     qlimit = {} if unverified or (not recognized and tier is None) or (unique_unknown_grade and tier is None) else (
         (baseline.get("quality_limits") or {}).get(effective) or {})
     power = _number(card.get("power"))
-    if power is None and (match := POWER_TAG_RE.search(_tags(card) + "\n" + text)):
-        power = float(match[1])
+    if power is None:
+        power_scan = _FORMATION_EXTRA_POWER_RE.sub("", _tags(card) + "\n" + text)
+        if match := _MAIN_POWER_RE.search(power_scan):
+            power = float(match[1])
     action = _string(card.get("actionType")) or _cost(card)
     action_only = ((baseline.get("character_generation") or {}).get("action_power_forbidden")
                    and (bool(re.search(r"动作(?:技|\s*[:：]|\s*\])", action)) and not re.search(r"攻击", action)
@@ -596,6 +799,7 @@ def _skill_findings(card: dict, text: str, baseline: dict, tier: int | None, *, 
     if not unverified:
         declared_quality = quality if quality in QUALITY_ORDER else effective
         findings.extend(_distance_findings(text, quality or (effective if tier is not None else ""), baseline))
+        findings.extend(_formation_findings(card, text, declared_quality, baseline))
         table_limits = (baseline.get("quality_limits") or {}).get(declared_quality, {}) if qlimit and not unique_unknown_grade else {}
         findings.extend(_quality_table_findings(text, _effects(card), declared_quality, table_limits))
         if unique_unknown_grade and (power is not None or _effects(card)):
@@ -1096,15 +1300,70 @@ def _ejs_cards(content: str, tier: int | None) -> tuple[list[tuple[str, dict]], 
     return cards, warning
 
 
-_TEXT_FIELD_RE = re.compile(r"(?:^|\n)\s*(?:[-*+]\s*)?(?:\*\*|__)?(品质|类型|消耗|伤害类型)(?:\*\*|__)?\s*[:：]\s*(?:\*\*|__)?([^\n]+)")
-_NAMED_MECHANIC_RE = re.compile(r"^(技能|要素|权能|法则|神位)\s*[:：]\s*(.+)$")
+_TEXT_FIELD_RE = re.compile(
+    r"(?:^|\n)\s*(?:[-*+]\s*)?(?:\*\*|__)?(品质|类型|消耗|伤害类型|标签|威力|攻击|防御|部位|穿戴部位|位置|铭文)(?:\*\*|__)?\s*[:：]\s*(?:\*\*|__)?([^\n]+)"
+)
+_NAMED_MECHANIC_RE = re.compile(r"^(技能|装备|武器|防具|饰品|要素|权能|法则|神位)\s*[:：]\s*(.+)$")
+_PLAIN_META_KEYS = frozenset({"品质", "类型", "消耗", "伤害类型", "标签", "威力", "攻击", "防御", "部位", "穿戴部位", "位置", "铭文", "效果", "描述"})
 
 
-def _plain_card(name: str, lines: list[str]) -> dict:
+def _parse_plain_effects_and_desc(lines: list[str]) -> tuple[dict[str, str], str]:
+    effects: dict[str, str] = {}
+    desc_lines: list[str] = []
+    mode = ""
+    for line in lines:
+        stripped = line.strip()
+        if not stripped:
+            continue
+        header_m = re.match(r"^(?:[-*+]\s*)?(?:\*\*|__)?(效果|描述)(?:\*\*|__)?\s*[:：]\s*(.*)$", stripped)
+        if header_m:
+            mode = header_m.group(1)
+            body = header_m.group(2).strip()
+            if mode == "描述" and body:
+                desc_lines.append(body)
+            elif mode == "效果" and body:
+                sub_m = re.match(r"^(?:\*\*|__)?([^:：\n]{1,24}?)(?:\*\*|__)?\s*[:：]\s*(.+)$", body)
+                if sub_m:
+                    effects[sub_m.group(1).strip()] = sub_m.group(2).strip()
+                else:
+                    effects["效果"] = body
+            continue
+        meta_m = re.match(r"^(?:[-*+]\s*)?(?:\*\*|__)?([\u4e00-\u9fff]{1,6})(?:\*\*|__)?\s*[:：]", stripped)
+        if meta_m and meta_m.group(1) in _PLAIN_META_KEYS:
+            mode = ""
+            continue
+        if mode == "效果":
+            item_s = re.sub(r"^(?:[-*+]\s*)", "", stripped)
+            sub_m = re.match(r"^(?:\*\*|__)?([^:：\n]{1,28}?)(?:\*\*|__)?\s*[:：]\s*(.+)$", item_s)
+            if sub_m:
+                effects[sub_m.group(1).strip()] = sub_m.group(2).strip()
+            elif effects:
+                last_k = next(reversed(effects))
+                effects[last_k] = f"{effects[last_k]}\n{item_s}"
+            else:
+                effects["效果"] = item_s
+        elif mode == "描述":
+            desc_lines.append(stripped)
+    return effects, "\n".join(desc_lines).strip()
+
+
+def _plain_card(name: str, lines: list[str], kind: str = "skill") -> dict:
     text = "\n".join(lines)
-    fields = {key: value.strip().strip("`\"'*") for key, value in _TEXT_FIELD_RE.findall(text)}
-    fields["效果"] = dict(_ASCENSION_EFFECT_RE.findall(text))
-    return {**_static_card(name, fields), "description": text}
+    fields: dict[str, Any] = {
+        key: value.strip().strip("`\"'*")
+        for key, value in _TEXT_FIELD_RE.findall(text)
+    }
+    asc_effects = dict(_ASCENSION_EFFECT_RE.findall(text))
+    structured_effects, parsed_desc = _parse_plain_effects_and_desc(lines)
+    merged_effects = {**structured_effects, **asc_effects}
+    if merged_effects:
+        fields["效果"] = merged_effects
+    if parsed_desc:
+        fields["描述"] = parsed_desc
+    else:
+        fields["描述"] = text
+    raw = _static_card(name, fields)
+    return normalize_named(raw, kind)
 
 
 def _markdown_cards(text: str) -> list[tuple[str, dict, bool]]:
@@ -1117,7 +1376,7 @@ def _markdown_cards(text: str) -> list[tuple[str, dict, bool]]:
     def flush():
         body = "\n".join(lines)
         if body.strip() and ((explicit and name != "稿件战斗机制") or _has_mechanic_text(body)):
-            cards.append((kind, _plain_card(name, lines), name != "稿件战斗机制"))
+            cards.append((kind, _plain_card(name, lines, kind=kind), name != "稿件战斗机制"))
         lines.clear()
 
     for line in text.splitlines():
@@ -1126,12 +1385,16 @@ def _markdown_cards(text: str) -> list[tuple[str, dict, bool]]:
         named = _NAMED_MECHANIC_RE.fullmatch(label)
         if named and named[2].strip().strip("\"'") not in _EMPTY_ASCENSION:
             flush()
-            name, kind, explicit = named[2].strip(), _ASCENSION_KINDS.get(named[1], "skill"), True
+            prefix = named[1]
+            mapped_kind = "equipment" if prefix in {"装备", "武器", "防具", "饰品"} else _ASCENSION_KINDS.get(prefix, "skill")
+            name, kind, explicit = named[2].strip(), mapped_kind, True
+            if prefix in {"武器", "防具", "饰品"}:
+                lines.append(f"类型: {prefix}")
         elif heading:
             flush()
             depth = len(heading[1])
             if _COMBAT_HEADER_RE.search(label):
-                default_kind = _ASCENSION_KINDS.get(label, "skill")
+                default_kind = "equipment" if _EQUIPMENT_HEADER_RE.search(label) else _ASCENSION_KINDS.get(label, "skill")
                 name, kind, explicit, combat_depth = "稿件战斗机制", default_kind, True, depth
             elif combat_depth and depth > combat_depth:
                 name, kind, explicit = label, default_kind, True
@@ -1155,7 +1418,7 @@ def _yaml_ascensions(prose: str) -> list[tuple[str, dict, bool]]:
         if not line.strip():
             continue
         if section and name and (indent <= scope_indent or re.match(r"\s*-\s*名称\s*[:：]", line)):
-            cards.append((section, _plain_card(name, lines), True))
+            cards.append((section, _plain_card(name, lines, kind=section), True))
             name, lines = "", []
         if indent <= scope_indent:
             section = None
@@ -1170,7 +1433,7 @@ def _yaml_ascensions(prose: str) -> list[tuple[str, dict, bool]]:
             elif name:
                 lines.append(line)
     if section and name:
-        cards.append((section, _plain_card(name, lines), True))
+        cards.append((section, _plain_card(name, lines, kind=section), True))
     return cards
 
 
@@ -1266,8 +1529,11 @@ def _fill_plan(plan: dict, panel: dict, cards: list[tuple[str, dict]], coverage:
             card["effects"] = [{"name": key, "text": value} for key, value in _effects(card).items()]
             card["tags"] = _tags(card).splitlines()
             card["kind"] = kind
-            if kind == "skill" and _number(card.get("power")) is None and (power := POWER_TAG_RE.search(_tags(card))):
+            if kind == "skill" and _number(card.get("power")) is None and (power := _MAIN_POWER_RE.search(_FORMATION_EXTRA_POWER_RE.sub("", _tags(card)))):
                 card["power"] = float(power[1])
+            if kind == "equipment" and not card.get("inscription"):
+                if insc := extract_inscription(card):
+                    card["inscription"] = insc
             if (quantity := _number(card.get("quantity"))) is not None:
                 card["quantity"] = quantity
         result.setdefault(destinations[kind], []).append(card)
@@ -1415,7 +1681,11 @@ def check_revision(content: str | None, baseline: dict, dossier: dict | None = N
                    structured_draft: dict | None = None) -> dict:
     """从创作稿的已知静态结构中读卡、核对变更，并返回同一套合规摘要。"""
     dossier = dossier or {}
-    return _review_revision(baseline, dossier, *_revision_inputs(content or "", baseline, dossier, structured_draft))
+    text = content or ""
+    result = _review_revision(baseline, dossier, *_revision_inputs(text, baseline, dossier, structured_draft))
+    if pcode := extract_personality_code(text, structured_draft, dossier, baseline):
+        result["personalityCode"] = pcode
+    return result
 
 
 def revision_board(title: str, plan_name: str, content: str, baseline: dict, dossier: dict,
@@ -1423,6 +1693,9 @@ def revision_board(title: str, plan_name: str, content: str, baseline: dict, dos
     """Present authored cards with the same review used for dossier and source text."""
     panel, level, tier, draft, warning, source = _revision_inputs(content, baseline, dossier, structured_draft)
     summary = _review_revision(baseline, dossier, panel, level, tier, draft, warning, source)
+    pcode = extract_personality_code(content, structured_draft, dossier, baseline)
+    if pcode:
+        summary["personalityCode"] = pcode
     for row in summary["cards"]:
         row.update(plan=plan_name, planIndex=0)
     for row in summary["red_cards"]:
@@ -1435,6 +1708,8 @@ def revision_board(title: str, plan_name: str, content: str, baseline: dict, dos
             plan[key] = panel[key]
     if level is not None:
         plan["level"] = level
+    if pcode:
+        plan["personalityCode"] = pcode
     if style := battle_style(source):
         plan["battleStyle"] = style
     displayed = []
@@ -1442,7 +1717,10 @@ def revision_board(title: str, plan_name: str, content: str, baseline: dict, dos
         displayed.append((kind, {**card, "compliance": review[kind, name]}))
     _fill_plan(plan, panel, displayed, summary.get("coverage"), display=True)
     available = bool(cards or plan.get("attributes") or plan.get("resources") or plan.get("battleStyle"))
-    return {"title": title, "lifeTier": tier, "plans": [plan] if available else []}, summary
+    board: dict[str, Any] = {"title": title, "lifeTier": tier, "plans": [plan] if available else []}
+    if pcode:
+        board["personalityCode"] = pcode
+    return board, summary
 
 
 def _review_revision(baseline: dict, dossier: dict, panel: dict, level: int | None, tier: int | None,

@@ -64,7 +64,7 @@ SELF_FORM_MARKER_RE = re.compile(r"古龙本体|古龙形态|显现形态|四律
 # LLM 记账负担：标准标签排除表
 STD_BRACKET_TAGS = {
     "攻击", "动作", "反应", "战阵", "普通", "勉强", "正常", "良好", "优秀", "完美",
-    "特殊", "增益", "减益", "被动", "主动", "龙形限定", "消耗: 无",
+    "特殊", "增益", "减益", "被动", "主动", "龙形限定", "消耗: 无", "消耗：无",
 }
 _SHARED_RULE_FIELDS = {
     "D-01-TIER-MISMATCH": "登神阶位",
@@ -441,7 +441,7 @@ def audit_all(db_path: Path | None = None) -> dict[str, Any]:
                             dimension="A",
                             rule_id="A-01-DIRECT-ATTR-MOD",
                             title="违规直接增减五维属性",
-                            detail="canDLC 严禁直接加减五维(体/智/敏/力/精)，五维仅允许以「XX检定+N」形式出现。",
+                            detail="《更复杂与全面的战斗协议》严禁直接加减五维(体/智/敏/力/精)，五维仅允许以「XX检定+N」形式出现。",
                             evidence_text=dm.group(0),
                             baseline_ref=f"{proto_ref}#品质效果限定规则",
                             suggested_direction="改为「全属性检定-N」（不改变原有威压减益定位）。",
@@ -664,7 +664,7 @@ def audit_all(db_path: Path | None = None) -> dict[str, Any]:
                                 dimension="C",
                                 rule_id="C-01-NO-SAVE-CHECK",
                                 title="对敌方施加减益/控制未写豁免检定公式",
-                                detail="canDLC 要求对敌方施加附加状态或控制时必须写出属性豁免/对抗公式，否则实战中相当于必中硬控。",
+                                detail="《更复杂与全面的战斗协议》要求对敌方施加附加状态或控制时必须写出属性豁免/对抗公式，否则实战中相当于必中硬控。",
                                 evidence_text=eff_text[:180],
                                 baseline_ref=f"{proto_ref}#品质效果限定规则",
                                 suggested_direction="按第1步补充标准豁免检定公式，不改动效果核心风味。",

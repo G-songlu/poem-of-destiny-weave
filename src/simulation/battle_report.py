@@ -411,8 +411,22 @@ def _selected_sources(service, selection: dict) -> tuple[dict, dict]:
                     raise DossierConflict(f"协议 UID {uid} 当前版本为 {info['version'] or '无标注'}，请重新核对。")
         rules.append(info)
         texts["protocol", uid] = text
+    coord_mode_override = protocol.get("coordMode") or protocol.get("coord_mode")
+    if coord_mode_override is not None:
+        token = str(coord_mode_override).strip().lower()
+        if token not in {"1d", "2d"}:
+            raise ValueError("坐标模式仅支持 1d 或 2d。")
+        coord_mode = token
+    else:
+        coord_mode = "2d" if (baseline or {}).get("coord_mode") == "2d" else "1d"
+    display_name = str(active_proto.get("display_name") or ("官方战斗协议" if official else "更复杂与全面的战斗协议"))
+    display_version = str((baseline or {}).get("protocol_display_version") or active_proto.get("protocol_display_version") or (f"v{requested}" if re.match(r"^\d", requested) else requested))
+    internal_version = str((baseline or {}).get("protocol_internal_version") or active_proto.get("internal_version") or "")
+    entry_uids = dict((baseline or {}).get("protocol_entry_uids") or active_proto.get("protocol_entry_uids") or {})
     return {"characters": actors, "protocol": {"file": protocol_path.name, "version": requested,
-              "fileSHA256": file_hash, "entries": rules}}, texts
+              "displayName": display_name, "displayVersion": display_version, "internalVersion": internal_version,
+              "coordMode": coord_mode, "has2dSwitch": bool((baseline or {}).get("has_2d_switch", False)),
+              "entryUids": entry_uids, "fileSHA256": file_hash, "entries": rules}}, texts
 
 
 def _basis(value, texts: dict) -> list[dict]:
@@ -466,20 +480,36 @@ def _setup(value, sources: dict, texts: dict) -> dict:
                 for key, number in values.items()
             ):
                 raise ValueError("直接来源面板须逐项对应角色原文的五维和开场 HP/MP/SP。补齐或换算的数值请选择 assumption 并说明。")
-        actors[uid] = {"uid": uid, "name": chosen[uid]["name"], "origin": origin,
-                       "notes": exact_text(actor.get("notes"), "面板来源或所补假设", 1600),
-                       "attributes": attributes, "resources": initial, "maxResources": limits,
-                       "roundResources": resets, "basis": basis}
+        actor_record = {"uid": uid, "name": chosen[uid]["name"], "origin": origin,
+                        "notes": exact_text(actor.get("notes"), "面板来源或所补假设", 1600),
+                        "attributes": attributes, "resources": initial, "maxResources": limits,
+                        "roundResources": resets, "basis": basis}
+        if "coord" in actor and actor["coord"] is not None:
+            raw_coord = actor["coord"]
+            if not isinstance(raw_coord, (list, tuple)) or len(raw_coord) != 2:
+                raise ValueError("二维初始坐标须为 [X, Y] 两个整数。")
+            actor_record["coord"] = [_count(raw_coord[0], "初始 X 坐标", -1000, 1000),
+                                     _count(raw_coord[1], "初始 Y 坐标", -1000, 1000)]
+        actors[uid] = actor_record
 
     dice = []
     for raw in _items(setup.get("dice"), "预先确定的骰序", 0, 400):
         die = _object(raw, "骰值")
         sides = _count(die.get("sides"), "骰子面数", 2, 1000)
         dice.append({"sides": sides, "value": _count(die.get("value"), "骰点", 1, sides)})
-    return {"actors": list(actors.values()), "distance": _count(setup.get("distance"), "开场距离", 0, 10000),
-            "notes": exact_text(setup.get("notes"), "布置、场地和结束条件", 2400), "dice": dice,
-            "diceOrigin": exact_text(setup.get("diceOrigin"), "骰序来源说明", 1200),
-            "diceBasis": _basis(setup.get("diceBasis", []), texts)}
+    result_setup = {"actors": list(actors.values()), "distance": _count(setup.get("distance"), "开场距离", 0, 10000),
+                    "notes": exact_text(setup.get("notes"), "布置、场地和结束条件", 2400), "dice": dice,
+                    "diceOrigin": exact_text(setup.get("diceOrigin"), "骰序来源说明", 1200),
+                    "diceBasis": _basis(setup.get("diceBasis", []), texts)}
+    raw_coord_mode = setup.get("coordMode") or setup.get("coord_mode")
+    if raw_coord_mode is not None:
+        token = str(raw_coord_mode).strip().lower()
+        if token not in {"1d", "2d"}:
+            raise ValueError("开场坐标模式仅支持 1d 或 2d。")
+        result_setup["coordMode"] = token
+    elif (sources.get("protocol") or {}).get("coordMode") == "2d":
+        result_setup["coordMode"] = "2d"
+    return result_setup
 
 
 def _apply_delta(state: dict, limits: dict, uid: int, resource: str, delta: int) -> dict:
@@ -643,8 +673,8 @@ def handle_battle_report(service, args: dict) -> dict:
         prepared = {**context, "kind": "simulation", "sources": sources, "sourceSHA256": source_hash,
                     "combatantSkillNames": extract_combatant_skill_names(freeze_skill_glossary(service, probe))}
         if data.get("includeSourceText") is True:
-            prepared["sourceDocuments"] = [{"source": key[0], "uid": key[1], "text": text[:24_000],
-                                             "truncated": len(text) > 24_000} for key, text in texts.items()]
+            prepared["sourceDocuments"] = [{"source": key[0], "uid": key[1], "text": text[:64_000],
+                                             "truncated": len(text) > 64_000} for key, text in texts.items()]
         return prepared
     if data.get("sourceSHA256") != source_hash:
         raise DossierConflict("开场选中的角色条目或协议已有变化。请重新核对所选版本。")

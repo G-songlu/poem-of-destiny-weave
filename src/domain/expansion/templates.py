@@ -30,7 +30,7 @@ EXPANSION_TEMPLATES = (*EXPANSION_TYPES, "combat", "faction", "wonder", "race_pa
 
 
 def _build_mvu_update_entry_content(expansion_name: str, ns_key: str) -> str:
-    """生成严格隔离命名空间（`stat_data.事件.<ns_key>`）的延迟门控 `[mvu_update]` 安全 EJS。"""
+    """生成严格隔离命名空间（`stat_data.事件.<ns_key>`）的延迟门控 `[mvu_update]` 安全 EJS（含当前变量展示块，解开 uid=9 隐身）。"""
     safe_title = _strip_macro_delimiters(expansion_name)
     safe_ns = _sanitize_namespace_key(ns_key, fallback_seed=expansion_name)
     ns_json = json.dumps(safe_ns, ensure_ascii=False)
@@ -38,10 +38,18 @@ def _build_mvu_update_entry_content(expansion_name: str, ns_key: str) -> str:
     return (
         "<%_ {\n"
         f"  const _extNs = {ns_json};\n"
-        f"  const _extState = getMessageVar({path_json}, {{ defaults: null }});\n"
+        f"  const _extState = getMessageVar({path_json}, {{ defaults: null, noCache: true }});\n"
         "  const _extActive = Boolean(_extState && typeof _extState === 'object' && _extState.已开启 === true);\n"
         "  if (_extActive) {\n"
         "_%> \n"
+        f"<当前{safe_title}变量>\n"
+        "事件:\n"
+        f"  {safe_ns}:\n"
+        "    已开启: <%- Boolean(_extState.已开启) %>\n"
+        "    当前阶段: <%- _extState.当前阶段 || '初入' %>\n"
+        "    进度值: <%- Number(_extState.进度值 || 0) %>\n"
+        "    设施等级: <%- JSON.stringify(_extState.设施等级 || {}) %>\n"
+        f"</当前{safe_title}变量>\n\n"
         f"<{safe_title}·扩展变量写入协议>\n"
         f"- 命名空间隔离铁律：仅允许读写 `事件.{safe_ns}` 下的叶子字段，严禁覆写官方顶层核心根键（`事件`/`世界`/`任务列表`/`主角`/`命运点数`/`关系列表`/`新闻`）的父对象。\n"
         "- JSON Patch 操作符仅允许使用官方白名单 `replace` / `delta` / `insert` / `remove`，严禁使用 `add`。\n"
@@ -444,7 +452,7 @@ def scaffold_expansion_tree(
                     uid=_deterministic_uid(f"{clean_name}:mvu_update:{ns_key}", used_uids),
                     comment=f"[DLC][扩展][{clean_name}][mvu_update]变量更新规则",
                     content=_build_mvu_update_entry_content(clean_name, ns_key),
-                    order=99994,
+                    order=99998,
                     position=4,
                     depth=1,
                     constant=True,

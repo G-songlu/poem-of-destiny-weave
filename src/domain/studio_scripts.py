@@ -20,8 +20,8 @@ from src.domain.dossier.dossier_store import DEFAULT_CHARACTER_DRAFT_NAME, _atom
 from src.domain.dossier.dossier_workflow import exact_text, view_url
 from src.domain.dossier.dossier_worldbook import synthesize_entry_skeleton
 from src.domain.event.event_builder import (
-    audit_event_graph, build_standalone_event_worldbook, extract_event_graph, extract_event_graph_from_entry,
-    generate_safe_event_ejs, sanitize_event_graph_ir, simulate_event_states,
+    audit_event_graph, audit_event_script_rules, build_standalone_event_worldbook, extract_event_graph,
+    extract_event_graph_from_entry, generate_safe_event_ejs, sanitize_event_graph_ir, simulate_event_states,
 )
 from src.domain.entry_reader import signed_profile_author
 from src.domain.workshop.patches import create_new_entry_patch, create_span_patch, list_patches, set_patch_status
@@ -84,16 +84,22 @@ def read_entry(uid: int, db_path: Path = DEFAULT_DB_PATH, *, source_dlc_path: Pa
             "event_blocks": event_blocks}
 
 
-def static_check(content: str) -> dict:
+def static_check(content: str, *, is_draft: bool = True) -> dict:
     result = invoke_node_ejs_parser([{"uid": 0, "content": content}]).get(0, {})
     warnings = []
+    notices = []
     if not result.get("syntax_ok"):
         warnings.append(result.get("syntax_error") or "静态语法校验未返回结果。")
     warnings.extend(f"脚本中直接使用了酒馆宏。{item}" for item in result.get("macro_hazards", []))
     warnings.extend(f"初始化可能覆盖既有存档。{item}" for item in result.get("init_risks", []))
-    if any(p.get("invalid_official_op") for p in result.get("json_patches", [])):
-        warnings.append("脚本使用了酒馆不支持的写入操作。")
-    return {"ok": not warnings, "warnings": warnings}
+    event_rules = audit_event_script_rules(content, is_draft=is_draft, parsed=result)
+    for item in event_rules:
+        msg = f"{item['title']}：{item['detail']}"
+        if item.get("severity") == "P0":
+            warnings.append(msg)
+        else:
+            notices.append(msg)
+    return {"ok": not warnings, "warnings": warnings, "notices": notices, "event_rules": event_rules}
 
 
 def _character_script(context: dict, supplied: dict) -> tuple[dict, str]:

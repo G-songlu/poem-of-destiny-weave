@@ -1373,7 +1373,12 @@ def _summon_checks(subject, args, baseline=None):
                     f"魔力、体力乘数 {energy:g} ÷ {count} = {energy / count:g}。减员后沿用初始总数。", "已核对")
             else:
                 add(label + " · 初始数量与资源", "请核对同一次召唤的全部单位数 N_s。生命基础乘数 × MC ÷ N_s，魔力与体力基础乘数 ÷ N_s，减员后沿用初始总数。")
-        return {"checks": checks, "unitCount": initial_count, "sources": [516989, 741753]}
+        role_uids = (baseline or {}).get("protocol_entry_uids") or {}
+        summon_sources = [role_uids[k] for k in ("role_guide", "core_table") if role_uids.get(k) is not None] or [
+            "角色辅助指导",
+            "核心数值表",
+        ]
+        return {"checks": checks, "unitCount": initial_count, "sources": summon_sources}
 
     if not isinstance(groups, list) or not 1 <= len(groups) <= 32 or not all(isinstance(group, dict) for group in groups):
         raise ValueError("召唤物请按同一次施放的种类提供一至三十二组。")
@@ -1421,7 +1426,12 @@ def _summon_checks(subject, args, baseline=None):
         actual = tuple(_budget_number(actual.get(k), k, maximum=1_000_000_000) for k in RESOURCES)
         add(label + " · 资源", detail + " 应为 " + " / ".join(map(str, expected)) + "；面板 " + " / ".join(map(str, actual)) + "。",
             "已核对" if expected == actual else "超出预算")
-    return {"checks": checks, "unitCount": total, "sources": [516989, 741753]}
+    role_uids = (baseline or {}).get("protocol_entry_uids") or {}
+    summon_sources = [role_uids[k] for k in ("role_guide", "core_table") if role_uids.get(k) is not None] or [
+        "角色辅助指导",
+        "核心数值表",
+    ]
+    return {"checks": checks, "unitCount": total, "sources": summon_sources}
 
 
 def _exam_alerts(results, low, role):

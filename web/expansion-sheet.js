@@ -1132,7 +1132,7 @@
 
     function isCandlcGuardError(err) {
       const raw = `${err?.rawError || ""}\n${err?.message || ""}`;
-      return /allow_candlc_override|canDLC[\s\S]{0,24}(?:核心协议|战斗协议|协议冲突)|独立战斗扩展/i.test(raw);
+      return /allow_candlc_override|(?:canDLC|扩展战斗协议|更复杂与全面的战斗协议)[\s\S]{0,24}(?:核心协议|战斗协议|协议冲突|核心规则)|独立战斗扩展/i.test(raw);
     }
 
     async function handleExportJson(allowCandlcOverride = false) {
@@ -1164,8 +1164,8 @@
       } catch (err) {
         if (!allowCandlcOverride && isCandlcGuardError(err)) {
           const confirmed = await confirmSubDialog({
-            title: "确认放行 canDLC 核心战斗协议保护",
-            description: "当前扩展包触及了 canDLC 战斗协议的核心规则条目。如果本扩展包确实用于替换或改造战斗协议，可点击下方按钮放行并导出；否则建议先取消并核对条目标题与替换指令。",
+            title: "确认放行扩展战斗协议核心保护",
+            description: "当前扩展包触及了《更复杂与全面的战斗协议》的核心规则条目。如果本扩展包确实用于替换或改造战斗协议，可点击下方按钮放行并导出；否则建议先取消并核对条目标题与替换指令。",
             confirmLabel: "确认放行并导出",
             danger: true,
             iconName: "castle",

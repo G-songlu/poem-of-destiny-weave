@@ -10,7 +10,7 @@
     return node;
   };
 
-  // 依据官方世界书（UID=42/45/283/288）与 canDLC（UID=166298/641804/776159/784336）词表净室实现的标签分类与消耗渲染。
+  // 依据官方世界书与《更复杂与全面的战斗协议》词表净室实现的标签分类与消耗渲染。
   const canon = value => String(value ?? "")
     .replace(/：/g, ":")
     .replace(/（/g, "(")
@@ -39,7 +39,7 @@
       精神: "spi",
     });
 
-    // 核心功能（UID=776159）与控制分级（canDLC 品质效果限定）
+    // 核心功能与控制分级（对齐扩展战斗协议《品质效果限定》）
     const FUNCTION_TONES = Object.freeze({
       伤害: "red",
       治疗: "teal",
@@ -194,6 +194,12 @@
       }
       if (/^威力\s*:/.test(normalized)) {
         return { kind: "power", tone: "amber", icon: "power" };
+      }
+      if (/^战阵(?=$|[:：(\s])/.test(normalized)) {
+        return { kind: "mech", tone: "amber", icon: "users" };
+      }
+      if (/^铭文\s*:/.test(normalized)) {
+        return { kind: "inscription", tone: "amber", icon: "quill" };
       }
       return { kind: "", tone: "", icon: "" };
     }
@@ -553,10 +559,13 @@
     const normalized = canon(inner).trim();
     const costPrefix = /^\s*消耗\s*[:：]\s*/u.exec(inner);
     if (costPrefix) {
-      const badge = make("span", "dlc-inline");
+      const rest = inner.slice(costPrefix[0].length);
+      const isFreeSub = /^(?:无|无消耗)(?:\s|$)/u.test(rest.trim());
+      const badge = make("span", isFreeSub ? "dlc-inline dlc-inline--free-sub" : "dlc-inline");
       badge.dataset.dlcTag = "cost";
-      badge.dataset.dlcTone = "cost";
-      const costBody = costLine(inner.slice(costPrefix[0].length));
+      badge.dataset.dlcTone = isFreeSub ? "free-sub" : "cost";
+      if (isFreeSub) badge.dataset.dlcFreeSub = "true";
+      const costBody = costLine(rest);
       costBody.classList.remove("character-skill-cost");
       badge.append(
         make("span", "tag-key", rawToken[0] + costPrefix[0]),
@@ -720,6 +729,148 @@
     return badge.outerHTML;
   }
 
+  // 严格遵循《更复杂与全面的战斗协议》《角色辅助指导》五维动机性格码定义。
+  const PERSONALITY_DIMENSIONS = Object.freeze([
+    { key: "relation", title: "关系动机", map: { Rc: "汲取型", Rr: "确认型", Rh: "庇护型", Rf: "给予型" } },
+    { key: "emotion", title: "情绪定位", map: { Eu: "涌流型", Ed: "信标型", Et: "调控型", Ep: "私域型" } },
+    { key: "action", title: "行动触发", map: { Ap: "迫动型", Ac: "应动型", Ai: "念动型", Aw: "蓄动型" } },
+    { key: "conflict", title: "冲突核心", map: { Cp: "护则型", Cr: "护系型", Ct: "护己型", Cm: "护局型" } },
+    { key: "meaning", title: "意义安置", map: { Pf: "锚泊型", Pw: "编织型", Pv: "游牧型", Ps: "散逸型" } },
+  ]);
+  const PERSONALITY_STABILITY = Object.freeze({ Sk: "固核型", Sm: "塑核型", Sf: "流核型" });
+  const PERSONALITY_CODE_RE = /\b(R[crhf])(E[udtp])(A[pciw])(C[prtm])(P[fwvs])\s*[-–—]\s*(S[kmf])\b/;
+
+  function parsePersonalityCode(input) {
+    const raw = clean(input);
+    if (!raw) return null;
+    const hit = PERSONALITY_CODE_RE.exec(raw);
+    if (!hit) return null;
+    const [, r, e, a, c, p, s] = hit;
+    const tokens = [r, e, a, c, p];
+    const dimensions = PERSONALITY_DIMENSIONS.map((dim, idx) => {
+      const code = tokens[idx];
+      const full = dim.map[code] || "";
+      return { key: dim.key, title: dim.title, code, label: full, short: full.replace(/型$/u, "") };
+    });
+    const stabFull = PERSONALITY_STABILITY[s] || "";
+    const stability = { code: s, label: stabFull, short: stabFull.replace(/型$/u, "") };
+    const code = `${r}${e}${a}${c}${p}-${s}`;
+    const shortSummary = `${dimensions.map(d => d.short).join(" / ")} · ${stability.short}`;
+    const fullSummary = `${dimensions.map(d => `${d.title}：${d.label}`).join("；")}；稳定性：${stability.label}`;
+    return { code, dimensions, stability, shortSummary, fullSummary };
+  }
+
+  function extractPlanPersonalityCode(plan) {
+    if (!plan || typeof plan !== "object") return null;
+    const candidates = [
+      plan.personalityCode,
+      plan.personality_code,
+      plan.personality,
+      plan["性格码"],
+      plan["性格"],
+      plan.battleStyle,
+      plan.style,
+      plan.quote,
+    ];
+    if (Array.isArray(plan.identity)) {
+      for (const item of plan.identity) candidates.push(item?.value, item?.text);
+    }
+    if (Array.isArray(plan.profile)) {
+      for (const item of plan.profile) candidates.push(item?.text, item?.value);
+    }
+    for (const candidate of candidates) {
+      const parsed = parsePersonalityCode(candidate);
+      if (parsed) return parsed;
+    }
+    return null;
+  }
+
+  function renderPersonalityBadge(rawOrParsed, { className = "" } = {}) {
+    const parsed = rawOrParsed && typeof rawOrParsed === "object" && rawOrParsed.code && rawOrParsed.shortSummary
+      ? rawOrParsed
+      : parsePersonalityCode(rawOrParsed);
+    if (!parsed) return "";
+    const cls = ["build-personality-badge", escape(className)].filter(Boolean).join(" ");
+    return `<div class="${cls}" data-personality-code="${escape(parsed.code)}" title="${escape(parsed.fullSummary)}" aria-label="性格码 ${escape(parsed.code)}：${escape(parsed.shortSummary)}">
+      <span class="build-personality-label">性格码</span>
+      <code class="build-personality-code">${escape(parsed.code)}</code>
+      <span class="build-personality-sep" aria-hidden="true">·</span>
+      <span class="build-personality-summary">${escape(parsed.shortSummary)}</span>
+    </div>`;
+  }
+
+  const INSCRIPTION_TAG_RE = /^[\[【［]?\s*铭文\s*[:：]\s*([\s\S]+?)\s*[\]】］]?$/u;
+  const FORMATION_TAG_RE = /^[\[【［]?\s*战阵(?:\s*[:：]\s*[\s\S]+)?\s*[\]】］]?$/u;
+  const INITIATIVE_BONUS_RE = /本技能先手\s*[+＋]\s*(\d+)/u;
+  const FREE_SUB_EFFECT_RE = /[\[【［]\s*消耗\s*[:：]\s*无\s*[\]】］]/u;
+
+  function extractCardInscription(card, tags) {
+    const direct = clean(card?.inscription ?? card?.["铭文"]);
+    if (direct) {
+      const stripped = INSCRIPTION_TAG_RE.exec(direct);
+      return clean(stripped ? stripped[1] : direct);
+    }
+    for (const raw of tags || []) {
+      const hit = INSCRIPTION_TAG_RE.exec(clean(raw));
+      if (hit && clean(hit[1])) return clean(hit[1]);
+    }
+    return "";
+  }
+
+  function extractInitiativeBonus(card, tags, effects, description) {
+    const explicit = card?.initiativeBonus ?? card?.initiative_bonus;
+    if (Number.isFinite(Number(explicit)) && Number(explicit) > 0) return Number(explicit);
+    const pool = [
+      ...(tags || []),
+      ...((effects || []).flatMap(item => [item?.name, item?.text])),
+      description,
+      card?.purpose,
+    ];
+    for (const text of pool) {
+      const hit = INITIATIVE_BONUS_RE.exec(clean(text));
+      if (hit) {
+        const num = Number(hit[1]);
+        if (Number.isFinite(num) && num > 0) return num;
+      }
+    }
+    return 0;
+  }
+
+  function hasFormationFlag(card, tags) {
+    if (card?.isFormation === true || card?.is_formation === true || card?.formation === true) return true;
+    return (tags || []).some(raw => FORMATION_TAG_RE.test(clean(raw)));
+  }
+
+  function hasFreeSubEffectFlag(card, effects, description) {
+    if (card?.hasFreeSubEffect === true || card?.has_free_sub_effect === true) return true;
+    const pool = [...((effects || []).map(item => item?.text)), description];
+    return pool.some(text => FREE_SUB_EFFECT_RE.test(clean(text)));
+  }
+
+  function renderInscriptionBand(inscription) {
+    const text = clean(inscription);
+    if (!text) return "";
+    return `<figure class="build-inscription-band" data-build-inscription aria-label="装备铭文">
+      <span class="build-inscription-ornament" aria-hidden="true">❖</span>
+      <blockquote class="build-inscription-text" lang="la">${escape(text)}</blockquote>
+      <span class="build-inscription-ornament" aria-hidden="true">❖</span>
+    </figure>`;
+  }
+
+  function renderV1350Badges({ isFormation = false, initiativeBonus = 0, hasFreeSub = false } = {}) {
+    const items = [];
+    if (isFormation) {
+      items.push(`<span class="build-v1350-badge build-v1350-badge--formation" data-v1350-badge="formation">${SkillTags.iconNode(doc, "users").outerHTML}<span>战阵</span></span>`);
+    }
+    if (initiativeBonus > 0) {
+      items.push(`<span class="build-v1350-badge build-v1350-badge--initiative" data-v1350-badge="initiative" data-initiative-bonus="${initiativeBonus}">${SkillTags.iconNode(doc, "spark").outerHTML}<span>本技能先手+${initiativeBonus}</span></span>`);
+    }
+    if (hasFreeSub) {
+      items.push(`<span class="build-v1350-badge build-v1350-badge--free-sub" data-v1350-badge="free-sub" title="含 [消耗: 无] 独立子效果，可不占用主体行动槽触发">${SkillTags.iconNode(doc, "sparkle").outerHTML}<span>[消耗: 无]</span></span>`);
+    }
+    return items.length ? `<div class="build-v1350-badges" aria-label="机制特性">${items.join("")}</div>` : "";
+  }
+
   function cardTags(item) {
     const tags = strings(item.tagsList || item.tags || item["标签"]);
     for (const [field, label] of [["attack", "攻击"], ["defense", "防御"]]) {
@@ -761,12 +912,24 @@
     const quality = clean(skill.quality);
     const qualityKey = Object.hasOwn(QUALITY, quality) ? QUALITY[quality] : "";
     const type = cardType(skill.type ?? skill["类型"]);
-    const tags = cardTags(skill);
+    const rawTags = cardTags(skill);
+    const inscription = extractCardInscription(skill, rawTags);
+    const isFormation = hasFormationFlag(skill, rawTags);
     const power = escape(skillPower(skill));
     const cost = skillCosts(skill);
     const effects = cardEffects(skill).filter(item => clean(item.name) || clean(item.text));
     const purpose = escape(skill.purpose);
     const description = clean(skill.description);
+    const initiativeBonus = extractInitiativeBonus(skill, rawTags, effects, description);
+    const hasFreeSub = hasFreeSubEffectFlag(skill, effects, description);
+    const tags = rawTags.filter(raw => {
+      const text = clean(raw);
+      if (inscription && INSCRIPTION_TAG_RE.test(text)) return false;
+      if (isFormation && /^[\[【［]?\s*战阵\s*[\]】］]?$/u.test(text)) return false;
+      return true;
+    });
+    const v1350BadgesHtml = renderV1350Badges({ isFormation, initiativeBonus, hasFreeSub });
+    const inscriptionHtml = renderInscriptionBand(inscription);
     const marks = effectMarks(...effects.map(item => item.text), description);
     const details = [
       [skill.location ? "位置" : "穿戴部位", skill.location || equipmentPosition(skill)], ["数量", skill.quantity],
@@ -808,7 +971,9 @@
       ${details.length ? `<dl class="build-card-details">${details.map(([label, value]) => `<div><dt>${label}</dt><dd>${escape(value)}</dd></div>`).join("")}</dl>` : ""}
       ${renderMetrics(power, cost)}
       ${cardChangeMetrics(change)}
+      ${v1350BadgesHtml}
       ${tags.length ? `<div class="build-tags">${tags.map(tag => SkillTags.chip(doc, tag).outerHTML).join("")}</div>` : ""}
+      ${inscriptionHtml}
       ${bodyHtml ? `<div class="build-card-body">${bodyHtml}</div>` : ""}
       ${complianceNote(skill.compliance, false, exceptionControl)}
     </section>`;
@@ -1115,7 +1280,7 @@
     const count = max - min + 1;
     if (!Number.isSafeInteger(count) || start < min || end > max || position < min || position > max) return "";
 
-    // 1.7.8 的轴刻度与斜纹覆盖条，以整格表示区间两端都包含。
+    // 站位轴刻度与斜纹覆盖条，以整格表示区间两端都包含。
     const ticks = count <= 21 ? Array.from({length: count}, (_, index) => min + index) : [min, max];
     const left = (start - min) / count * 100;
     const width = (end - start + 1) / count * 100;
@@ -1194,10 +1359,40 @@
     }
     return false;
   }
+  function formatProtocolVersion(protocol) {
+    if (!protocol || typeof protocol !== "object") return "";
+    const candidates = [protocol.protocol_display_version, protocol.display_version, protocol.version];
+    for (const raw of candidates) {
+      const text = clean(raw);
+      if (!text || /^unknown$/i.test(text)) continue;
+      if (/^v\d/i.test(text)) return "v" + text.slice(1);
+      if (/^\d+(?:\.\d+)+$/.test(text)) return "v" + text;
+      const hit = /\bv?(\d+(?:\.\d+)+)\b/i.exec(text);
+      if (hit) return "v" + hit[1];
+    }
+    return "";
+  }
+  function formatProtocolCoordMode(protocol) {
+    if (!protocol || typeof protocol !== "object") return "";
+    const raw = clean(protocol.coord_mode ?? protocol.coordMode).toLowerCase();
+    if (raw === "2d") return "2D 网格";
+    if (raw === "1d") return "1D 轴";
+    if (protocol.has_2d_switch || protocol.mode === "extended" || protocol.mode === "candlc" || protocol.candlc?.filename) {
+      return "1D 轴";
+    }
+    return "";
+  }
+  function displayProtocolFilename(raw) {
+    const name = clean(raw);
+    if (!name) return "";
+    if (/candlc/i.test(name)) return "";
+    return name;
+  }
   function protocolTitle(protocol) {
     if (!protocol) return "";
-    const label = protocol.display_name || (protocol.candlc?.filename ? "扩展战斗协议" : "官方战斗协议");
-    const origin = [protocol.mount_source, protocol.filename || protocol.candlc?.filename || protocol.official_worldbook?.filename].filter(Boolean).join(" · ");
+    const label = shortProtocolLabel(protocol);
+    const visibleFile = displayProtocolFilename(protocol.filename || protocol.candlc?.filename || protocol.official_worldbook?.filename);
+    const origin = [protocol.mount_source, visibleFile].filter(Boolean).join(" · ");
     if (isOfficialBaseProtocol(protocol)) {
       return `${OFFICIAL_BASE_PROTOCOL_NOTICE}${origin ? "（来自" + origin + "）" : ""}`;
     }
@@ -1206,25 +1401,32 @@
   }
   function shortProtocolLabel(protocol) {
     if (!protocol) return "";
-    if (isOfficialBaseProtocol(protocol)) return protocol.display_name || "官方战斗协议";
     if (protocol.status === "unavailable") return "协议来源不全，部分规则暂无法核验";
-    if (protocol.display_name) return protocol.display_name;
-    if (protocol.mode === "candlc" || protocol.candlc?.filename) return "更复杂与全面的战斗协议";
-    return "官方战斗协议";
+    const baseName = isOfficialBaseProtocol(protocol)
+      ? (protocol.display_name || "官方战斗协议")
+      : (protocol.display_name || (protocol.mode === "candlc" || protocol.candlc?.filename ? "更复杂与全面的战斗协议" : "官方战斗协议"));
+    const ver = formatProtocolVersion(protocol);
+    const coord = formatProtocolCoordMode(protocol);
+    const parts = [baseName];
+    if (ver && !baseName.toLowerCase().includes(ver.toLowerCase())) parts.push(ver);
+    if (coord) parts.push(coord);
+    return parts.join(" · ");
   }
   function renderCompactProtocolLine(protocol) {
     const label = shortProtocolLabel(protocol);
     if (!label) return "";
-    const file = protocol.filename || protocol.candlc?.filename || protocol.official_worldbook?.filename || "";
+    const file = displayProtocolFilename(protocol.filename || protocol.candlc?.filename || protocol.official_worldbook?.filename);
+    const coordRaw = clean(protocol.coord_mode ?? protocol.coordMode).toLowerCase();
+    const coordAttr = coordRaw === "2d" ? ' data-coord-mode="2d"' : (coordRaw === "1d" || formatProtocolCoordMode(protocol) === "1D 轴" ? ' data-coord-mode="1d"' : "");
     if (isOfficialBaseProtocol(protocol)) {
-      return `<p class="build-protocol-line build-protocol-line--official-base" data-protocol-mode="official-base" title="${escape(protocolTitle(protocol))}">
+      return `<p class="build-protocol-line build-protocol-line--official-base" data-protocol-mode="official-base"${coordAttr} title="${escape(protocolTitle(protocol))}">
       <span class="build-protocol-dot" aria-hidden="true"></span>
       <span class="build-protocol-text">${escape(OFFICIAL_BASE_PROTOCOL_NOTICE)}</span>
       ${file ? `<small class="build-protocol-file">${escape(file)}</small>` : ""}
     </p>`;
     }
     const prefix = protocol.status === "stale" ? "上次核对协议" : "生效战斗协议";
-    return `<p class="build-protocol-line" data-protocol-mode="${escape(protocol.mode || "extended")}" title="${escape(protocolTitle(protocol))}">
+    return `<p class="build-protocol-line" data-protocol-mode="${escape(protocol.mode || "extended")}"${coordAttr} title="${escape(protocolTitle(protocol))}">
       <span class="build-protocol-dot" aria-hidden="true"></span>
       <span class="build-protocol-text">${prefix}：<strong>${escape(label)}</strong></span>
       ${file ? `<small class="build-protocol-file">${escape(file)}</small>` : ""}
@@ -1239,7 +1441,11 @@
 
   function render(board, { showTitle = true, compliance = board?.compliance, emptyMessage = "暂无构筑方案。" } = {}) {
     const plans = records(board?.plans).map((plan, index) => ({
-      ...plan, name: clean(plan.name) || `方案 ${index + 1}`, skills: records(plan.skills), ascension: ascensionCards(plan),
+      ...plan,
+      personalityCode: plan.personalityCode || plan.personality_code || board?.personalityCode || board?.personality_code || "",
+      name: clean(plan.name) || `方案 ${index + 1}`,
+      skills: records(plan.skills),
+      ascension: ascensionCards(plan),
     }));
     const title = escape(board?.title) || "战斗构筑";
     const checks = records(compliance?.cards).filter(card => card.kind === "panel" || card.name === "战斗 EJS");
@@ -1252,11 +1458,14 @@
         <h3>构筑协议审阅</h3>${checkCards}
       </section>` : ""}
       ${plans.length > 1 ? renderComparison(plans) : ""}`;
-    const content = plans.length ? `<div class="build-plans" data-columns="${Math.min(plans.length, 3)}">${plans.map(plan => `<section class="build-plan">
-        <header><h3>${escape(plan.name)}</h3>${hasValue(plan.purpose) ? `<p>${escape(plan.purpose)}</p>` : ""}</header>
+    const content = plans.length ? `<div class="build-plans" data-columns="${Math.min(plans.length, 3)}">${plans.map(plan => {
+      const personality = extractPlanPersonalityCode(plan);
+      return `<section class="build-plan">
+        <header><h3>${escape(plan.name)}</h3>${hasValue(plan.purpose) ? `<p>${escape(plan.purpose)}</p>` : ""}${personality ? renderPersonalityBadge(personality) : ""}</header>
         ${renderPlanCards(plan)}
         ${renderDiagram(plan.diagram)}
-      </section>`).join("")}</div>` : `<p class="build-empty">${escape(emptyMessage)}</p>`;
+      </section>`;
+    }).join("")}</div>` : `<p class="build-empty">${escape(emptyMessage)}</p>`;
     return `<section class="mingding-build" aria-label="${title}">
       ${showTitle ? `<h2 class="build-title">${title}</h2>` : ""}
       ${overview}
@@ -1823,6 +2032,7 @@
 
   function normalizePlan(plan, index = 0) {
     const skills = named(plan.skills);
+    const parsedPersonality = extractPlanPersonalityCode(plan);
     return {
       ...plan, ...splitSkills(skills), skills, name: clean(plan.name) || `方案 ${index + 1}`,
       attributes: attributes.map(([key, label]) => [key, label, plan.attributes?.[key] ?? plan.attributes?.[label]])
@@ -1832,6 +2042,8 @@
       statuses: named((Array.isArray(plan.statuses) ? plan.statuses : []).map(item => typeof item === "string" ? { name: item } : item)),
       equipment: named(plan.equipment), items: named(plan.items), assets: named(plan.assets),
       ascension: ascensionCards(plan), style: clean(plan.battleStyle),
+      personalityParsed: parsedPersonality,
+      personalityCode: parsedPersonality?.code || clean(plan.personalityCode || plan.personality_code),
     };
   }
 
@@ -1862,6 +2074,7 @@
       || hasActionableCheck
       || renderDiagram(plan.diagram)
       || plan.style
+      || plan.personalityParsed
     );
   }
 
@@ -2109,6 +2322,7 @@
         ${matchedStatuses.length ? `<div class="build-plan-group"><h4>状态效果 (${matchedStatuses.length})</h4><div class="build-plan-group-list">${matchedStatuses.map(item => renderSkill(item, { compact: true, exceptionControl: exceptionFor?.("status", item.name), recentlyChanged: isRecentlyChangedCard(item.name, recentlyChangedNames) })).join("")}</div></div>` : ""}`;
     }
     return `
+      ${plan.personalityParsed ? renderPersonalityBadge(plan.personalityParsed) : ""}
       ${plan.attributes.length ? '<div data-build-radar></div>' : ""}
       ${plan.resources.length ? `<dl aria-label="角色资源" class="build-resources">${plan.resources.map(renderResource).join("")}</dl>` : ""}
       ${plan.statuses.length ? `<div class="build-plan-group"><h4>状态效果</h4><div class="build-plan-group-list">${plan.statuses
@@ -3267,7 +3481,13 @@
     }
 
     const rawPlans = records(board?.plans);
-    const plans = rawPlans.map(normalizePlan);
+    const boardPersonality = clean(board?.personalityCode || board?.personality_code);
+    const plans = rawPlans.map((plan, idx) => normalizePlan(
+      boardPersonality && !plan.personalityCode && !plan.personality_code
+        ? { ...plan, personalityCode: boardPersonality }
+        : plan,
+      idx
+    ));
     const checks = records(compliance?.cards).map(card => ({ ...card, compliance: card.compliance || card }));
     if (!plans.length && checks.some(card => reviewSection(card) === "panel")) {
       root.prepend(make("p", "build-empty", emptyMessage));
@@ -5321,6 +5541,7 @@
     complianceDimensions, skillFilters, skillFacets,
     cleanExceptionNote, inspectCompliance, complianceBadge, extractRecentlyChangedNames,
     formatDraftVersionLabel, versionLabel,
+    parsePersonalityCode, renderPersonalityBadge, extractCardInscription, formatProtocolVersion, formatProtocolCoordMode,
     renderCostLine(text) { return hasValue(text) ? costLine(clean(text)).outerHTML : ""; },
     renderTagChip(tag) { return hasValue(tag) ? SkillTags.chip(doc, clean(tag)).outerHTML : ""; },
     skillPower, skillCosts,

@@ -316,7 +316,7 @@ def _check_value_constraints(
         )
         return
 
-    # 3. 法则源质命名规范（uid=7 / uid=63 / canDLC uid=562969）
+    # 3. 法则源质命名规范（官方世界书 uid=7 / 扩展战斗协议《登神长阶》）
     # 3a. 写入 背包.<物品名> 时检查法则源质是否带 ༺...༻
     if len(segs) == 3 and segs[1] == "背包" and segs[0] in ("主角", "关系列表"):
         pass
@@ -336,10 +336,10 @@ def _check_value_constraints(
                     "mvu_path",
                     f"法则源质物品「{item_name}」缺少官方符号 `༺...༻`",
                     f"路径 `{canonical}` 写入法则源质物品，但名称未使用 `༺名称༻` 格式。",
-                    f"依据 官方世界书#uid=7 与 canDLC#uid=562969：法则源质必须命名为 `༺{item_name}༻`，标签只写 `[\"法则源质\"]`。",
+                    f"依据 官方世界书#uid=7 与《更复杂与全面的战斗协议》登神长阶：法则源质必须命名为 `༺{item_name}༻`，标签只写 `[\"法则源质\"]`。",
                     evidence=evidence,
                     line=line_no,
-                    source_ref="官方世界书#uid=7 / canDLC#uid=562969",
+                    source_ref="官方世界书#uid=7 / 扩展战斗协议《登神长阶》",
                     suggestion=f"༺{item_name}༻",
                     path=canonical,
                 )
@@ -358,10 +358,10 @@ def _check_value_constraints(
                         "mvu_path",
                         f"登神能力「{power_name}」误用了法则源质专用符号 `༺...༻`",
                         f"路径 `{canonical}` 将 `༺...༻` 用在了{segs[asc_idx + 1]}名称上。",
-                        f"依据 canDLC#uid=562969：`༺名称༻` 只用于背包中的法则源质物品，{segs[asc_idx + 1]}应使用普通名称「{clean_name}」。",
+                        f"依据《更复杂与全面的战斗协议》登神长阶：`༺名称༻` 只用于背包中的法则源质物品，{segs[asc_idx + 1]}应使用普通名称「{clean_name}」。",
                         evidence=evidence,
                         line=line_no,
-                        source_ref="canDLC#uid=562969",
+                        source_ref="扩展战斗协议《登神长阶》",
                         suggestion=clean_name,
                         path=canonical,
                     )

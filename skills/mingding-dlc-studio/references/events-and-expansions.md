@@ -9,6 +9,12 @@
   - `md_event_graph(action="extract", uid)`：按 UID 提取现装事件结构（多本世界书存在相同 `uid` 时，附带 `sourceRef` 精准消歧）；
   - `md_event_graph(action="read", dossierId, branchId?)`：查看本档案方向已采用的事件图；
   - `md_event_graph(action="draft", draft={title, lazy_gate, nodes, edges...}, dossierId?)`：预览事件拓扑与触发条件、分支、退出体检（支持 `not` 复合嵌套门控，常规事件亦允许使用 `stat_expr` 属性门槛）。
+- **官方事件变量与信号写作红线（核对官书 `uid=6 / 7 / 481 / 540`）**：
+  - **`stat_data.事件.*` 落位与可见性铁律**：事件状态统一写入 `stat_data.事件.*`（非事件本体不得越界覆写官书 `uid=7` 保留字段）。**关键前提：AI 默认看不到 `stat_data.事件.*` 下的任何变量**（包括信号数组与自定义对象），必须显式向 AI 注入当前值与更新规则条目才能让 AI 读写。
+  - **信号事件六块积木与只增不删红线（`uid=540`）**：标准信号事件由① 入口空数组安全初始化（`setMessageVar('stat_data.事件.信号', [])`）② 触发/条件门控 ③ 剧情正文 ④ 给 AI 的具体写入指令 ⑤ 信号变量展示与规则（官方 `uid=540` 已在 `depth=1, order=99997` 适配）⑥ `<JSONPatch>` 落盘组成；追加信号一律用 `{"op": "insert", "path": "/事件/信号/-", "value": "信号名"}`（**只增不删，严禁对 `/事件` 或 `/事件/信号` 使用 `replace / remove / move`**）。
+  - **自定义对象型变量规范（参考官方《莉莉》`uid=481`）**：若事件维护独立对象 `stat_data.事件.<事件名>`，EJS 须走**三层 `noCache: true` 初始化**——先查本层 `getMessageVar('stat_data.事件.<名>', { scope: 'message', index: message_id, noCache: true })` → 缺省则继承上一层（`index: message_id - 1, noCache: true, clone: true`）→ 仍无则用初始对象并写回本层（`noCache: true`）；凡需 AI 感知/更新该对象，必须配套 **`depth=1, order > 99996`** 的展示与更新规则条目（只用官方 `getMessageVar / setMessageVar`，严禁编造不存在的自定义写变量函数）。
+  - **官方 `uid=6` JSON Patch 禁用 `"op": "add"`**：`<JSONPatch>` 仅允许 `replace / delta / insert / remove / move` 五种操作，新建键或数组追加一律使用 `insert`。
+  - **角色 EJS 注入避坑与导出位次**：角色首次注入技能/装备/背包须优先用 `getMessageVar / setMessageVar`（附 `scope: 'message', index: message_id, noCache: true`，兼容旧宿主回退 `getvar/setvar`），幂等标记写入 `stat_data.事件._角色初始化.<roleVar>` + `mergeMissing` 仅补缺不覆盖，禁止写顶层未知根键或用 `skillCount === 0` / 空 `{}` 覆写；独立导出角色世界书默认 `position=1, depth=4, order=601, role=0`，事件默认 `position=4, depth=1, order=114514, role=0`（纯 EJS 延迟门控且无关键词时自动蓝灯常驻）。
 - **EJS 安全、独立导出与留档**：需要生成或检查事件脚本时调用 `md_ejs_draft(action="event"|"lint", ...)`，**只做静态解析与检查，严禁执行第三方 EJS**。实质修订用 `md_dossier_record(action="revise", data={eventGraph, content, userQuote})` 直接落版本链并自动触发后台轻量排雷（回执附 `preflight`），多分支备选用 `fork`，回滚用 `rollback`（切换当前生效指针不生假版本号）。独立导出事件世界书 JSON（`md_audit_and_export(format="json", ...)`）按 `str(uid)` 作为 `entries` 键索引并保留 `worldbook_fields`（`comment/order/position/constant/key`），确保导入酒馆后不隐身。指路右栏 **`事件档案`**（详卡互斥页签为 `flow` 分支演出 / `story` 故事与人物卡 / `raw` 原始条目 / 自建附 `evolution` 版本与演化）。
 - **目录与详卡**。修订酒馆已有事件先用 `md_dossier_list(action="events")` 按目录定位，再以原条目的引用调用 `md_dossier_open(action="open_from_source", fromSourceRef)` 继承完整原文及可静态提取的事件图，在原结构上增改分支。全新事件才从空档起草。可从目录查看，或用 `md_open_page(pageView="events")` 打开事件档案（单事件可带 `dossierId` 或 `sourceRef` 直达）。现装事件与本地事件都可在弹窗原地切换「事件脉络 / 原始条目」。
 - **单项目准则豁免**。编辑中事件传 `dos_*`，已保存的扩展草案传 `exp_*`，通过 `md_preferences(action="save_override", dossierId, ruleId, reason, confirmed=true, userQuote)` 保存（撤销传 `reason=""`）。用相同 ID 从 `md_dossier_context` 或 `md_stage_rules` 复核。
@@ -39,7 +45,7 @@
   - 调用 `md_consistency_playtest(action="expansion/matrix", sourceId?)`（省略 `sourceId` 时默认审查首个扩展来源并同时返回全量 `sources` 清单供指定复查；需先有扩展草案或现装扩展书，草案会自动解引用汇总最新定稿），静态检查扩展包内所有 `[!旧条]`（停用）、`[>挂接]`（挂接替换）指令：
     - 未安装的同系列旧版停用声明为正常，普通可替换旧条标常规提示，找不到挂接替换目标或 `[!target]` 擅自停用官方核心规则条目（如 `uid=7/42/45/60/62`）为越界；
     - 与其它已装扩展指向同一原条为越界（「多个扩展同时指向此条」）；
-    - 擅自停用或接管核心规则为越界（扩展参考书绝不可擅自覆盖 `canDLC` 默认战斗规则）。
+    - 擅自停用或接管核心规则为越界（扩展参考书绝不可擅自覆盖《更复杂与全面的战斗协议》默认战斗规则）。
 - **自定义 `uid=7` MVU 变量命名空间校验（`expansion/mvu-design`）**：
   - 写扩展需要新增 MVU 状态变量时，先调 `md_consistency_playtest(action="expansion/mvu-design", namespace="扩展.你的扩展名", fields=[{path:"子路径", type:"number"|"string"|"boolean"}])`；
   - 工具会自动对照官方世界书 `uid=7` 及全部现装书已占用前缀，拦截官方保留字段、跨命名空间越界写入与现装扩展变量撞车，并输出规范的 MVU 更新规则模板；
@@ -55,14 +61,14 @@
    - 用 `md_workshop_pack(action="draft_list")` 找现有草案，按 `id` 调 `md_workshop_pack(action="draft_get", id)` 读取条目、分组和修订号。
    - 新包可用 `md_workshop_pack(action="draft_scaffold", name, type, region_name?, summary?, disable_targets?, replace_targets?)` 起步，`type` 支持全部 **8 种模板**：`region_worldview`（地域世界观）、`gameplay_system`（玩法子系统）、`era_legacy`（后世编年）、`combat`（战斗扩展）、`faction`（势力扩展）、`wonder`（奇观秘境）、`race_pack`（种族扩展包）、`blank`（空白骨架）。地域模板自动为政治/地理/节日主词加地域主体前缀；`disable_targets` / `replace_targets` 均兼容数组或分隔字符串。删除草案调 `md_workshop_pack(action="draft_delete", id, expectedRevision?)`。
 3. **查原条与脚本**：
-   - 用 `md_workshop_pack(action="draft_scan", name, entries)`（传 `id` 也可自动读盘并解引用最新定稿）核对官方书、`canDLC` 与全部独立挂载扩展书，评估 `[!旧条][>挂接]` 建议与提醒后，调 `md_workshop_pack(action="draft_apply", name, entries, disable_targets?, replace_targets?)` 写入推荐控制条。
+   - 用 `md_workshop_pack(action="draft_scan", name, entries)`（传 `id` 也可自动读盘并解引用最新定稿）核对官方书、扩展战斗协议与全部独立挂载扩展书，评估 `[!旧条][>挂接]` 建议与提醒后，调 `md_workshop_pack(action="draft_apply", name, entries, disable_targets?, replace_targets?)` 写入推荐控制条。
    - 用 `md_workshop_pack(action="draft_verify_ejs", name, entries)` 静态核对每条 EJS。变量设计沿用第三节的 MVU 校验。
 4. **保存分组、单条维护、引用双模式与演化指针回滚**：
-   - 整包保存用 `md_workshop_pack(action="draft_save", name, entries, groups, entryGroups, id?, expectedRevision?)`：`groups` 为分组名称数组，`entryGroups` 为 `{ "<uid字符串>": "<分组名>" }` 映射（未归组条目省略对应键；删组后条目回到「未分组」）。续写旧稿传原 `id` 与刚读取的 `expectedRevision`。调整顺序时系统自动保护「启用替换」置顶、`[mvu_update]` 固定 `order=99994` 与入口触发器固定 `order=114514`。所有写操作自动执行确定性排雷（EJS 语法、酒馆宏、`uid=7` MVU 路径、覆写目标缺失/自冲突、空触发词、常驻总 Token 预算），回执透出 `healthSummary`、`lastChangeSummary` 与直达 `viewURL`。
+   - 整包保存用 `md_workshop_pack(action="draft_save", name, entries, groups, entryGroups, id?, expectedRevision?)`：`groups` 为分组名称数组，`entryGroups` 为 `{ "<uid字符串>": "<分组名>" }` 映射（未归组条目省略对应键；删组后条目回到「未分组」）。续写旧稿传原 `id` 与刚读取的 `expectedRevision`。调整顺序时系统自动保护「启用替换」置顶、`[mvu_update]` 固定 `order=99998`（`depth=1, > 99996`，含当前变量展示块解开 `uid=9` 隐身）与入口触发器固定 `order=114514`。所有写操作自动执行确定性排雷（EJS 语法、酒馆宏、`uid=7` MVU 路径、覆写目标缺失/自冲突、空触发词、常驻总 Token 预算），回执透出 `healthSummary`、`lastChangeSummary` 与直达 `viewURL`。
    - **单条维护**：只补/改一条用 `draft_entry_upsert(id, entry={uid, ...}, expectedRevision, group?)`（`entry.uid` 须为非负整数；改旧条沿用原整数 `uid`，新增按序号顺延或省略 `uid` 由系统自动分配）；删一条用 `draft_entry_delete(id, uid, expectedRevision)`。
    - **收编本地角色/事件双模式**：用 `draft_link_dossier(id, dossierId, branchId?, mode="reference"|"copy", group?, expectedRevision)`。`reference`（引用挂载）追踪源档案修订号与哈希，源稿更新时调 `draft_sync_linked(id, uids?, expectedRevision)` 同步最新定稿，扫查与编译导出时也会实时解引用汇总；在网页端对引用条目原地微调保存会自动提示并转为 `copy`（独立拷贝）以免被源稿覆盖。
    - **包级演化树、只读快照与指针回滚**：`draft_versions(id)` 查包级演化历史，`draft_diff(id, fromRevision, toRevision)` 做任意两版红绿对比，`draft_rollback(id, targetRevision, expectedRevision)` **直接切换 `active_revision` 当前生效指针并同步工作副本（不生假修订号）**，原后续修订保留在演化枝梢随时可切回；从非末梢修订续改保存自动以该修订为父节点形成分叉。在网页扩展详卡「版本与演化」点击任意修订节点即可右侧只读预览该版完整分组与条目原文。
-5. **编译交付（含指令与覆写开关）**：核对后用 `md_workshop_pack(action="draft_compile", id?, name?, entries?, disable_targets?, replace_targets?, preserve_directory?, allow_candlc_override?)`（传 `id` 时自动实时汇总最新引用挂载定稿；只要存在非空 `disable_targets` / `replace_targets` 指令，即使传 `preserve_directory=true` 也会生成合规零 Token `[!旧条][>挂接]启用替换` 控制条防止指令丢失；`allow_candlc_override=true` 仅在玩家明确确认时放行覆写 `canDLC` 核心规则的条目），按回执的 `filename` 和 `worldbook` 交付独立 JSON。若需工坊上传文件与发布资料，另走[工坊分册](workshop-and-lorebook-sim.md)的投稿流程。
+5. **编译交付（含指令与覆写开关）**：核对后用 `md_workshop_pack(action="draft_compile", id?, name?, entries?, disable_targets?, replace_targets?, preserve_directory?, allow_candlc_override?)`（传 `id` 时自动实时汇总最新引用挂载定稿；只要存在非空 `disable_targets` / `replace_targets` 指令，即使传 `preserve_directory=true` 也会生成合规零 Token `[!旧条][>挂接]启用替换` 控制条防止指令丢失；`allow_candlc_override=true` 仅在玩家明确确认时放行覆写扩展战斗协议核心规则的条目），按回执的 `filename` 和 `worldbook` 交付独立 JSON。若需工坊上传文件与发布资料，另走[工坊分册](workshop-and-lorebook-sim.md)的投稿流程。
 
 ## 五、后世编年包与多世代接力（`md_era_legacy`）
 
@@ -78,6 +84,6 @@
    | L2 地域与风闻 | 地域/势力变迁、遗物风闻、旧部归并，默认用绿灯和精确关键词。 |
    | L3 前代主角 | 三种归宿分别入条，默认关键词触发。英灵轻引子和灵基各用独立词，检查双向防递归。 |
 
-4. **选三档原条处置与真实标签硬规**。默认为 `coexist`（增量共存）。需承接同一原条时用 `surgical_replace`（局部替换），以 `[>挂接]` 指向原件唯一真实标签并绑定承接的 L2 条目；已落幕的常驻事件才选 `disable_event`（停用旧条）。**严禁凭空合成假 `[!...]` / `[>...]` 标签**：候选目录仅取原书真实存在的唯一标签，无唯一真实标签时 `directive_tag` 为空，须按挂载核对单在酒馆手动停用；校验遇到合成假标签会直接判越界阻断。工具会保护变量初始化、`uid=7/8`、事件信号适配、核心设定与 `canDLC`。
+4. **选三档原条处置与真实标签硬规**。默认为 `coexist`（增量共存）。需承接同一原条时用 `surgical_replace`（局部替换），以 `[>挂接]` 指向原件唯一真实标签并绑定承接的 L2 条目；已落幕的常驻事件才选 `disable_event`（停用旧条）。**严禁凭空合成假 `[!...]` / `[>...]` 标签**：候选目录仅取原书真实存在的唯一标签，无唯一真实标签时 `directive_tag` 为空，须按挂载核对单在酒馆手动停用；校验遇到合成假标签会直接判越界阻断。工具会保护变量初始化、`uid=7/8`、事件信号适配、核心设定与扩展战斗协议。
 5. **保存、局部补丁与删条**。新工程用 `md_era_legacy(action="save", project, expected_revision=0)`；续改先 `md_era_legacy(action="get", chronicle_id)`。整稿更新传 `chronicle_id, project, expected_revision`；局部更新传 `chronicle_id, expected_revision` 配 `patch_entry` / `patch_meta` / `patch_target` / `patch_event_disable` / `patch_probes` / `delete_entry_id`（移除单条非时代总纲条目，`L1_era_anchor` 不可删；局部补丁与整稿 `project` 必须分开提交）。
 6. **体检与编译**。用 `md_era_legacy(action="audit-sim", chronicle_id, dialogue?)` 核对冲突、真实标签保护、常驻 Token 与仿真命中（也可用 `project` 审查未落盘初稿）。通过后用 `md_era_legacy(action="compile", chronicle_id)` 交付 `filename`、`worldbook`、`mount_checklist_markdown` 与 `omitted_directives`。移除工程用 `md_era_legacy(action="delete", chronicle_id, expected_revision)`。给玩家的网页路径是 **主控档案 → 后世编年**（`md_open_page(pageView="era_legacy", chronicleId)`，兼容 `/?view=era-legacy` 深链自动落焦）。

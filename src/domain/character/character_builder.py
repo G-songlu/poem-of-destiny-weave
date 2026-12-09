@@ -1367,9 +1367,9 @@ def generate_safe_character_ejs(char: dict[str, Any]) -> str:
 
     关键防护：
     1. 精确边界匹配 `matchCharKey` 替代脆弱的 `includes` 模糊匹配；
-    2. `stat_data.系统初始化记录.<roleVar>` 幂等标记 + `mergeMissing` 仅补缺不覆盖；
-    3. 绝不生成 `skillCount` 判断或空 `{}` 背包覆写；
-    4. 脚本块内零 `{{...}}` / `<user>` / `<char>` 宏。
+    2. 优先使用 `getMessageVar / setMessageVar`（附 `scope: 'message', index: message_id, noCache: true`）防楼层缓存串层，兼容旧宿主回退 `getvar / setvar`；
+    3. 幂等标记落位官方唯一合法自定义命名空间 `stat_data.事件._角色初始化.<roleVar>`（向下兼容旧档 `stat_data.系统初始化记录.<roleVar>`）+ `mergeMissing` 仅补缺不覆盖；
+    4. 绝不生成 `skillCount` 判断或空 `{}` 背包覆写；脚本块内零 `{{...}}` / `<user>` / `<char>` 宏。
     """
     clean = sanitize_ai_character_payload(char)
     payloads = _build_structured_payloads(clean)
@@ -1405,7 +1405,11 @@ def generate_safe_character_ejs(char: dict[str, Any]) -> str:
             "<%_{",
             f"  const targetName = {_safe_json_for_script(char_name)};",
             f"  const roleVarKey = {_safe_json_for_script(role_var)};",
-            "  const relations = getvar('stat_data.关系列表', { defaults: {} }) || {};",
+            "  const _msgIdx = typeof message_id === 'number' ? message_id : undefined;",
+            "  const _varOpt = _msgIdx !== undefined ? { scope: 'message', index: _msgIdx, noCache: true } : { scope: 'message', noCache: true };",
+            "  const _readVar = (p, def) => (typeof getMessageVar === 'function' ? getMessageVar(p, { ..._varOpt, defaults: def }) : getvar(p, { defaults: def }));",
+            "  const _writeVar = (p, v) => (typeof setMessageVar === 'function' ? setMessageVar(p, v, _varOpt) : setvar(p, v));",
+            "  const relations = _readVar('stat_data.关系列表', {}) || {};",
             "  const matchCharKey = (k, target) => {",
             "    const s = String(k || '').trim();",
             "    if (!s || !target) return false;",
@@ -1423,8 +1427,9 @@ def generate_safe_character_ejs(char: dict[str, Any]) -> str:
             [
                 "  if (herKey) {",
                 f"    {flag_name} = true;",
-                "    const initFlagPath = 'stat_data.系统初始化记录.' + roleVarKey;",
-                "    const alreadyInitialized = Boolean(getvar(initFlagPath, { defaults: false }));",
+                "    const initFlagPath = 'stat_data.事件._角色初始化.' + roleVarKey;",
+                "    const legacyFlagPath = 'stat_data.系统初始化记录.' + roleVarKey;",
+                "    const alreadyInitialized = Boolean(_readVar(initFlagPath, false) || _readVar(legacyFlagPath, false));",
                 "    if (!alreadyInitialized) {",
                 "      const herData = (relations[herKey] && typeof relations[herKey] === 'object') ? relations[herKey] : {};",
                 "      const mergeMissing = (existing, templateObj) => {",
@@ -1442,44 +1447,44 @@ def generate_safe_character_ejs(char: dict[str, Any]) -> str:
 
         if skill_obj:
             lines.append(f"      const skillObj = {_safe_json_for_script(skill_obj, indent=2)};")
-            lines.append("      setvar('stat_data.关系列表.' + herKey + '.技能', mergeMissing(herData['技能'], skillObj));")
+            lines.append("      _writeVar('stat_data.关系列表.' + herKey + '.技能', mergeMissing(herData['技能'], skillObj));")
 
         if stair_type != "无" and element_obj:
             lines.append(f"      const elementObj = {_safe_json_for_script(element_obj, indent=2)};")
             lines.append("      const herAsc = (herData['登神长阶'] && typeof herData['登神长阶'] === 'object') ? herData['登神长阶'] : {};")
             lines.append(
-                f"      setvar('stat_data.关系列表.' + herKey + '.登神长阶.{stair_type}', mergeMissing(herAsc[{_safe_json_for_script(stair_type)}], elementObj));"
+                f"      _writeVar('stat_data.关系列表.' + herKey + '.登神长阶.{stair_type}', mergeMissing(herAsc[{_safe_json_for_script(stair_type)}], elementObj));"
             )
 
         if stair_type == "法则" and throne_val:
             lines.append("      const herAscThrone = (herData['登神长阶'] && typeof herData['登神长阶'] === 'object') ? herData['登神长阶'] : {};")
             lines.append("      if (!herAscThrone['神位']) {")
             lines.append(
-                f"        setvar('stat_data.关系列表.' + herKey + '.登神长阶.神位', {_safe_json_for_script(throne_val)});"
+                f"        _writeVar('stat_data.关系列表.' + herKey + '.登神长阶.神位', {_safe_json_for_script(throne_val)});"
             )
             lines.append("      }")
 
         if stair_type == "法则" and domain_obj:
             lines.append("      const herAscDomain = (herData['登神长阶'] && typeof herData['登神长阶'] === 'object') ? herData['登神长阶'] : {};")
             lines.append(
-                f"      setvar('stat_data.关系列表.' + herKey + '.登神长阶.神国', mergeMissing(herAscDomain['神国'], {_safe_json_for_script(domain_obj)}));"
+                f"      _writeVar('stat_data.关系列表.' + herKey + '.登神长阶.神国', mergeMissing(herAscDomain['神国'], {_safe_json_for_script(domain_obj)}));"
             )
 
         if gear_obj:
             lines.append(f"      const gearObj = {_safe_json_for_script(gear_obj, indent=2)};")
-            lines.append("      setvar('stat_data.关系列表.' + herKey + '.装备', mergeMissing(herData['装备'], gearObj));")
+            lines.append("      _writeVar('stat_data.关系列表.' + herKey + '.装备', mergeMissing(herData['装备'], gearObj));")
 
         if bag_obj:
             lines.append(f"      const bagObj = {_safe_json_for_script(bag_obj, indent=2)};")
-            lines.append("      setvar('stat_data.关系列表.' + herKey + '.背包', mergeMissing(herData['背包'], bagObj));")
+            lines.append("      _writeVar('stat_data.关系列表.' + herKey + '.背包', mergeMissing(herData['背包'], bagObj));")
 
         if house_obj:
             lines.append(f"      const houseObj = {_safe_json_for_script(house_obj, indent=2)};")
-            lines.append("      setvar('stat_data.关系列表.' + herKey + '.资产', mergeMissing(herData['资产'], houseObj));")
+            lines.append("      _writeVar('stat_data.关系列表.' + herKey + '.资产', mergeMissing(herData['资产'], houseObj));")
 
         lines.extend(
             [
-                "      setvar(initFlagPath, true);",
+                "      _writeVar(initFlagPath, true);",
                 "    }",
                 "  }",
             ]
@@ -1905,7 +1910,7 @@ def build_standalone_character_worldbook(char: dict[str, Any], rendered_ejs: str
 
     return {
         "entries": {
-            "0": {
+            str(uid_num): {
                 "uid": uid_num,
                 "key": entry_keys,
                 "keysecondary": [],
@@ -1916,8 +1921,8 @@ def build_standalone_character_worldbook(char: dict[str, Any], rendered_ejs: str
                 "selective": True,
                 "selectiveLogic": 0,
                 "addMemo": True,
-                "order": 600,
-                "position": 4,
+                "order": 601,
+                "position": 1,
                 "disable": False,
                 "excludeRecursion": True,
                 "preventRecursion": True,
@@ -1933,7 +1938,7 @@ def build_standalone_character_worldbook(char: dict[str, Any], rendered_ejs: str
                 "matchWholeWords": None,
                 "useGroupScoring": None,
                 "automationId": "",
-                "role": None,
+                "role": 0,
                 "sticky": 0,
                 "cooldown": 0,
                 "delay": 0,

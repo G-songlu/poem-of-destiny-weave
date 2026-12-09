@@ -14,13 +14,13 @@ from src.core.safety import assert_writable_path, filesystem_path, sha256_text
 # 保存完整正文，自动注入时为未经改写的默认规则选用精炼文字。
 _CONSTITUTION = (
     ("fair_protocol", "公平协议与反军备竞赛",
-     "严守官方世界书与 canDLC 通用协议（总纲：保留创意、约束强度、尊重位阶、保证交互、隔离修改、继承更新）；绝不写「无视一切防御/无法解除/永久锁血/无限叠层/强制必胜」特权词条，不给自家角色开小灶；唯一技能允许体现物种/个体不可替代的机制特殊性（不可降格成普通要素），但必留通用战术反制口；改合规时必须「保魂改法」，不砍废角色/装备灵魂特色。",
-     "按官方世界书和 canDLC 保留创意、约束强度、尊重位阶、保证交互、隔离修改、继承更新；拒绝必胜特权，保留唯一技能的特色与通用反制。"),
+     "严守官方世界书与《更复杂与全面的战斗协议》通用协议（总纲：保留创意、约束强度、尊重位阶、保证交互、隔离修改、继承更新）；绝不写「无视一切防御/无法解除/永久锁血/无限叠层/强制必胜」特权词条，不给自家角色开小灶；唯一技能允许体现物种/个体不可替代的机制特殊性（不可降格成普通要素），但必留通用战术反制口；改合规时必须「保魂改法」，不砍废角色/装备灵魂特色。",
+     "按官方世界书和扩展战斗协议保留创意、约束强度、尊重位阶、保证交互、隔离修改、继承更新；拒绝必胜特权，保留唯一技能的特色与通用反制。"),
     ("general_mechanics", "反「针对性定制词条」",
      "技能/要素/权能须走通用机制逻辑，严禁为了针对某一特定 BOSS、强绑某把特定武器或直接点名其他被动/要素名写定制补丁；偏好长期可迭代成长性，不过度臃肿。",
      "用可迭代的通用机制；避免点名特定 BOSS、武器、被动或要素来写定制补丁。"),
-    ("native_execution", "基于官方世界书与 canDLC 的 LLM 原生可执行性",
-     "命定织谱的角色与事件世界书可直接装入酒馆。战斗机制、状态追踪与主场优势须沿用官方世界书与 canDLC 框架，例如用「资产」、明确的「战斗账本」与双形态互斥装备，避免让战斗光环改动战斗结束后仍需保留的变量。",
+    ("native_execution", "基于官方世界书与《更复杂与全面的战斗协议》的 LLM 原生可执行性",
+     "命定织谱的角色与事件世界书可直接装入酒馆。战斗机制、状态追踪与主场优势须沿用官方世界书与《更复杂与全面的战斗协议》框架，例如用「资产」、明确的「战斗账本」与双形态互斥装备，避免让战斗光环改动战斗结束后仍需保留的变量。",
      "角色与事件须用现有官方协议原生实现；用资产、显式战斗账本、互斥装备等可执行表达，战斗光环不得污染持久变量。"),
     ("ten_rounds", "10 回合体验红线与策略决胜",
      "高烈度战斗应以 10 回合内见分晓为体验红线，胜负核心收束于玩家战斗策略是否正确，反对靠无限回血拖成 30 轮僵局，也反对全靠场外叙事口胡白嫖优势；角色既要有主场压迫感，也要保证离场作为战友独立可用。",
@@ -34,10 +34,19 @@ _CONSTITUTION = (
     ("separate_events", "角色条目与事件链解耦权衡",
      "角色条目聚焦角色本体与客观环境/领地资产（如用框架内「资产」承载主场优势，避免角色条臃肿）；若确需多阶段遭遇或长剧情事件链，应独立另开事件世界书条目；EJS 绝不因技能数不足整包覆写旧档。",
      "角色条目聚焦本体和领地资产；长剧情或多阶段遭遇单列事件。EJS 不因技能数不足整包覆写。"),
-    ("narrative_integrity", "叙事真实感、反 OOC 与生命层级标尺（锚定预设 + canDLC + 官方世界书）",
-     "叙事约束与认知隔离参考成熟酒馆预设与 canDLC 规范，严禁无铺垫媚男/倒贴 OOC 与突兀“霸道总裁”言行；生命层级格局、寿元与社会地位严格锚定官方世界书（uid=62 等）与 canDLC；对第三方 DLC 坚持“留肉去毒”（保留长事件链、丰满人设与机制巧思，只切除特权数值与强制必胜）；协作沟通坚持反“摊大饼”、先大纲对比收敛再拍板、未获认可绝不擅自定案。",
+    ("narrative_integrity", "叙事真实感、反 OOC 与生命层级标尺（锚定预设 + 扩展战斗协议 + 官方世界书）",
+     "叙事约束与认知隔离参考成熟酒馆预设与《更复杂与全面的战斗协议》规范，严禁无铺垫媚男/倒贴 OOC 与突兀“霸道总裁”言行；生命层级格局、寿元与社会地位严格锚定官方世界书（uid=62 等）与扩展战斗协议；对第三方 DLC 坚持“留肉去毒”（保留长事件链、丰满人设与机制巧思，只切除特权数值与强制必胜）；协作沟通坚持反“摊大饼”、先大纲对比收敛再拍板、未获认可绝不擅自定案。",
      "守认知隔离与人物动机，生命层级、寿元与地位锚定官方（uid=62 等）；第三方保留创意、去必赢特权，先对比大纲再请玩家定案。"),
 )
+_LEGACY_DEFAULT_TITLES = {
+    "native_execution": "基于官方世界书与 canDLC 的 LLM 原生可执行性",
+    "narrative_integrity": "叙事真实感、反 OOC 与生命层级标尺（锚定预设 + canDLC + 官方世界书）",
+}
+_LEGACY_DEFAULT_SUMMARIES = {
+    "fair_protocol": "严守官方世界书与 canDLC 通用协议（总纲：保留创意、约束强度、尊重位阶、保证交互、隔离修改、继承更新）；绝不写「无视一切防御/无法解除/永久锁血/无限叠层/强制必胜」特权词条，不给自家角色开小灶；唯一技能允许体现物种/个体不可替代的机制特殊性（不可降格成普通要素），但必留通用战术反制口；改合规时必须「保魂改法」，不砍废角色/装备灵魂特色。",
+    "native_execution": "命定织谱的角色与事件世界书可直接装入酒馆。战斗机制、状态追踪与主场优势须沿用官方世界书与 canDLC 框架，例如用「资产」、明确的「战斗账本」与双形态互斥装备，避免让战斗光环改动战斗结束后仍需保留的变量。",
+    "narrative_integrity": "叙事约束与认知隔离参考成熟酒馆预设与 canDLC 规范，严禁无铺垫媚男/倒贴 OOC 与突兀“霸道总裁”言行；生命层级格局、寿元与社会地位严格锚定官方世界书（uid=62 等）与 canDLC；对第三方 DLC 坚持“留肉去毒”（保留长事件链、丰满人设与机制巧思，只切除特权数值与强制必胜）；协作沟通坚持反“摊大饼”、先大纲对比收敛再拍板、未获认可绝不擅自定案。",
+}
 _DEFAULT_RULES = {key: (title, summary, short) for key, title, summary, short in _CONSTITUTION}
 _ID = re.compile(r"[a-zA-Z0-9_-]{1,80}")
 _PREFERENCE_FIELDS = {"constitution", "global_custom", "dossier_overrides"}
@@ -173,6 +182,23 @@ class PreferencesStore:
         if (not isinstance(stored, dict) or stored.keys() - {"constitution_enabled", "source_projects"} != _PREFERENCE_FIELDS
                 or type(stored.get("constitution_enabled", True)) is not bool):
             raise ValueError("本机创作准则文件格式有误，请检查文件内容。")
+        # 仅在内置默认标题/正文未经玩家自定义修改时，将旧默认文案升级为正式协议全称。
+        rules = stored.get("constitution")
+        if isinstance(rules, list):
+            upgraded = []
+            for row in rules:
+                if isinstance(row, dict) and row.get("id") in _DEFAULT_RULES:
+                    rid = row["id"]
+                    default_title, default_summary, _ = _DEFAULT_RULES[rid]
+                    item = dict(row)
+                    if item.get("title") == _LEGACY_DEFAULT_TITLES.get(rid):
+                        item["title"] = default_title
+                    if item.get("summary") == _LEGACY_DEFAULT_SUMMARIES.get(rid):
+                        item["summary"] = default_summary
+                    upgraded.append(item)
+                else:
+                    upgraded.append(row)
+            stored = {**stored, "constitution": upgraded}
         return stored
 
     def active_text(self, dossier_id: str | None = None) -> str:

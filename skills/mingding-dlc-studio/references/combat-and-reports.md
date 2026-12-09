@@ -1,10 +1,17 @@
-# 战斗构筑、精简阅览整理与 1.7.8 战报推演
+# 战斗构筑、精简阅览整理与 v1.3.50 战报推演
 
-本分册用于：角色战斗技能/面板/登神构筑共创、协议合规与保魂改法、构筑展板「精简阅览」整理、1.7.8 批量同骰运战斗模拟与战报回放。
+本分册用于：角色战斗技能/面板/登神构筑共创、协议合规与保魂改法、构筑展板「精简阅览」整理、《更复杂与全面的战斗协议》v1.3.50（内置 1.8.0，1D/2D 双模）批量同骰运战斗模拟与战报回放。
 
-## 一、先读护栏卡与实体面板先行
+## 一、先读护栏卡、v1.3.50 新规与实体面板先行
 
-- **查基线与护栏卡（含纯官卡 0-canDLC 兼容）。** 用 `md_stage_rules(stage="combat", dossierId?)` 读取当前规则，有本地档再用 `md_dossier_context(dossierId)` 核对 `combat_guardrail_card` 与项目例外。纯官方安装（0-canDLC）自动按官书「角色生成」「战斗协议」「核心数值表」（`uid=42/45/49/50`）法则消耗/DC/标签与 `uid=45` 命中口径执行预检、样板与推演，不强套 `canDLC` 距离/射程修正；已装 `canDLC` 时核对实际启用的扩展细则与覆盖条；兼容单书合装。玩家与 NPC 权能各按对应协议核对。
+- **查基线与护栏卡（含纯官方安装兼容）。** 用 `md_stage_rules(stage="combat", dossierId?)` 读取当前规则，有本地档再用 `md_dossier_context(dossierId)` 核对 `combat_guardrail_card` 与项目例外。纯官方安装（未挂载扩展战斗协议）自动按官书《角色生成》《战斗协议》《核心数值表》（`uid=42/45/49/50`）法则消耗/DC/标签与 `uid=45` 命中口径执行预检、样板与推演，不强套扩展战斗协议距离/射程修正；已挂载《更复杂与全面的战斗协议》时按条目标题动态核对实际启用的扩展细则与覆盖条；兼容单书合装。玩家与 NPC 权能各按对应协议核对。
+- **《更复杂与全面的战斗协议（多行动版）》v1.3.50 / 1.8.0 关键细则**：
+  - **1D / 2D 双模切换与三层判定**：由开关条目 `[开关][二维战场坐标]` 与变量共同决定，优先级依次为：① 局部/全局变量 `战斗坐标维度`（或 `localStorage` 偏好）显式指定 → ② 世界书 `[开关][二维战场坐标]` 启用状态 → ③ 默认 1D 一维轴。
+  - **二维战场几何与节奏**：坐标 `位置(X, Y)`、战场边界 `坐标范围: [X1~X2, Y1~Y2]`、四主向 `面向东(+X)/西(-X)/南(-Y)/北(+Y)`；站位距离采用欧氏上取整 `ceil(sqrt(ΔX²+ΔY²))`（使 `(D-1)² < S ≤ D²`，`S = ΔX²+ΔY²`）；`移动` 仅正交 1 格（`S ≤ 1`），`疾跑` 放宽至 `S ≤ 4`（含斜向 1 格与正交 2 格）；2D 范围形状（圆 `D≤R` / 环 `1≤D≤R` / 扇 / 锥 / 线）按前向投影与侧向偏移判定；支持 1–2 处二维局部地形区 `[X1~X2, Y1~Y2]` 与持续区域 `覆盖区域(中心(Xc, Yc), R=[R], [形状/朝向])`；取消旧版第三阶段预声明 `{范围参考}`。
+  - **`[奇袭]`、失能与处决**：持有 `[奇袭]` 获得先手 `+16`、首攻命中独立 `+10`，首攻后暴露（未暴露前敌方不锁定面向）；失能目标保底勉强命中（倍率 `0.8`），处决保底平暴击（倍率 `1.3`）。
+  - **`[铭文规则]`**：仅限传说 / 神话 / 唯一品质装备，位于装备标签末尾 `[铭文: 拉丁短句]`，4–12 词纯古典拉丁碑铭体（禁附译文/注释或现代英语，严禁照抄示例）。
+  - **`[战阵]`、多目标斜杠、先手修正与无消耗子效果**：`[战阵]` 集群技能须标明 `战阵需求`（最低人数 普12 / 优10 / 稀8 / 史7 / 传6 / 神3）与 `每人额外威力`（不可与主体威力混算）；多独立目标按首次出现顺序以斜杠列项 `[单体/范围: ...]` 与 `[有效距离: 层次A(X)/层次B(Y)]`；不占主体行动槽的独立无消耗效果须在效果内标注 `[消耗: 无]`；微弱要素及以上强度词条可带 `本技能先手+X` 先手修正。
+  - **五维动机性格码**：按《角色辅助指导》采用 `[关系-情绪-行动-冲突-意义]-[稳定性]`（如 `RcEuApCpPf-Sk`：关系 `Rc/Rr/Rh/Rf`、情绪 `Eu/Ed/Et/Ep`、行动 `Ap/Ac/Ai/Aw`、冲突 `Cp/Cr/Ct/Cm`、意义 `Pf/Pw/Pv/Ps`、稳定性 `Sk/Sm/Sf`；无自我意识存在不取码）。
 - **记录玩法锚点与破例豁免**：把玩家拍板要保留的核心玩法用 3～5 句写入 `design_anchors`。玩家明确准许破例时，本地草稿通过 `md_dossier_record(action="guardrails", dossierId, expectedRevision, operationId, data={design_anchors?, accepted_exceptions: [{rule_id, topic, reason, user_quote, scope}]})`（或随 `revise` / `combat`）提交，只提交需要改动的那份清单并保留其余已确认项；酒馆现装角色单项豁免/撤销调 `md_preferences(action="source_exception", sourceRef, ruleId, exceptionAction="add"|"remove", scope, topic?, saveId?, reason?, confirmed=true, userQuote)`。
 - **实体面板先行（`md_open_page(buildBoard=...)`）**：
   - 已有档案务必附 `dossierId` 与 `branchId`，以启用档案内的锚点与例外；归属明确时填 `characterName` 或 `sourceRef`；
@@ -32,9 +39,9 @@
    - **严禁删减任何数值、峰值、条件、档位或例外**；本身已简短清晰的条目直接跳过保持原文。
 4. **增量保存与核对**：调用 `md_condensed_arrangement(action="apply", targetKey, title?, entries, merge=true, arrangementRevision?)`（`merge=true` 为默认增量合并，只需提交新增或 `staleEntries` 中改动过的条目即可局部刷新并保留其余未改条目；全量覆盖时传 `merge=false`）。确认 `status: "active"` 后交付直达「战斗构筑」页签的链接；网页端支持顶部整页切换及每条右上角「看原文 / 看精简」原地切换。仅当玩家明确要清空精简整理时使用 `reset`。
 
-## 三、1.7.8 批量同骰运推演与标准战报（`md_battle_report` + `md_open_page`）
+## 三、v1.3.50（1D / 2D）批量同骰运推演与标准战报（`md_battle_report` + `md_open_page`）
 
-- **定位角色、形态与战术条件表（支持多书现装与本地编辑档）**：先用 `md_battle_report(action="tactics_actors", data={query?})` 筛选参战角色 `actors`（已同时涵盖任意多书现装 `sourceRef` 如 `bound_worldbook:file:...` / `official_worldbook` / `char_archive_book` / `primary_dlc`，以及含 EJS `skillObj` 与多形态的本地编辑档 `dossier:<dossierId>:<branchId>`），并同步获取引擎支持的全部战术条件表 `conditions`（`[{id, label}]`，常用如 `always`、`self_hp_lt_50`、`self_hp_lt_30`、`self_mp_ge_50`、`self_sp_ge_50`、`self_has_debuff`、`target_in_range`、`target_melee`、`target_near_mid`、`target_far`、`target_lowest_hp`、`target_highest_hp`、`target_nearest`、`target_farthest`、`target_uncontrolled`、`target_controlled`、`enemies_clustered`、`ally_hp_lt_50`、`round_1`）。再用 `tactics_actor(data={sourceRef, form?, versionId?})` 核对形态、面板与真实技能名及行动槽。纯官卡（0-canDLC）推演遵循官方 `uid=45` 口径，不强套 `canDLC` 距离/射程命中修正。
+- **定位角色、形态与战术条件表（支持多书现装与本地编辑档）**：先用 `md_battle_report(action="tactics_actors", data={query?})` 筛选参战角色 `actors`（已同时涵盖任意多书现装 `sourceRef` 如 `bound_worldbook:file:...` / `official_worldbook` / `char_archive_book` / `primary_dlc`，以及含 EJS `skillObj` 与多形态的本地编辑档 `dossier:<dossierId>:<branchId>`），并同步获取引擎支持的全部战术条件表 `conditions`（`[{id, label}]`，常用如 `always`、`self_hp_lt_50`、`self_hp_lt_30`、`self_mp_ge_50`、`self_sp_ge_50`、`self_has_debuff`、`target_in_range`、`target_melee`、`target_near_mid`、`target_far`、`target_lowest_hp`、`target_highest_hp`、`target_nearest`、`target_farthest`、`target_uncontrolled`、`target_controlled`、`enemies_clustered`、`ally_hp_lt_50`、`round_1`）。再用 `tactics_actor(data={sourceRef, form?, versionId?})` 核对形态、面板与真实技能名及行动槽。纯官方安装推演遵循官方 `uid=45` 口径，不强套扩展战斗协议距离/射程命中修正。
 - **跑同骰运对比（最小 `teams / strategies[].gambits` 骨架）**：调用 `md_battle_report(action="simulate", data={teams, strategies, games?, seed?, title?, question?, focusId?, metric?, mechanism?, adjudications?})`：
   ```json
   {
@@ -67,7 +74,7 @@
   - `simulation.blocks` 默认 `summary_compare`、`mechanism_kpis`、`round_replay`、`methodology`；`kpis` 选 2～6 项（版本对比填 `before/after/delta`）；补充观察加 `custom_notes` 与 `customNotes`（最多 8 条，`{topic, summary, highlights?}`）；
   - 额外图表放 `simulation.customBlocks`（最多 6 块）：通用柱图优先 `bar_compare` 动态 `binding`（`strategy_avg_rounds`、`strategy_win_rate`、`strategy_ko_rate`、`strategy_unresolved_rate`、`participant_max_hp`/`mp`/`sp`），特殊口径提交静态 `bar_compare`、`metric_grid` 或 `callout_note` 纯文本声明式数据；
   - 指定 `strategySides:{protagonist:[...], opponent:[...]}` 与 `pairedRolls: true`；代表局 `initial` 可附 `precombatInfo`（原生 `<action_info>` `{战前资源推演}`）；参战者尽量带 `sourceRef` 以便右栏弹技能卡。
-- **回复口径与手动战报（支持本地编辑档 `dossierId` 与多书 `sourceRef`）**：聊天先答结论再给代表战局与决定性回合，报清角色/版本/开局/实扣数值与每案场次分母；主动区分条目原文、程序实算与待酒馆 LLM 验证部分，单独核对自体中心、距离与范围费，无真日志不写触发。手动战报路径 `md_battle_report(action="prepare"|"compare"|"preview"|"save"|"list"|"read", ...)` 与 `md_open_page(actionInfo=...)` 中，`data.sources.characters` 既支持本地编辑档 `{dossierId, branchId?}`，也支持任意多书现装 `sourceRef`（`bound_worldbook:file:...`、`official_worldbook`、`char_archive_book`、`primary_dlc`）或旧 `{uid, source}`；纯官卡（0-canDLC）下自动放宽无 `cw_project_version` 的协议版本校验。
+- **回复口径与手动战报（支持本地编辑档 `dossierId` 与多书 `sourceRef`）**：聊天先答结论再给代表战局与决定性回合，报清角色/版本/开局/实扣数值与每案场次分母；主动区分条目原文、程序实算与待酒馆 LLM 验证部分，单独核对自体中心、距离与范围费，无真日志不写触发。手动战报路径 `md_battle_report(action="prepare"|"compare"|"preview"|"save"|"list"|"read", ...)` 与 `md_open_page(actionInfo=...)` 中，`data.sources.characters` 既支持本地编辑档 `{dossierId, branchId?}`，也支持任意多书现装 `sourceRef`（`bound_worldbook:file:...`、`official_worldbook`、`char_archive_book`、`primary_dlc`）或旧 `{uid, source}`；纯官方安装下自动放宽无 `cw_project_version` 的协议版本校验。
 - **推送后指路**：一句话指出 **`角色档案 → 战报展板`** 的「对照总览」「逐回合回放」或「演练口径与来源」。
 
 ## 四、1–6 阶战力试金石对标与专属机制 Hook 工作流
@@ -91,8 +98,8 @@
    | `striker` 输出 / 战士 / 法师 | 同阶三靶 1v1 | 10 回合内终结率、平均回合、胜率与空蓝空体场次 |
    | `tank` 坦克 / 前排 | 均势、高压与重防 1v1 | 存活回合、前五回合存活率、有效承伤与 25 回合未决比例 |
    | `support` 辅助 / 治疗 / 护盾 / 控场 | 同骰运 2v2，更换轻量搭档为受测角色，固定其余阵容 | 团队胜率与搭档存活率的增量，实际控制及治疗覆盖 |
-   | `beast` 巨兽 / 双形态 | 同阶 1v1，纯单体与含 AoE 爆发两面镜。双形态默认各测一遍 | 暴击及强/超暴击受击比例、AoE 额外承伤占比。核对 `uid=182309` 的目标体型修正和范围覆盖系数 |
-   | `summon` 召唤师 | 按 `uid=516989` 核对召唤物五维总和与单项上限，按 `uid=741753` 核对初始召唤总数 `N_s` 的资源折算 | 可确认的预算、仍缺的召唤单位条件和本体抗压。综合胜率留空 |
+   | `beast` 巨兽 / 双形态 | 同阶 1v1，纯单体与含 AoE 爆发两面镜。双形态默认各测一遍 | 暴击及强/超暴击受击比例、AoE 额外承伤占比。按《核心数值表》核对目标体型修正与范围覆盖系数 |
+   | `summon` 召唤师 | 按《角色辅助指导》核对召唤物五维总和与单项上限，按《战前资源推演》核对初始召唤总数 `N_s` 的资源折算 | 可确认的预算、仍缺的召唤单位条件和本体抗压。综合胜率留空 |
 
    已拿到完整召唤面板时，可把同一次施放各组的 `name`、`count`、`tier`、`attributes` 和 `resources` 放进 `summons`，以 `skill` 指明原卡名。五维用全称，资源用 `HP`、`MP`、`SP`。同次施放各组共同使用初始总数 `N_s`，原卡有明确规格时可补 `explicitRule` 供人工核对。
 

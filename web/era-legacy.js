@@ -39,7 +39,7 @@
     const idx = arr(sources).findIndex(src => !isNoStatSave(src));
     return idx >= 0 ? idx : 0;
   };
-  const sourceNames = { official_worldbook: "官方世界书", primary_dlc: "现装 DLC", candlc_framework: "canDLC" };
+  const sourceNames = { official_worldbook: "官方世界书", primary_dlc: "现装 DLC", candlc_framework: "扩展战斗协议" };
   const levelName = { green: "通过", yellow: "留意", red: "需修正" };
 
   function sourceList(catalog) {

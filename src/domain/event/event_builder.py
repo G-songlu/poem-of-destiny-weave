@@ -14,6 +14,7 @@ import ast
 import json
 import math
 import re
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -565,6 +566,368 @@ _EDGE_KIND_LABELS = {
     "exit": "收束/退出",
 }
 _MVU_SHORT_ROOTS = ("主角", "世界", "事件", "关系列表", "任务列表", "扩展", "命运点数", "新闻")
+OFFICIAL_MVU_TOP_ROOTS: frozenset[str] = frozenset({
+    "事件", "主角", "关系列表", "物品栏", "任务列表", "世界",
+    "时间", "地点", "组织", "势力", "成就", "资产", "技能",
+    "装备", "状态", "命运点数", "新闻", "扩展",
+})
+_PUBLIC_EVENT_SLOTS: frozenset[str] = frozenset({
+    "信号", "开启", "阶段", "标题", "结束", "已完成事件",
+})
+_EJS_BLOCK_RE = re.compile(r"<%([#_\-=]?)([\s\S]*?)%>")
+_PATCH_OBJ_RE = re.compile(
+    r"""\{[^{}]{0,600}?(?:["']op["']\s*:\s*["'](add|replace|delta|insert|remove|move)["'])[^{}]{0,600}?\}""",
+    re.S,
+)
+_PATCH_FIELD_STR_RE = {
+    "path": re.compile(r"""["']path["']\s*:\s*["']([^"'\n]+)["']"""),
+    "from": re.compile(r"""["']from["']\s*:\s*["']([^"'\n]+)["']"""),
+    "to": re.compile(r"""["']to["']\s*:\s*["']([^"'\n]+)["']"""),
+}
+_VISIBILITY_HINT_RE = re.compile(
+    r"current_variables|mvu_update|变量更新规则|状态展示|更新规则|depth\s*=\s*1|order\s*(?:>|>=|＝|=)\s*99996"
+)
+
+
+def _strip_js_comments(code: str) -> str:
+    out: list[str] = []
+    i, n = 0, len(code)
+    quote = ""
+    while i < n:
+        ch = code[i]
+        if quote:
+            out.append(ch)
+            if ch == quote and (i == 0 or code[i - 1] != "\\"):
+                quote = ""
+            i += 1
+        elif ch in ("'", '"', "`"):
+            quote = ch
+            out.append(ch)
+            i += 1
+        elif ch == "/" and i + 1 < n and code[i + 1] == "/":
+            while i < n and code[i] != "\n":
+                i += 1
+        elif ch == "/" and i + 1 < n and code[i + 1] == "*":
+            end = code.find("*/", i + 2)
+            i = n if end == -1 else end + 2
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+def _extract_js_calls(code: str, fn_name: str) -> list[tuple[int, list[str]]]:
+    """静态提取 JS 代码块中的函数调用位置与参数列表（零执行，支持嵌套括号/引号）。"""
+    calls: list[tuple[int, list[str]]] = []
+    pattern = re.compile(rf"(?<![\w$.]){re.escape(fn_name)}\s*\(")
+    n = len(code)
+    for m in pattern.finditer(code):
+        start = m.end()
+        depth = 1
+        quote = ""
+        args: list[str] = []
+        buf: list[str] = []
+        i = start
+        while i < n and depth > 0:
+            ch = code[i]
+            if quote:
+                buf.append(ch)
+                if ch == quote and (i == 0 or code[i - 1] != "\\"):
+                    quote = ""
+            elif ch in ("'", '"', "`"):
+                quote = ch
+                buf.append(ch)
+            elif ch in "([{":
+                depth += 1
+                buf.append(ch)
+            elif ch in ")]}":
+                depth -= 1
+                if depth == 0:
+                    args.append("".join(buf).strip())
+                    break
+                buf.append(ch)
+            elif ch == "," and depth == 1:
+                args.append("".join(buf).strip())
+                buf = []
+            else:
+                buf.append(ch)
+            i += 1
+        if depth == 0:
+            calls.append((m.start(), args))
+    return calls
+
+
+def _unquote_js_literal(expr: str) -> str | None:
+    s = expr.strip()
+    if len(s) >= 2 and s[0] == s[-1] and s[0] in ("'", '"', "`"):
+        inner = s[1:-1]
+        if "${" in inner:
+            return None
+        return inner
+    return None
+
+
+def _is_signal_destructive_path(path: str) -> bool:
+    norm = path.strip()
+    if not norm.startswith("/"):
+        return False
+    segs = [seg for seg in norm.split("/") if seg]
+    if not segs or segs[0] != "事件":
+        return False
+    if len(segs) == 1:
+        return True
+    if segs[1] == "信号":
+        return len(segs) == 2 or segs[2] != "-"
+    return False
+
+
+def _is_placeholder_path(path: str) -> bool:
+    s = path.strip()
+    return (not s) or ("${" in s) or ("<%" in s) or ("{{" in s)
+
+
+def _official_mvu_roots(extra_roots: Iterable[str] | None = None) -> set[str]:
+    roots = set(OFFICIAL_MVU_TOP_ROOTS)
+    try:
+        from src.protocol.mvu_constraints import load_mvu_schema
+
+        schema = load_mvu_schema()
+        if isinstance(schema, dict):
+            top = schema.get("fields") or schema.get("top_level") or {}
+            if isinstance(top, dict):
+                roots.update(str(k).strip() for k in top.keys() if str(k).strip())
+    except Exception:
+        pass
+    if extra_roots:
+        roots.update(str(k).strip() for k in extra_roots if str(k).strip())
+    return roots
+
+
+def _extract_patch_operations(content: str, parsed: dict[str, Any] | None = None) -> list[dict[str, str]]:
+    """提取 JSON Patch 操作（合并静态解析结果与正文内联 JSONPatch 对象）。"""
+    ops: list[dict[str, str]] = []
+    seen: set[tuple[str, str, str]] = set()
+
+    def _add(op: str, path: str, from_path: str = "") -> None:
+        op_l = op.strip().lower()
+        p = path.strip()
+        fp = from_path.strip()
+        key = (op_l, p, fp)
+        if op_l and key not in seen:
+            seen.add(key)
+            ops.append({"op": op_l, "path": p, "from": fp})
+
+    if isinstance(parsed, dict):
+        for jp in parsed.get("json_patches") or []:
+            if not isinstance(jp, dict):
+                continue
+            raw_ops = jp.get("ops")
+            if isinstance(raw_ops, list):
+                for item in raw_ops:
+                    if isinstance(item, dict) and item.get("op"):
+                        _add(str(item.get("op")), str(item.get("path") or item.get("to") or ""), str(item.get("from") or ""))
+            elif jp.get("op"):
+                _add(str(jp.get("op")), str(jp.get("path") or jp.get("to") or ""), str(jp.get("from") or ""))
+            elif jp.get("invalid_official_op"):
+                _add("add", str(jp.get("path") or ""))
+
+    for m in _PATCH_OBJ_RE.finditer(content):
+        block = m.group(0)
+        op_val = m.group(1)
+        path_m = _PATCH_FIELD_STR_RE["path"].search(block) or _PATCH_FIELD_STR_RE["to"].search(block)
+        from_m = _PATCH_FIELD_STR_RE["from"].search(block)
+        path_val = path_m.group(1) if path_m else ""
+        from_val = from_m.group(1) if from_m else ""
+        if path_val or from_val or op_val == "add":
+            _add(op_val, path_val, from_val)
+    return ops
+
+
+def audit_event_script_rules(
+    content: str,
+    *,
+    is_draft: bool = True,
+    parsed: dict[str, Any] | None = None,
+    allowed_roots: Iterable[str] | None = None,
+) -> list[dict[str, str]]:
+    """官方事件链 5 条 0 误报静态体检规则（零执行）。"""
+    text = str(content or "")
+    if not text.strip():
+        return []
+
+    findings: list[dict[str, str]] = []
+    seen_codes: set[tuple[str, str]] = set()
+
+    def _emit(code: str, severity: str, title: str, detail: str, dedupe_key: str = "") -> None:
+        key = (code, dedupe_key or title)
+        if key in seen_codes:
+            return
+        seen_codes.add(key)
+        findings.append({
+            "severity": severity,
+            "level": "error" if severity == "P0" else "warning",
+            "code": code,
+            "title": title,
+            "detail": detail,
+        })
+
+    official_roots = _official_mvu_roots(allowed_roots)
+    patch_ops = _extract_patch_operations(text, parsed)
+
+    # 1 & 2 & 3（JSONPatch 部分）
+    patch_event_objects: set[str] = set()
+    for item in patch_ops:
+        op = item["op"]
+        path = item["path"]
+        from_path = item["from"]
+
+        if op == "add":
+            if is_draft:
+                _emit(
+                    "EVENT-PATCH-OP-ADD",
+                    "P0",
+                    "事件变量更新使用了不兼容的 add 操作",
+                    "官方世界书变量输出规则（uid=6）禁止使用 op: \"add\"，请改为 insert / replace / delta / remove / move。",
+                    dedupe_key=path or "add",
+                )
+            else:
+                _emit(
+                    "EVENT-PATCH-OP-ADD",
+                    "P1",
+                    "现装事件包含不推荐的 add 变量操作",
+                    "官方变量输出规则仅支持 replace / insert / delta / remove / move；该条目为现装历史事件，如后续翻修建议将 add 改为 insert 或 replace。",
+                    dedupe_key=path or "add",
+                )
+
+        if op in {"replace", "remove", "move"} and (
+            _is_signal_destructive_path(path) or _is_signal_destructive_path(from_path)
+        ):
+            bad_p = path if _is_signal_destructive_path(path) else from_path
+            _emit(
+                "EVENT-SIGNAL-DESTRUCTIVE",
+                "P0",
+                f"禁止对「{bad_p}」执行 {op} 破坏性操作",
+                "官方事件信号机制（uid=540）规定 /事件/信号 只增不删，仅允许使用 op: \"insert\" 追加至 /事件/信号/-。",
+                dedupe_key=f"{op}:{bad_p}",
+            )
+
+        for candidate_path in (path, from_path):
+            if not candidate_path or not candidate_path.startswith("/") or _is_placeholder_path(candidate_path):
+                continue
+            segs = [seg for seg in candidate_path.split("/") if seg]
+            if not segs:
+                continue
+            root_seg = segs[0]
+            if root_seg not in official_roots:
+                _emit(
+                    "EVENT-VAR-OUTSIDE-ROOT",
+                    "P1",
+                    f"事件变量写入了未定义的根路径「/{root_seg}」",
+                    f"路径 `{candidate_path}` 不在官方顶级变量目录内，建议将事件专属状态归入 `/事件/<事件名>`。",
+                    dedupe_key=root_seg,
+                )
+            elif root_seg == "事件" and len(segs) >= 2 and segs[1] not in _PUBLIC_EVENT_SLOTS:
+                patch_event_objects.add(segs[1])
+
+    # 3（EJS 写入部分）& 4 & 5（EJS 扫描）
+    ejs_event_objects: set[str] = set()
+    ejs_outputs_event_obj: set[str] = set()
+    for match in _EJS_BLOCK_RE.finditer(text):
+        prefix = match.group(1)
+        body = match.group(2)
+        if prefix == "#":
+            continue
+        if prefix in ("=", "-"):
+            for obj_m in re.finditer(r"stat_data\.事件\.([^\s'\"`.,;)\]}]+)", body):
+                ejs_outputs_event_obj.add(obj_m.group(1))
+            continue
+
+        code = _strip_js_comments(body)
+        for pos, args in _extract_js_calls(code, "getMessageVar"):
+            if not args:
+                continue
+            var_path = _unquote_js_literal(args[0])
+            if not var_path or not var_path.startswith("stat_data.事件."):
+                continue
+            sub_segs = [s for s in var_path[len("stat_data.事件."):].split(".") if s]
+            if sub_segs and sub_segs[0] not in _PUBLIC_EVENT_SLOTS:
+                if len(sub_segs) >= 2 or (len(args) >= 2 and "defaults" in args[1] and "{" in args[1]):
+                    ejs_event_objects.add(sub_segs[0])
+
+        for pos, args in _extract_js_calls(code, "setMessageVar"):
+            if len(args) < 2:
+                continue
+            var_path = _unquote_js_literal(args[0])
+            if not var_path or not var_path.startswith("stat_data."):
+                continue
+            rest = var_path[len("stat_data."):]
+            segs = [s for s in rest.split(".") if s]
+            if not segs:
+                continue
+            root_seg = segs[0]
+            if root_seg not in official_roots:
+                _emit(
+                    "EVENT-VAR-OUTSIDE-ROOT",
+                    "P1",
+                    f"脚本向未定义根路径「{var_path}」写入状态",
+                    f"根路径 `{root_seg}` 不在官方顶级变量目录内，建议把事件状态统一存放在 `stat_data.事件.<事件名>` 下。",
+                    dedupe_key=root_seg,
+                )
+
+            if root_seg == "事件":
+                if len(segs) >= 2 and segs[1] not in _PUBLIC_EVENT_SLOTS:
+                    val_expr_s = args[1].strip()
+                    if len(segs) >= 3 or val_expr_s.startswith("{") or re.search(r"state|obj|data", val_expr_s, re.I):
+                        ejs_event_objects.add(segs[1])
+
+                val_expr = args[1].strip()
+                opt_expr = args[2].strip() if len(args) >= 3 else ""
+                has_nocache = bool(re.search(r"\bnoCache\s*:\s*true\b", opt_expr))
+                if not has_nocache:
+                    # 放行仅初始化空数组 [] 或 null 的官方常见写法
+                    if re.fullmatch(r"\[\s*\]|null", val_expr):
+                        continue
+                    # 对酒馆现装老事件，放行位于 `== null` / `=== null` / `=== undefined` 首次空值初始化守卫内的单标量记录（如《冰之歌》）
+                    if not is_draft:
+                        before = code[max(0, pos - 240):pos]
+                        in_null_init_guard = bool(
+                            re.search(r"if\s*\([^;{]*(?:===?\s*(?:null|undefined)|!Array\.isArray)", before)
+                        )
+                        is_object_or_nonempty_arr = val_expr.startswith("{") or val_expr.startswith("[")
+                        if in_null_init_guard and not is_object_or_nonempty_arr:
+                            continue
+                    _emit(
+                        "EVENT-EJS-NOCACHE",
+                        "P1",
+                        f"脚本写入「{var_path}」时缺少 noCache: true",
+                        f"在 EJS 中调用 setMessageVar('{var_path}', ...) 修改事件状态时建议传入第三参数 `{{ noCache: true }}`，避免同楼层缓存导致状态不同步。",
+                        dedupe_key=var_path,
+                    )
+
+    # 5. 草稿自定义对象型事件变量可见性提醒（绝不对现装老事件误报）
+    if is_draft:
+        custom_event_objs = ejs_event_objects | patch_event_objects
+        if custom_event_objs:
+            prose_only = _strip_ejs_tags(text)
+            has_visibility_block = bool(_VISIBILITY_HINT_RE.search(text))
+            for obj_name in sorted(custom_event_objs):
+                ai_updates_var = (
+                    obj_name in patch_event_objects
+                    or bool(re.search(rf"(?:/事件/|stat_data\.事件\.|事件\.){re.escape(obj_name)}", prose_only))
+                )
+                rendered_to_ai = obj_name in ejs_outputs_event_obj or bool(
+                    re.search(rf"<%[=\-]\s*[^%]*{re.escape(obj_name)}[^%]*%>", text)
+                )
+                if ai_updates_var and not has_visibility_block and not rendered_to_ai:
+                    _emit(
+                        "EVENT-VAR-VISIBILITY-HINT",
+                        "P1",
+                        f"自定义事件变量「事件.{obj_name}」缺少展示与更新提示",
+                        f"AI 默认无法直接看到 `stat_data.事件.{obj_name}`，建议配套一条 `depth=1, order > 99996` 的状态展示与更新规则条目，或在激活正文内回显当前值。",
+                        dedupe_key=obj_name,
+                    )
+
+    return findings
 
 
 def _split_top_level_op(text: str, op: str) -> list[str]:
@@ -848,14 +1211,15 @@ def _compile_edge_guard_and_notes(ed: dict[str, Any]) -> tuple[str | None, list[
 
 
 def _format_update_variable_block(patch_ops: list[dict[str, Any]], intro: str) -> list[str]:
-    return [
+    """按官方 uid=6 / uid=549 规范生成事件后处理指令，引导 AI 在本轮 <UpdateVariable> 的 <JSONPatch> 中合并提交。"""
+    lines = [
         "<!-- SYSTEM_COMMAND_START -->",
-        intro,
-        "<UpdateVariable>",
-        json.dumps(patch_ops, ensure_ascii=False, indent=2),
-        "</UpdateVariable>",
-        "<!-- SYSTEM_COMMAND_END -->",
+        f"后处理: {intro} 必须在<UpdateVariable>的<JSONPatch>中包含以下操作（与本轮其他变量合并提交）:",
     ]
+    for op in patch_ops:
+        lines.append(json.dumps(op, ensure_ascii=False))
+    lines.append("<!-- SYSTEM_COMMAND_END -->")
+    return lines
 
 
 def generate_safe_event_ejs(ir_in: Any) -> str:
@@ -1093,17 +1457,22 @@ def simulate_event_states(ir_in: Any, rendered_ejs: str | None = None) -> dict[s
     }
 
 
-def audit_event_graph(ir_in: Any, rendered_ejs: str | None = None) -> dict[str, Any]:
-    """确定性事件图论体检 + Acorn 语法校验 + 宏/Patch 合规检测。"""
+def audit_event_graph(
+    ir_in: Any,
+    rendered_ejs: str | None = None,
+    *,
+    is_draft: bool | None = None,
+) -> dict[str, Any]:
+    """确定性事件图论体检 + Acorn 语法校验 + 宏/Patch 与官方事件链 5 条规则检测。"""
     ir = sanitize_event_graph_ir(ir_in)
     ejs = rendered_ejs if rendered_ejs is not None else generate_safe_event_ejs(ir)
     preview = simulate_event_states(ir, ejs)
+    effective_is_draft = (ir.get("source_uid") is None) if is_draft is None else bool(is_draft)
 
     parsed = invoke_node_ejs_parser([{"uid": 0, "comment": ir["comment"], "content": ejs}]).get(0, {})
     syntax_ok = bool(parsed.get("syntax_ok", False))
     syntax_error = parsed.get("syntax_error")
     macro_hazards = parsed.get("macro_hazards") or []
-    json_patches = parsed.get("json_patches") or []
 
     warnings: list[dict[str, str]] = []
     if not syntax_ok:
@@ -1124,16 +1493,7 @@ def audit_event_graph(ir_in: Any, rendered_ejs: str | None = None) -> dict[str, 
                 "detail": str(hz),
             }
         )
-    for jp in json_patches:
-        if jp.get("invalid_official_op"):
-            warnings.append(
-                {
-                    "severity": "P0",
-                    "code": "PATCH-01-INVALID-ADD-OP",
-                    "title": "使用了酒馆不兼容的 JSON Patch 'add' 操作",
-                    "detail": "官方世界书仅支持 replace / insert / delta / remove / move，请替换掉 add。",
-                }
-            )
+    warnings.extend(audit_event_script_rules(ejs, is_draft=effective_is_draft, parsed=parsed))
 
     nodes = ir["nodes"]
     edges = ir["edges"]
@@ -1282,30 +1642,115 @@ def audit_event_graph(ir_in: Any, rendered_ejs: str | None = None) -> dict[str, 
     }
 
 
-def build_standalone_event_worldbook(
-    ir_in: Any,
-    rendered_ejs: str | None = None,
+def generate_safe_event_object_var_entries(
+    event_name: str,
+    initial_state: dict[str, Any],
+    field_rules: dict[str, dict[str, Any]] | None = None,
     *,
-    worldbook_fields: dict[str, Any] | None = None,
+    namespace_key: str | None = None,
+    display_tag: str | None = None,
+    activation_js: str | None = None,
 ) -> dict[str, Any]:
-    """构建可直接导入酒馆的独立单条目事件世界书 JSON。"""
-    ir = sanitize_event_graph_ir(ir_in)
-    ejs = rendered_ejs if rendered_ejs is not None else generate_safe_event_ejs(ir)
-    uid_num = 100000 + (int(sha256_text(f"event:{ir['title']}:{ir['slug']}")[:8], 16) % 899999)
-    entry_keys = ir.get("keys") or [ir["title"]]
+    """生成对齐官方《莉莉》(uid=481/482) 的自定义对象型事件变量三件套。
 
-    entry: dict[str, Any] = {
-        "uid": uid_num,
-        "key": entry_keys,
+    返回：
+    - `init_ejs`：三层 `noCache: true` 楼层安全初始化脚本（本层 -> 上一层 clone -> 初始对象）；
+    - `display_entry`：`depth=1, order=99997, role=0` 的 `<当前XX变量>` 展示条目（解开 uid=9 隐身）；
+    - `rules_entry`：`depth=1, order=99998, role=0` 的 `[mvu_update]` 变量更新规则条目（严格 `order > 99996`）。
+    """
+    clean_name = _strip_script_hazards(event_name) or "自定义事件"
+    ns = _strip_script_hazards(namespace_key or clean_name)
+    ns = re.sub(r"[^a-zA-Z0-9_\u4e00-\u9fff]", "", ns) or "自定义事件"
+    var_path = f"stat_data.事件.{ns}"
+    tag_name = _strip_script_hazards(display_tag or f"当前{clean_name}变量")
+    safe_init = _sanitize_scalar_or_value(initial_state if isinstance(initial_state, dict) else {})
+    if not isinstance(safe_init, dict) or not safe_init:
+        safe_init = {"阶段": "未开始", "进度": 0}
+    init_json = json.dumps(safe_init, ensure_ascii=False, indent=4)
+    path_json = json.dumps(var_path, ensure_ascii=False)
+
+    init_ejs = "\n".join(
+        [
+            "<%_ {",
+            f"  const _evtInitialState = {init_json};",
+            f"  const _evtCurrentLayer = getMessageVar({path_json}, {{ scope: 'message', index: message_id, noCache: true }});",
+            "  const _evtPrevLayer = message_id > 0",
+            f"    ? getMessageVar({path_json}, {{ scope: 'message', index: message_id - 1, noCache: true, clone: true }})",
+            "    : undefined;",
+            "  const _evtState = _evtCurrentLayer ?? _evtPrevLayer ?? _evtInitialState;",
+            "  if (_evtCurrentLayer === undefined) {",
+            f"    setMessageVar({path_json}, _evtState, {{ scope: 'message', index: message_id, noCache: true }});",
+            "  }",
+            "} _%>",
+        ]
+    )
+
+    display_lines = [
+        "<%_ {",
+        f"  const _evtData = getMessageVar({path_json}, {{ defaults: {{}}, noCache: true }});",
+    ]
+    if activation_js and _strip_script_hazards(activation_js):
+        display_lines.append(f"  const _evtActive = Boolean({_strip_script_hazards(activation_js)});")
+        display_lines.append("  if (_evtActive) {")
+    else:
+        display_lines.append("  if (_evtData && typeof _evtData === 'object' && Object.keys(_evtData).length > 0) {")
+    display_lines.append("_%>")
+    display_lines.append(f"<{tag_name}>")
+    display_lines.append("事件:")
+    display_lines.append(f"  {ns}:")
+    for k, default_val in safe_init.items():
+        k_json = json.dumps(k, ensure_ascii=False)
+        if isinstance(default_val, (list, dict)):
+            def_js = json.dumps(default_val, ensure_ascii=False)
+            display_lines.append(f"    {k}: <%- JSON.stringify(_evtData[{k_json}] ?? {def_js}) %>")
+        else:
+            def_js = json.dumps(default_val, ensure_ascii=False)
+            display_lines.append(f"    {k}: <%- _evtData[{k_json}] ?? {def_js} %>")
+    display_lines.append(f"</{tag_name}>")
+    display_lines.append("<%_ } } _%>")
+
+    rules_lines = [
+        f"{clean_name}变量更新规则（路径为`事件.{ns}`）:",
+        "  事件:",
+        f"    {ns}:",
+    ]
+    rules_src = field_rules if isinstance(field_rules, dict) else {}
+    for k, default_val in safe_init.items():
+        meta = rules_src.get(k) if isinstance(rules_src.get(k), dict) else {}
+        inferred_type = (
+            "boolean" if isinstance(default_val, bool)
+            else "number" if isinstance(default_val, (int, float))
+            else "Array<string>" if isinstance(default_val, list)
+            else "Record<string, any>" if isinstance(default_val, dict)
+            else "string"
+        )
+        ftype = _strip_script_hazards(meta.get("type") or inferred_type)
+        rules_lines.append(f"      {k}:")
+        rules_lines.append(f"        type: {ftype}")
+        checks = meta.get("check") if isinstance(meta.get("check"), list) else []
+        if checks:
+            rules_lines.append("        check:")
+            for chk in checks:
+                clean_chk = _strip_script_hazards(chk)
+                if clean_chk:
+                    rules_lines.append(f"          - {clean_chk}")
+        else:
+            rules_lines.append("        check:")
+            rules_lines.append("          - 仅在剧情明确触发对应条件时通过合法 JSON Patch（replace/delta/insert/remove）更新")
+
+    uid_display = 100000 + (int(sha256_text(f"event_var_display:{ns}")[:8], 16) % 899999)
+    uid_rules = 100000 + (int(sha256_text(f"event_var_rules:{ns}")[:8], 16) % 899999)
+    if uid_rules == uid_display:
+        uid_rules += 1
+
+    base_meta = {
+        "key": [],
         "keysecondary": [],
-        "comment": ir.get("comment") or f"事件：{ir['title']}",
-        "content": ejs,
-        "constant": False,
+        "constant": True,
         "vectorized": False,
-        "selective": True,
+        "selective": False,
         "selectiveLogic": 0,
         "addMemo": True,
-        "order": 600,
         "position": 4,
         "disable": False,
         "excludeRecursion": True,
@@ -1313,7 +1758,7 @@ def build_standalone_event_worldbook(
         "delayUntilRecursion": False,
         "probability": 100,
         "useProbability": True,
-        "depth": 4,
+        "depth": 1,
         "group": "",
         "groupOverride": False,
         "groupWeight": 100,
@@ -1322,7 +1767,84 @@ def build_standalone_event_worldbook(
         "matchWholeWords": None,
         "useGroupScoring": None,
         "automationId": "",
-        "role": None,
+        "role": 0,
+        "sticky": 0,
+        "cooldown": 0,
+        "delay": 0,
+        "displayIndex": 0,
+    }
+    display_entry = {
+        **base_meta,
+        "uid": uid_display,
+        "comment": f"[事件][{clean_name}]变量初始化与展示",
+        "content": init_ejs + "\n" + "\n".join(display_lines),
+        "order": 99997,
+    }
+    rules_entry = {
+        **base_meta,
+        "uid": uid_rules,
+        "comment": f"[事件][{clean_name}][mvu_update]变量更新规则",
+        "content": "\n".join(rules_lines),
+        "order": 99998,
+    }
+    return {
+        "namespace": var_path,
+        "init_ejs": init_ejs,
+        "display_entry": display_entry,
+        "rules_entry": rules_entry,
+    }
+
+
+def build_standalone_event_worldbook(
+    ir_in: Any,
+    rendered_ejs: str | None = None,
+    *,
+    worldbook_fields: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """构建可直接导入酒馆的独立单条目事件世界书 JSON（对齐官方 depth=1, order=114514, role=0 规范）。"""
+    ir = sanitize_event_graph_ir(ir_in)
+    ejs = rendered_ejs if rendered_ejs is not None else generate_safe_event_ejs(ir)
+    uid_num = 100000 + (int(sha256_text(f"event:{ir['title']}:{ir['slug']}")[:8], 16) % 899999)
+    raw_explicit_keys = _normalize_tags(ir_in.get("keys")) if isinstance(ir_in, dict) else []
+    lg = ir.get("lazy_gate") or {}
+    gate_conds = lg.get("conditions") or []
+    has_non_kw_gate = bool(
+        lg.get("enabled")
+        and any(isinstance(c, dict) and c.get("kind") != "keyword" for c in gate_conds)
+    )
+    has_kw_gate = any(isinstance(c, dict) and c.get("kind") == "keyword" for c in gate_conds)
+    use_constant_gate = bool(not raw_explicit_keys and has_non_kw_gate and not has_kw_gate)
+    entry_keys = [] if use_constant_gate else (raw_explicit_keys or ir.get("keys") or [ir["title"]])
+
+    entry: dict[str, Any] = {
+        "uid": uid_num,
+        "key": entry_keys,
+        "keysecondary": [],
+        "comment": ir.get("comment") or f"事件：{ir['title']}",
+        "content": ejs,
+        "constant": use_constant_gate,
+        "vectorized": False,
+        "selective": not use_constant_gate,
+        "selectiveLogic": 0,
+        "addMemo": True,
+        "order": 114514,
+        "position": 4,
+        "disable": False,
+        "excludeRecursion": True,
+        "preventRecursion": True,
+        "delayUntilRecursion": False,
+        "probability": 100,
+        "useProbability": True,
+        "depth": 1,
+        "group": "",
+        "groupOverride": False,
+        "groupWeight": 100,
+        "scanDepth": None,
+        "caseSensitive": None,
+        "matchWholeWords": None,
+        "useGroupScoring": None,
+        "automationId": "",
+        "role": 0,
         "sticky": 0,
         "cooldown": 0,
         "delay": 0,

@@ -805,7 +805,7 @@ async function ensureStudioSession() {
   } catch {
     studioSession = { isRemote: false, readOnly: false };
   }
-  window.StudioMemory?.syncRemoteIndicators?.(studioSession);
+  (typeof window !== "undefined" ? window : globalThis).StudioMemory?.syncRemoteIndicators?.(studioSession);
   return studioSession;
 }
 
@@ -1716,7 +1716,7 @@ function createCharacterShellSpec(target, { focusMode = false, initialTab = null
           };
           state.buildHandle = MingdingBuild.mount(buildSlot, state.combatBuildPage.value, {
             compliance: state.combatBuildPage.compliance,
-            activeProtocol: dossier.completeness?.activeProtocol || state.combatBuildPage.compliance?.active_protocol,
+            activeProtocol: state.combatBuildPage.compliance?.active_protocol || state.combatBuildPage.active_protocol || dossier.completeness?.activeProtocol,
             diff: state.combatBuildPage.diff,
             diffs: state.combatBuildPage.diffs,
             emptyMessage: state.combatBuildPage.emptyMessage,
@@ -3792,7 +3792,18 @@ async function renderCabinet({ sync, page, title, items, placeholder, categories
   const initialSheet = sync && selected.item ? await load(selected.item, selected.round, sync.signal) : null;
   if (sync && !sync.canCommit()) return false;
   cabinetCleanup?.();
-  const reportSimPrompt = "请按当前生效战斗协议，为我指定的两位角色（或同一角色的修订版与原版）跑批量同骰运模拟对战，并用 md_battle_report 收录标准战报与逐回合回放。";
+  const reportProtoLabel = (() => {
+    if (!activeProtocol || typeof activeProtocol !== "object") return "";
+    const name = activeProtocol.display_name || (activeProtocol.mode === "official" ? "官方战斗协议" : "更复杂与全面的战斗协议");
+    const ver = activeProtocol.protocol_display_version || "";
+    const mode = activeProtocol.coord_mode === "2d" ? "2D 网格" : "1D 轴";
+    return [name, ver, mode].filter(Boolean).join(" · ");
+  })();
+  const reportEmptyExamples = [
+    ["双角实战对抗", "让【角色A】和【角色B】按当前协议跑一轮同骰运模拟对战，并收录战报回放。"],
+    ["新旧版本对照", "对比【角色A】的最新修改版和原版，跑一轮同骰运对照战报看改动影响。"],
+    ["二维战场推演", "用二维战场坐标（2D 网格）跑一场【角色A】对阵【角色B】，顺便测地形与奇袭。"],
+  ];
   main.innerHTML = `<section class="studio-cabinet${page === "events" ? " event-showcase" : ""}" data-cabinet="${page}"
     ${page === "events" ? "data-event-showcase" : ""} aria-label="${esc(title)}">
     ${page === "events" ? StudioControls.pageBanner({ title: "事件档案", titleId: "events-title" }) : archiveHeading(page)}
@@ -3804,7 +3815,6 @@ async function renderCabinet({ sync, page, title, items, placeholder, categories
       <label class="cabinet-search"><span>关键词</span><input type="search" placeholder="${esc(placeholder)}" autocomplete="off"></label>
       ${page === "events" ? `<button type="button" class="studio-action" data-new-event>${cabinetIcon("plus", 16)}新建自由事件草稿</button>` : ""}
       ${page === "build" ? `<a class="studio-action" href="/?view=build&amp;compare=1" data-build-compare-open>${cabinetIcon("compare", 16)}双角对比</a>` : ""}
-      ${page === "report" && items.length ? StudioPrompt.button("让助手模拟对战", reportSimPrompt) : ""}
       ${sandboxLink ? `<a class="studio-action" data-new-tactics href="${esc(sandboxLink.href)}">${cabinetIcon("sandbox", 16)}${esc(sandboxLink.label)}</a>` : ""}
     </div>
     ${page === "events" ? `<div class="cabinet-initials character-directory-index" role="group" aria-label="所属 DLC 拼音首字母">
@@ -3992,11 +4002,14 @@ async function renderCabinet({ sync, page, title, items, placeholder, categories
     count.textContent = `${matches.length} ${page === "report" ? "份战报" : "条事件"}`;
     let previousGroup;
     const emptyMarkup = page === "report" && !items.length
-      ? `<div class="cabinet-empty-guide">${StudioPrompt.card({
-          title: "让助手为你跑一场模拟对战",
-          description: "告诉聊天助手想对照哪两位角色，或对比同一角色的修订版与原版，助手会按现行战斗协议跑批量同骰运模拟，并把战报与逐回合回放自动收录在这里。",
-          prompt: reportSimPrompt,
-        })}</div>`
+      ? `<section class="cabinet-empty-guide studio-prompt-card" aria-label="模拟对战引导">
+          <h3>在聊天里让助手跑一场模拟对战</h3>
+          <p class="quiet">直接跟聊天助手说出参战角色或想对照的版本，助手会按现行战斗协议跑完批量同骰运模拟，并把战报与逐回合回放自动收录到这里。</p>
+          ${reportProtoLabel ? `<p class="cabinet-empty-proto">当前生效：${esc(reportProtoLabel)}</p>` : ""}
+          <div class="guide-prompts-grid">${reportEmptyExamples.map(([label, prompt]) =>
+            `<article class="guide-prompt-card"><h4>${esc(label)}</h4><p>${esc(prompt)}</p>${StudioPrompt.button("复制示例", prompt)}</article>`
+          ).join("")}</div>
+        </section>`
       : `<p class="quiet">${esc(empty)}</p>`;
     list.innerHTML = matches.length ? matches.map(({ item, index }) => {
       const label = group?.(item);
@@ -4346,7 +4359,7 @@ function reportSheet(value, item, { round, portraits, saved = false, caseId, dir
     ${people ? `<div class="cabinet-report-people">${people}</div>` : ""}
     ${distribution.length && caption ? bar : ""}${caption}</section>` : "";
   const version = report?.sources?.protocol?.version;
-  const protocol = replay.protocol || (version && (/^\d/.test(version) ? `canDLC ${version}` : version));
+  const protocol = replay.protocol || (version && (/^\d/.test(version) ? `扩展战斗协议 ${version}` : version));
   return {
     title: report?.title || item.title,
     rail,

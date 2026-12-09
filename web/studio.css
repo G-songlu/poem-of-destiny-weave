@@ -2018,7 +2018,20 @@ button.back-to-top:hover { background: var(--destiny-input); }
 }
 .cabinet-empty-guide {
   grid-column: 1 / -1;
-  max-inline-size: 46rem;
+  max-inline-size: 52rem;
+}
+.cabinet-empty-proto {
+  margin: .45rem 0 0;
+  font-size: .84rem;
+  color: var(--destiny-bright);
+}
+.cabinet-empty-guide .guide-prompts-grid {
+  margin-top: .78rem;
+}
+.cabinet-empty-guide .guide-prompt-card h4 {
+  margin: 0;
+  font-size: .9rem;
+  color: var(--destiny-bright);
 }
 .edition-manuscript-flow > [data-dossier-relations]:empty {
   display: none;

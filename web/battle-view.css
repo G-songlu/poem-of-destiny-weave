@@ -2027,3 +2027,365 @@ button.cabinet-report-actor-btn,
   .bench-mirrors td, .bench-mirrors th { padding:.29rem .25rem; }
   .bench-mirrors th:first-child:not([data-mirror-column]) { max-width:7.1rem; }
 }
+
+/* ===== WO-71: 2D Tactical Coordinate Grid & v1.8.0 Action Tokens (Dual-World Codex) ===== */
+.md-battle-dim-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: .38rem;
+  padding: .08rem .46rem;
+  border: 1px solid color-mix(in srgb, var(--destiny-gold-line, #ba9756) 58%, transparent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--destiny-gold, #79522a) 11%, transparent);
+  color: var(--destiny-gold, #79522a);
+  font: 650 .72rem/1.3 var(--destiny-mono, monospace);
+  vertical-align: middle;
+  letter-spacing: .02em;
+}
+
+.md-battle-terrain-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .32rem .48rem;
+  min-width: 0;
+}
+.md-battle-terrain-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: .28rem;
+  max-inline-size: 100%;
+  padding: .16rem .5rem;
+  border-inline-start: 2px solid var(--destiny-gold-line, #ba9756);
+  background: color-mix(in srgb, var(--destiny-surface, #f7f1e7) 82%, transparent);
+  color: var(--destiny-muted, #6d584a);
+  font-size: .78rem;
+  line-height: 1.4;
+}
+.md-battle-terrain-chip b {
+  color: var(--destiny-heading, #573b30);
+  font-weight: 680;
+}
+
+.md-battle-grid-board {
+  min-width: 0;
+  max-inline-size: 100%;
+}
+.md-battle-grid-scroll {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border: 1px solid color-mix(in srgb, var(--destiny-gold-line, #b69462) 48%, var(--destiny-line, #d6c6b1));
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--destiny-input, #fdfaf3) 92%, transparent);
+}
+.md-battle-grid-canvas {
+  display: grid;
+  min-inline-size: max(100%, calc(2rem + var(--grid-cols, 6) * 4.55rem));
+}
+.md-battle-grid-row,
+.md-battle-grid-x-axis {
+  display: grid;
+  grid-template-columns: 2rem repeat(var(--grid-cols, 6), minmax(4.55rem, 1fr));
+}
+.md-battle-grid-row + .md-battle-grid-row {
+  border-top: 1px solid color-mix(in srgb, var(--destiny-line, #d6c6b1) 76%, transparent);
+}
+.md-battle-grid-y-tick,
+.md-battle-grid-x-tick,
+.md-battle-grid-corner {
+  display: grid;
+  place-items: center;
+  color: var(--destiny-muted, #6d584a);
+  font: 620 .74rem/1.2 var(--destiny-mono, monospace);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.md-battle-grid-y-tick {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 2;
+  border-inline-end: 1px solid color-mix(in srgb, var(--destiny-gold-line, #b69462) 55%, var(--destiny-line, #d6c6b1));
+  background: var(--destiny-surface, #f7f1e7);
+}
+.md-battle-grid-x-axis {
+  border-top: 1px solid color-mix(in srgb, var(--destiny-gold-line, #b69462) 55%, var(--destiny-line, #d6c6b1));
+  background: color-mix(in srgb, var(--destiny-surface, #f7f1e7) 88%, transparent);
+}
+.md-battle-grid-x-tick,
+.md-battle-grid-corner {
+  min-block-size: 1.55rem;
+}
+.md-battle-grid-corner {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 3;
+  border-inline-end: 1px solid color-mix(in srgb, var(--destiny-gold-line, #b69462) 55%, var(--destiny-line, #d6c6b1));
+  background: var(--destiny-surface, #f7f1e7);
+  font-size: .64rem;
+  opacity: .92;
+}
+
+.md-battle-grid-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: .18rem;
+  min-inline-size: 0;
+  min-block-size: 4.55rem;
+  padding: 1.12rem .22rem .24rem;
+  border-inline-end: 1px solid color-mix(in srgb, var(--destiny-line, #d6c6b1) 72%, transparent);
+  background: transparent;
+}
+.md-battle-grid-cell:last-child { border-inline-end: 0; }
+.md-battle-grid-coord {
+  position: absolute;
+  inset-block-start: .14rem;
+  inset-inline-start: .24rem;
+  color: color-mix(in srgb, var(--destiny-muted, #6d584a) 68%, transparent);
+  font: 500 .64rem/1 var(--destiny-mono, monospace);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.md-battle-grid-terrain-tag {
+  position: absolute;
+  inset-block-start: .12rem;
+  inset-inline-end: .2rem;
+  max-inline-size: calc(100% - 2.2rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 .22rem;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--destiny-amber, #785023) 14%, transparent);
+  color: var(--destiny-amber, #785023);
+  font-size: .64rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.md-battle-grid-cell.has-terrain {
+  background: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--destiny-amber, #9a6526) 15%, transparent) 0 5px,
+    color-mix(in srgb, var(--destiny-gold, #79522a) 4%, transparent) 5px 11px
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--destiny-amber, #9a6526) 36%, transparent);
+}
+.md-battle-grid-cell[data-range-index] {
+  background: color-mix(in srgb, var(--battle-range-color) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--battle-range-color) 52%, transparent);
+}
+.md-battle-grid-cell[data-area-center] {
+  box-shadow: inset 0 0 0 2px var(--battle-range-color);
+}
+.md-battle-grid-cell[data-measure-origin] {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--destiny-blue, #314f78) 65%, transparent);
+}
+.md-battle-grid-cell[data-measure-target] {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--destiny-gold, #79522a) 80%, transparent);
+}
+
+.md-battle-grid-stack {
+  display: grid;
+  gap: .2rem;
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+.md-battle button.md-battle-grid-unit {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: .14rem;
+  min-block-size: 0;
+  padding: .22rem .2rem .24rem;
+  border-radius: 4px;
+  font-size: .74rem;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+}
+.md-battle button.md-battle-grid-unit[data-faction="blue"] {
+  border-color: color-mix(in srgb, var(--destiny-blue, #314f78) 46%, var(--destiny-hairline, #99816c));
+  background: color-mix(in srgb, var(--destiny-blue, #314f78) 9%, var(--destiny-panel, #fffcf6));
+}
+.md-battle button.md-battle-grid-unit[data-faction="red"] {
+  border-color: color-mix(in srgb, var(--destiny-red, #9a3945) 46%, var(--destiny-hairline, #99816c));
+  background: color-mix(in srgb, var(--destiny-red, #9a3945) 9%, var(--destiny-panel, #fffcf6));
+}
+.md-battle button.md-battle-grid-unit.is-ambush {
+  border-style: dashed;
+  border-color: var(--destiny-gold, #79522a);
+}
+.md-battle-grid-unit-head {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .18rem;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+.md-battle-grid-unit .md-battle-avatar {
+  inline-size: 20px;
+  block-size: 20px;
+  font-size: .68rem;
+  margin-bottom: 0;
+  box-shadow: none;
+}
+.md-battle-grid-unit-name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-inline-size: 4.1rem;
+}
+.md-battle-facing-arrow {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  border-radius: 2px;
+  background: color-mix(in srgb, currentColor 13%, transparent);
+  font: 700 .76rem/1 var(--destiny-mono, monospace);
+}
+.md-battle-grid-unit .md-battle-markers {
+  min-block-size: 0;
+  font-size: .68rem;
+}
+.md-battle-grid-unit .md-battle-state-list {
+  gap: .1rem;
+}
+.md-battle-grid-unit [data-battle-state] {
+  padding: 0 3px;
+  font-size: .64rem;
+}
+
+.md-battle-distance-2d {
+  padding: .38rem .62rem;
+  border-inline-start: 2px solid var(--destiny-gold, #79522a);
+  background: color-mix(in srgb, var(--destiny-surface, #f7f1e7) 84%, transparent);
+  font-size: .85rem;
+}
+.md-battle-area-list {
+  display: grid;
+  gap: .22rem;
+}
+.md-battle button.md-battle-area-btn {
+  min-block-size: 32px;
+  padding: .28rem .52rem;
+  border: 1px solid color-mix(in srgb, var(--battle-range-color) 34%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--battle-range-color) 7%, transparent);
+}
+.md-battle button.md-battle-area-btn[aria-pressed="true"] {
+  border-color: var(--battle-range-color);
+  background: color-mix(in srgb, var(--battle-range-color) 16%, transparent);
+}
+
+/* v1.8.0 Action Log Protocol Tokens */
+.md-battle-ambush-tag {
+  display: inline-block;
+  padding: 0 .34rem;
+  border: 1px solid color-mix(in srgb, var(--destiny-gold, #79522a) 54%, transparent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--destiny-gold, #79522a) 13%, transparent);
+  color: var(--destiny-bright, #643f25);
+  font-weight: 680;
+  font-variant-numeric: tabular-nums;
+}
+.md-battle-area-tag {
+  display: inline-block;
+  padding: 0 .36rem;
+  border: 1px solid color-mix(in srgb, var(--destiny-violet, #694d81) 46%, transparent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--destiny-violet, #694d81) 10%, transparent);
+  color: var(--destiny-violet, #694d81);
+  font-family: var(--destiny-mono, monospace);
+  font-size: .88em;
+}
+.md-battle-hit-verdict {
+  display: inline-block;
+  padding: 0 .3rem;
+  border-radius: 3px;
+  font-weight: 680;
+  font-size: .88em;
+}
+.md-battle-hit-verdict[data-hit="yes"] {
+  background: color-mix(in srgb, var(--destiny-green, #346048) 14%, transparent);
+  color: var(--destiny-green, #346048);
+}
+.md-battle-hit-verdict[data-hit="no"] {
+  background: color-mix(in srgb, var(--destiny-muted, #6d584a) 12%, transparent);
+  color: var(--destiny-muted, #6d584a);
+}
+.md-battle-row-highlight {
+  padding-inline-start: .36rem;
+  border-inline-start: 2px solid color-mix(in srgb, var(--destiny-gold, #79522a) 68%, transparent);
+}
+
+/* Night World (Deep-Space Astrolabe) Refinement */
+:root[data-theme="night"] .md-battle-grid-scroll {
+  border-color: rgba(217, 181, 110, .34);
+  background: linear-gradient(180deg, rgba(13, 19, 36, .78), rgba(9, 14, 28, .88));
+}
+:root[data-theme="night"] .md-battle-grid-y-tick,
+:root[data-theme="night"] .md-battle-grid-corner {
+  background: #121a30;
+  border-color: rgba(217, 181, 110, .28);
+}
+:root[data-theme="night"] .md-battle-grid-x-axis {
+  background: rgba(18, 26, 48, .92);
+  border-color: rgba(217, 181, 110, .28);
+}
+:root[data-theme="night"] .md-battle-grid-cell {
+  border-inline-end-color: rgba(217, 181, 110, .14);
+}
+:root[data-theme="night"] .md-battle-grid-row + .md-battle-grid-row {
+  border-top-color: rgba(217, 181, 110, .14);
+}
+:root[data-theme="night"] .md-battle button.md-battle-grid-unit[data-faction="blue"] {
+  border-color: rgba(110, 168, 240, .54);
+  background: rgba(34, 64, 108, .36);
+  color: #b7d7ff;
+}
+:root[data-theme="night"] .md-battle button.md-battle-grid-unit[data-faction="red"] {
+  border-color: rgba(232, 116, 130, .54);
+  background: rgba(108, 34, 48, .36);
+  color: #ffc2c9;
+}
+:root[data-theme="night"] .md-battle-ambush-tag {
+  color: #f3d796;
+  background: rgba(217, 181, 110, .16);
+}
+
+/* Mobile Narrow Viewport (390px) Zero Horizontal Page Overflow */
+@media (max-width: 767px) {
+  .md-battle-grid-canvas {
+    min-inline-size: max(100%, calc(1.85rem + var(--grid-cols, 6) * 4.6rem));
+  }
+  .md-battle-grid-row,
+  .md-battle-grid-x-axis {
+    grid-template-columns: 1.85rem repeat(var(--grid-cols, 6), minmax(4.6rem, 1fr));
+  }
+  .md-battle-grid-cell {
+    min-block-size: 4.1rem;
+    padding: 1rem .18rem .2rem;
+  }
+  .md-battle-grid-unit-name { max-inline-size: 4.1rem; }
+  .md-battle-distance-2d {
+    padding-inline-end: 4.6rem;
+    font-size: .8rem;
+  }
+}
+@media (max-width: 520px) {
+  .md-battle-selectors { grid-template-columns: minmax(0, 1fr); }
+  .md-battle-grid-canvas {
+    min-inline-size: max(100%, calc(1.8rem + var(--grid-cols, 6) * 4.6rem));
+  }
+  .md-battle-grid-row,
+  .md-battle-grid-x-axis {
+    grid-template-columns: 1.8rem repeat(var(--grid-cols, 6), minmax(4.6rem, 1fr));
+  }
+  .md-battle-grid-unit .md-battle-avatar { display: none; }
+  .md-battle-grid-unit-name { max-inline-size: 4.1rem; }
+}

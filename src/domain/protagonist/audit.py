@@ -647,7 +647,7 @@ def audit_protagonist(
     *,
     existing_titles: Iterable[str] | None = None,
 ) -> dict[str, Any]:
-    """按官方世界书 uid=62 / canDLC uid=516989 / canDLC uid=26 对主控能力与因果织网执行协议审阅。
+    """按官方世界书 uid=62 / 扩展战斗协议《角色辅助指导》 / 《心之壁·认知隔离》对主控能力与因果织网执行协议审阅。
 
     明确遵守：
     - 绝不对 <user> 强扣 NPC 年龄、层级五维极值或 CORE-COVER 红灯；
@@ -692,7 +692,7 @@ def audit_protagonist(
                 "yellow",
                 "attributes",
                 f"五维属性·{k}",
-                f"{k} 最终值 {final_val} 超过协议单项逻辑上限 {hard_max}（uid=516989 硬顶参考）。",
+                f"{k} 最终值 {final_val} 超过协议单项逻辑上限 {hard_max}（扩展战斗协议《角色辅助指导》硬顶参考）。",
                 f"建议将 {k} 的天赋底点与等级加点合计收回 {hard_max} 以内；<user>不受 NPC 层级极值约束。",
             )
 
@@ -735,7 +735,7 @@ def audit_protagonist(
         audit_item_group(partner.get("skills") or [], "skill", "partner", owner_prefix=f"伙伴·{pname}/", owner_tier=ptier, is_user=False)
         audit_item_group(partner.get("equip") or [], "equipment", "partner", owner_prefix=f"伙伴·{pname}/", owner_tier=ptier, is_user=False)
 
-    # 4. 因果织网体检与心之壁可见度审查（对齐 canDLC uid=26）
+    # 4. 因果织网体检与心之壁可见度审查（对齐《心之壁·认知隔离》）
     is_active_save = bool(protagonist.get("save_bindings") or cs.get("attribute_source") == "tavern_save")
     raw_ignored = list(
         dict.fromkeys(
@@ -849,7 +849,7 @@ def audit_protagonist(
                         "causal_web",
                         item["item_name"],
                         f"当前主控为第 {tier} 层级，高格调/高危持有物「{item['item_name']}」设为公开显露（public），容易引发世界观合理性断裂与高阶势力过度注视。",
-                        "参照 canDLC uid=26《心之壁·认知隔离》，建议将可见度改为「识货者辨识 (discerning)」或「彻底隐秘 (hidden)」。",
+                        "参照《心之壁·认知隔离》规则，建议将可见度改为「识货者辨识 (discerning)」或「彻底隐秘 (hidden)」。",
                     )
             continue
 
@@ -879,7 +879,7 @@ def audit_protagonist(
                     "causal_web",
                     item["item_name"],
                     f"当前主控为第 {tier} 层级，高格调/高危持有物「{item['item_name']}」设为公开显露（public），容易引发世界观合理性断裂与高阶势力过度注视。",
-                    "参照 canDLC uid=26《心之壁·认知隔离》，建议将可见度改为「识货者辨识 (discerning)」或「彻底隐秘 (hidden)」。",
+                    "参照《心之壁·认知隔离》规则，建议将可见度改为「识货者辨识 (discerning)」或「彻底隐秘 (hidden)」。",
                 )
 
     vis_breakdown = {"public": 0, "discerning": 0, "hidden": 0}

@@ -1,6 +1,5 @@
-// Adapted from the decoded DLC-PANEL:1.7.8-9af1114b6dc7 in
-// references/第三方工具/战斗&生产制作美化（DLC1.7.8固伤折叠版）.json.
-// The protocol parser and axis model are local code. Report content is always text.
+// 1D/2D combat protocol parser, tactical axis/grid view, and replay renderer.
+// Report content is always escaped plain text.
 (() => {
   // Action types use the unchanged protocol headings, including movement/escape.
   function battleStageType(title) {
@@ -62,7 +61,7 @@
   }
 
   const AxisNames = (() => {
-    const position = /[（(]\s*位置\s*[\[【［]?\s*[+-]?\d+\s*[\]】］]?\s*(?=[,，;；)）])/g;
+    const position = /[（(]\s*位置\s*[\[【［]?\s*(?:[（(]\s*[+-]?\d+\s*[,，]\s*[+-]?\d+\s*[)）]|[+-]?\d+)\s*[\]】］]?\s*(?=[,，;；)）])/g;
     const separator = /^\s*(?:[—–]+|->|→|[,，;；、\/／])?\s*/;
     const listSeparator = /[、\/／]/;
     const leadingMark = /^【\s*(蓝方|藍方|红方|紅方)\s*】/;
@@ -134,13 +133,152 @@
     return { expand };
   })();
 
-  // DLC 1.4.6 (1): faction colors follow explicit labels in each snapshot.
+  // Faction colors follow explicit labels in each snapshot.
   function axisCleanName(value) {
     const text = String(value).trim();
     return /^[\[【][^\[\]【】]+[\]】]$/.test(text) ? text.slice(1, -1).trim() : text;
   }
 
+  const CARDINAL_META = Object.freeze({
+    E: { code: 'E', label: '东', arrow: '→' },
+    W: { code: 'W', label: '西', arrow: '←' },
+    N: { code: 'N', label: '北', arrow: '↑' },
+    S: { code: 'S', label: '南', arrow: '↓' },
+  });
+
+  function parseCardinal(raw) {
+    const token = String(raw || '').trim().replace(/^[\[【(（]|[\]】)）]$/g, '').trim();
+    if (/^(?:东|東|E|\+X|→)$/i.test(token)) return 'E';
+    if (/^(?:西|W|-X|←)$/i.test(token)) return 'W';
+    if (/^(?:北|N|\+Y|↑)$/i.test(token)) return 'N';
+    if (/^(?:南|S|-Y|↓)$/i.test(token)) return 'S';
+    return null;
+  }
+
+  function gridDistance2D(ax, ay, bx, by) {
+    const dx = Math.abs(Number(ax) - Number(bx));
+    const dy = Math.abs(Number(ay) - Number(by));
+    const s = dx * dx + dy * dy;
+    const d = s === 0 ? 0 : Math.ceil(Math.sqrt(s) - 1e-12);
+    return { dx, dy, s, d };
+  }
+
+  function project2D(ox, oy, tx, ty, dirCode) {
+    if (dirCode === 'W') return { f: ox - tx, s: Math.abs(ty - oy) };
+    if (dirCode === 'N') return { f: ty - oy, s: Math.abs(tx - ox) };
+    if (dirCode === 'S') return { f: oy - ty, s: Math.abs(tx - ox) };
+    return { f: tx - ox, s: Math.abs(ty - oy) };
+  }
+
+  function isCellInCoverage2D(x, y, area) {
+    const { cx, cy, radius, shape, dir } = area;
+    const { d } = gridDistance2D(cx, cy, x, y);
+    if (shape === '环') return d >= 1 && d <= radius;
+    if (shape === '圆' || !shape) return d <= radius;
+    const { f, s } = project2D(cx, cy, x, y, dir || 'E');
+    if (shape === '扇') return d <= radius && f >= 0;
+    if (shape === '锥') return d <= radius && f >= s;
+    if (shape === '线') return f >= 0 && f <= radius && s === 0;
+    return d <= radius;
+  }
+
+  // Strictly detect 1D vs 2D from the battle text itself (never hard-bound to global toggle).
+  function detectCoordMode(rowsOrText) {
+    const text = Array.isArray(rowsOrText) ? rowsOrText.join('\n') : String(rowsOrText || '');
+    if (!text) return '1d';
+    if (/坐[标標][范範][围圍]\s*[:：]\s*[\[【(（]?\s*[+-]?\d+\s*[~～至]\s*[+-]?\d+\s*[,，]\s*[+-]?\d+\s*[~～至]\s*[+-]?\d+/.test(text)) {
+      return '2d';
+    }
+    if (/位置\s*[\[【［]?\s*[（(]\s*[+-]?\d+\s*[,，]\s*[+-]?\d+\s*[)）]/.test(text)) {
+      return '2d';
+    }
+    if (/面向\s*[:：]?\s*[\[【]?\s*[东西南北東西]\s*[\]】]?/.test(text)) {
+      return '2d';
+    }
+    return '1d';
+  }
+
+  function splitDetailParts(details) {
+    const parts = [];
+    let start = 0, nesting = 0;
+    for (let i = 0; i <= details.length; i++) {
+      const ch = details[i];
+      if (ch && /[（(\[【]/.test(ch)) nesting++;
+      else if (ch && /[)）\]】]/.test(ch)) nesting = Math.max(0, nesting - 1);
+      if (i === details.length || (nesting === 0 && /[,，;；]/.test(ch))) {
+        const part = details.slice(start, i).trim();
+        if (part) parts.push(part);
+        start = i + 1;
+      }
+    }
+    return parts;
+  }
+
+  function parseUnitIdentity(rawPrefix) {
+    const markedName = axisCleanName(rawPrefix.replace(/^\s*(?:[—–]+|->|→|[,，;；])?\s*/, ''));
+    const factionMatch = markedName.match(/^【\s*(蓝方|藍方|红方|紅方)\s*】\s*/);
+    const faction = factionMatch ? (/^[蓝藍]/.test(factionMatch[1]) ? 'blue' : 'red') : null;
+    const factionLabel = faction === 'blue' ? '蓝方' : faction === 'red' ? '红方' : '';
+    const fullName = axisCleanName(factionMatch ? markedName.slice(factionMatch[0].length) : markedName);
+    const mcMatch = fullName.match(/[（(]\s*MC\s*[=＝]\s*(\d+(?:\.\d+)?)\s*[)）]/i);
+    const countMatch = fullName.match(/[（(]\s*(\d+)\s*\/\s*(\d+)\s*[)）]/);
+    const name = fullName.replace(/[（(]\s*MC\s*[=＝]\s*\d+(?:\.\d+)?\s*[)）]/ig, '')
+      .replace(/[（(]\s*\d+\s*\/\s*\d+\s*[)）]/g, '').trim();
+    return {
+      name: name || fullName,
+      fullName,
+      faction,
+      factionLabel,
+      mc: mcMatch ? mcMatch[1] : null,
+      count: countMatch ? `${countMatch[1]}/${countMatch[2]}` : null,
+    };
+  }
+
+  function parseAxisUnits2D(row) {
+    const field = row.match(/位置[轴軸]\s*[:：]\s*([^|]*)/);
+    if (!field) return [];
+    const text = AxisNames.expand(field[1]);
+    const pattern = /[（(]\s*位置\s*[\[【［]?\s*[（(]\s*([+-]?\d+)\s*[,，]\s*([+-]?\d+)\s*[)）]\s*[\]】］]?\s*(?=[,，;；)）])/g;
+    const units = [];
+    let end = 0;
+    for (const match of text.matchAll(pattern)) {
+      if (match.index < end) continue;
+      let depth = 1, close = match.index + match[0].length;
+      for (; close < text.length; close++) {
+        if (/[（(]/.test(text[close])) depth++;
+        else if (/[)）]/.test(text[close]) && --depth === 0) break;
+      }
+      if (depth !== 0) continue;
+      const ident = parseUnitIdentity(text.slice(end, match.index));
+      const details = text.slice(match.index + match[0].length, close);
+      end = close + 1;
+      const x = Number(match[1]), y = Number(match[2]);
+      if (!ident.fullName || !Number.isSafeInteger(x) || !Number.isSafeInteger(y)) continue;
+      const parts = splitDetailParts(details);
+      let cardinal = null;
+      const notes = [];
+      for (const part of parts) {
+        const facing = /^面向\s*[:：]?\s*[\[【]?\s*(东|東|西|南|北|E|W|N|S|→|←|↑|↓)\s*(?:[（(][+-][XY][)）])?\s*[\]】]?\s*$/i.exec(part);
+        if (facing) cardinal = parseCardinal(facing[1]);
+        else notes.push(part);
+      }
+      units.push({
+        ...ident,
+        x, y,
+        position: x,
+        cardinal,
+        direction: cardinal === 'W' ? -1 : cardinal === 'E' ? 1 : null,
+        notes,
+      });
+    }
+    return units;
+  }
+
   function parseAxisUnits(row) {
+    if (detectCoordMode(row) === '2d') {
+      const units2d = parseAxisUnits2D(row);
+      if (units2d.length) return units2d;
+    }
     const field = row.match(/位置[轴軸]\s*[:：]\s*([^|]*)/);
     if (!field) return [];
     const text = AxisNames.expand(field[1]);
@@ -157,31 +295,11 @@
         else if (/[)）]/.test(text[close]) && --depth === 0) break;
       }
       if (depth !== 0) continue;
-      const markedName = axisCleanName(text.slice(end, match.index).replace(/^\s*(?:[—–]+|->|→|[,，;；])?\s*/, ''));
+      const ident = parseUnitIdentity(text.slice(end, match.index));
       const details = text.slice(match.index + match[0].length, close);
       end = close + 1;
-      const factionMatch = markedName.match(/^【\s*(蓝方|藍方|红方|紅方)\s*】\s*/);
-      const faction = factionMatch ? (/^[蓝藍]/.test(factionMatch[1]) ? 'blue' : 'red') : null;
-      const factionLabel = faction === 'blue' ? '蓝方' : faction === 'red' ? '红方' : '';
-      const fullName = axisCleanName(factionMatch ? markedName.slice(factionMatch[0].length) : markedName);
-      if (!fullName || !Number.isSafeInteger(Number(match[1]))) continue;
-      const mcMatch = fullName.match(/[（(]\s*MC\s*[=＝]\s*(\d+(?:\.\d+)?)\s*[)）]/i);
-      const countMatch = fullName.match(/[（(]\s*(\d+)\s*\/\s*(\d+)\s*[)）]/);
-      let name = fullName.replace(/[（(]\s*MC\s*[=＝]\s*\d+(?:\.\d+)?\s*[)）]/ig, '')
-        .replace(/[（(]\s*\d+\s*\/\s*\d+\s*[)）]/g, '').trim();
-      // Split only at top-level separators, preserving notes such as 冰封(2回合).
-      const parts = [];
-      let start = 0, nesting = 0;
-      for (let i = 0; i <= details.length; i++) {
-        const ch = details[i];
-        if (ch && /[（(\[【]/.test(ch)) nesting++;
-        else if (ch && /[)）\]】]/.test(ch)) nesting = Math.max(0, nesting - 1);
-        if (i === details.length || (nesting === 0 && /[,，;；]/.test(ch))) {
-          const part = details.slice(start, i).trim();
-          if (part) parts.push(part);
-          start = i + 1;
-        }
-      }
+      if (!ident.fullName || !Number.isSafeInteger(Number(match[1]))) continue;
+      const parts = splitDetailParts(details);
       let direction = null;
       const notes = [];
       for (const part of parts) {
@@ -189,10 +307,23 @@
         if (facing) direction = /^(负|負|←|-)/.test(facing[1]) ? -1 : 1;
         else notes.push(part);
       }
-      units.push({name: name || fullName, fullName, faction, factionLabel, position: Number(match[1]), direction,
-        mc: mcMatch ? mcMatch[1] : null, count: countMatch ? `${countMatch[1]}/${countMatch[2]}` : null, notes});
+      units.push({ ...ident, position: Number(match[1]), direction, notes });
     }
     return units;
+  }
+
+  function parseAxisBounds2D(rows) {
+    for (const row of rows) {
+      const match = row.match(/坐[标標][范範][围圍]\s*[:：]\s*[\[【(（]?\s*([+-]?\d+)\s*[~～至]\s*([+-]?\d+)\s*[,，]\s*([+-]?\d+)\s*[~～至]\s*([+-]?\d+)\s*[\]】)）]?/);
+      if (match) {
+        const minX = Number(match[1]), maxX = Number(match[2]);
+        const minY = Number(match[3]), maxY = Number(match[4]);
+        if ([minX, maxX, minY, maxY].every(Number.isSafeInteger) && minX <= maxX && minY <= maxY) {
+          return { minX, maxX, minY, maxY };
+        }
+      }
+    }
+    return null;
   }
 
   function parseAxisBounds(rows) {
@@ -204,6 +335,80 @@
       }
     }
     return null;
+  }
+
+  function parseLocalTerrains2D(rows) {
+    const terrains = [];
+    const seen = new Set();
+    for (const row of rows) {
+      // Only inspect environment/terrain rows, not general coordinate range headers
+      if (!/(?:[环環]境|局部地形|地形)/.test(row)) continue;
+      // Strip "坐标范围: [...]" to avoid matching battlefield bounds as terrain
+      const cleaned = row.replace(/坐[标標][范範][围圍]\s*[:：][^|｜]*/g, '');
+      const rectRe = /(?:([^\s|｜,，;；\[\]【】()（）:：]{1,16})\s*[（(]\s*)?([^\s|｜,，;；\[\]【】()（）:：]{1,16})\s*[\[【]\s*([+-]?\d+)\s*[~～至]\s*([+-]?\d+)\s*[,，]\s*([+-]?\d+)\s*[~～至]\s*([+-]?\d+)\s*[\]】](?:\s*[)）])?(?:\s*[:：]\s*([^|｜\]】;；,，]{1,40}))?/g;
+      for (const m of cleaned.matchAll(rectRe)) {
+        const parentName = (m[1] || '').trim();
+        let label = (m[2] || '').trim();
+        if (/^(?:坐标范围|覆盖区域|覆盖区间|位置)$/.test(label)) continue;
+        if (/^局部地形附?$/.test(label)) label = parentName || '局部地形';
+        const minX = Number(m[3]), maxX = Number(m[4]), minY = Number(m[5]), maxY = Number(m[6]);
+        if (![minX, maxX, minY, maxY].every(Number.isSafeInteger) || minX > maxX || minY > maxY) continue;
+        const key = `${label}:${minX},${maxX},${minY},${maxY}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        terrains.push({ label, minX, maxX, minY, maxY, note: (m[7] || '').trim() });
+      }
+      const cellRe = /([^\s|｜,，;；\[\]【】()（）:：]{1,16})\s*[（(]\s*([+-]?\d+)\s*[,，]\s*([+-]?\d+)\s*[)）](?:\s*[:：]\s*([^|｜\]】;；,，]{1,40}))?/g;
+      for (const m of cleaned.matchAll(cellRe)) {
+        const label = m[1].trim();
+        if (/^(?:中心|位置|坐标|覆盖区域)$/.test(label)) continue;
+        const x = Number(m[2]), y = Number(m[3]);
+        if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y)) continue;
+        const key = `${label}:${x},${x},${y},${y}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        terrains.push({ label, minX: x, maxX: x, minY: y, maxY: y, note: (m[4] || '').trim() });
+      }
+    }
+    return terrains;
+  }
+
+  function parseCoverageAreas2D(rows) {
+    const areas = [];
+    const seen = new Set();
+    const areaRe = /覆[盖蓋][区區]域\s*[（(]\s*中心\s*[（(]\s*([+-]?\d+)\s*[,，]\s*([+-]?\d+)\s*[)）]\s*[,，]\s*R\s*=\s*[\[【]?\s*(\d+)\s*[\]】]?\s*[,，]\s*([^)）]+?)\s*[)）]/g;
+    for (const row of rows) {
+      for (const match of row.matchAll(areaRe)) {
+        const cx = Number(match[1]), cy = Number(match[2]), radius = Number(match[3]);
+        if (!Number.isSafeInteger(cx) || !Number.isSafeInteger(cy) || !Number.isSafeInteger(radius) || radius < 0) continue;
+        const spec = match[4].trim();
+        const shapeMatch = spec.match(/([圆圓环環扇锥錐线線])/);
+        const rawShape = shapeMatch ? shapeMatch[1] : '圆';
+        const shape = { '圓': '圆', '環': '环', '錐': '锥', '線': '线' }[rawShape] || rawShape;
+        const dirMatch = spec.match(/([东西南北東西]|E|W|N|S)/i);
+        const dir = dirMatch ? parseCardinal(dirMatch[1]) : null;
+        const prefix = row.slice(0, match.index);
+        let label = '';
+        const named = prefix.match(/([^\s|｜,，;；\[\]【】()（）:：]{1,20})\s*[（(]\s*释放者\s*[:：][^()（）]*$/);
+        if (named) label = named[1].trim();
+        else {
+          const head = prefix.match(/([^|｜:：]{1,24})\s*[:：]\s*$/);
+          if (head && !/^(?:范围攻击覆盖区域|范围动作覆盖区域|覆盖区域|持续性区域\/环境)$/.test(head[1].trim())) {
+            label = head[1].trim();
+          }
+        }
+        const tail = row.slice(match.index + match[0].length, match.index + match[0].length + 48);
+        const remaining = tail.match(/剩[余餘]\s*(?:回合\s*[:：]?\s*)?[\[【]?\s*(\d+)\s*[\]】]?\s*(?:回合)?/);
+        const turns = remaining ? Number(remaining[1]) : null;
+        const shapeDesc = dir && !['圆', '环'].includes(shape) ? `${shape}·${CARDINAL_META[dir].label}` : shape;
+        const displayLabel = label || `${shapeDesc} R=${radius}`;
+        const key = `${displayLabel}:${cx},${cy},${radius},${shape},${dir || ''}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        areas.push({ label: displayLabel, cx, cy, radius, shape, dir, shapeDesc, turns });
+      }
+    }
+    return areas;
   }
 
   function parseAxisRanges(rows) {
@@ -273,9 +478,32 @@
     return false;
   }
 
-  function buildBattleAxis(section, sections, bounds) {
+  function buildBattleAxis(section, sections, bounds, allRows = []) {
     const axisRows = section.rows.filter(row => /位置[轴軸]\s*[:：]/.test(row));
     if (!axisRows.length) return null;
+    const is2D = detectCoordMode(axisRows) === '2d' || (bounds && bounds.minX !== undefined && detectCoordMode(section.rows) === '2d');
+    const caption = /回合[结結]束/.test(section.stageType) ? '回合末站位' : /站位/.test(section.stageType) ? (isPreparationAxis(section, sections) ? '战前站位' : '回合初站位') : '当前站位';
+    if (is2D) {
+      const units = axisRows.flatMap(parseAxisUnits2D).sort((a, b) => (a.x - b.x) || (a.y - b.y));
+      if (!units.length) return null;
+      const contextRows = allRows.length ? allRows : sections.flatMap(sec => sec.rows);
+      const terrains = parseLocalTerrains2D(contextRows);
+      const areas = parseCoverageAreas2D([...section.rows, ...contextRows]);
+      const declared = parseAxisBounds2D(section.rows) || parseAxisBounds2D(contextRows);
+      const xs = units.map(u => u.x);
+      const ys = units.map(u => u.y);
+      const terrainXs = terrains.flatMap(t => [t.minX, t.maxX]);
+      const terrainYs = terrains.flatMap(t => [t.minY, t.maxY]);
+      const minX = declared ? Math.min(declared.minX, ...xs) : Math.min(...xs, ...terrainXs);
+      const maxX = declared ? Math.max(declared.maxX, ...xs) : Math.max(...xs, ...terrainXs);
+      const minY = declared ? Math.min(declared.minY, ...ys) : Math.min(...ys, ...terrainYs);
+      const maxY = declared ? Math.max(declared.maxY, ...ys) : Math.max(...ys, ...terrainYs);
+      const spanX = maxX - minX + 1, spanY = maxY - minY + 1;
+      if (!Number.isSafeInteger(spanX) || !Number.isSafeInteger(spanY) || spanX > 36 || spanY > 36 || spanX * spanY > 400) {
+        return null;
+      }
+      return { mode: '2d', units, terrains, areas, minX, maxX, minY, maxY, caption, declared, axisRows };
+    }
     const units = axisRows.flatMap(parseAxisUnits).sort((a, b) => a.position - b.position);
     if (!units.length) return null;
     const rangeRows = [...section.rows];
@@ -284,20 +512,20 @@
       rangeRows.push(...sections[i].rows);
     }
     const ranges = parseAxisRanges(rangeRows);
-    const declared = parseAxisBounds(section.rows) || bounds;
+    const declared = parseAxisBounds(section.rows) || (bounds && bounds.min !== undefined ? bounds : null);
     const positions = units.map(unit => unit.position);
     const edges = ranges.flatMap(range => range.intervals.flat());
     const min = declared ? Math.min(declared.min, ...positions) : Math.min(...positions, ...edges);
     const max = declared ? Math.max(declared.max, ...positions) : Math.max(...positions, ...edges);
     // Keep exceptional unbounded text readable without creating enormous DOM grids.
     if (!Number.isSafeInteger(max - min) || max - min > 200) return null;
-    const caption = /回合[结結]束/.test(section.stageType) ? '回合末站位' : /站位/.test(section.stageType) ? (isPreparationAxis(section, sections) ? '战前站位' : '回合初站位') : '当前站位';
-    return {units, ranges, min, max, caption, declared, axisRows};
+    return { mode: '1d', units, ranges, min, max, caption, declared, axisRows };
   }
 
   function presentationRowKind(row, section, axisModel) {
     if (/^(?:行动顺序|行動順序)$/.test(section.stageType) && section.rows.some(item => /^序列\s*[:：]/.test(item)) && !/^序列\s*[:：]/.test(row)) return 'initiative';
-    if (axisModel && /^持续性[区區]域\/[环環]境\s*[:：]/.test(row) && parseAxisRanges([row]).length) return 'area';
+    if (axisModel && /^持续性[区區]域\/[环環]境\s*[:：]/.test(row) && (parseAxisRanges([row]).length || parseCoverageAreas2D([row]).length)) return 'area';
+    if (/^(?:范围目标判定|範圍目標判定)\s*[:：]/.test(row)) return 'range-check';
     if (/^[结結]算清[单單]/.test(section.stageType) && /^(?:距离命中修正|距離命中修正|射程命中修正|掷骰|擲骰|命中加值|闪避减值|閃避減值|伤害修正|傷害修正|固伤修正|固傷修正|DR修正|巨兽范围承伤|巨獸範圍承傷|集群普攻|普通集群范围结算|巨兽集群范围结算)\s*(?:[:：（(])/.test(row)) return 'calculation';
     if (/^(?:攻[击擊]行[动動]|[战戰][术術][动動]作)/.test(section.stageType) && /^(?:范围消耗计算|範圍消耗計算)\s*[:：]/.test(row)) return 'calculation';
     if (/^(?:攻[击擊]行[动動]|[战戰][术術][动動]作)/.test(section.stageType) && /^ΔP\s*(?:计算|計算)\s*[:：]/.test(row)) return 'calculation';
@@ -308,14 +536,29 @@
   const escape = value => String(value ?? '').replace(/[&<>"']/g, character => htmlEntities[character]);
   const distanceName = distance => distance === 0 ? '贴身' : distance <= 2 ? '近程' : distance <= 5 ? '中程' : distance <= 10 ? '远程' : '超距';
   const rangePrompt = '选择范围可突出所覆盖的站位。';
+  const rangePrompt2D = '点击覆盖区域可高亮对应的二维覆盖格。';
   const isRangeReference = section => /^[范範][围圍][参參]考/.test(section.stageType);
   const resourceToken = /\b(HP|MP|SP)\s*\[?\s*(\d+(?:\.\d+)?)(?:\s*\/\s*(\d+(?:\.\d+)?))?(?:\s*([（(]\s*\d+(?:\.\d+)?\s*%[)）]))?(?:\s*\])?(?![\d./])/g;
   const resourceThreshold = { HP: 50, MP: 35, SP: 35 };
 
-  // Keep the 1.7.8 resource thresholds and damage emphasis. Match source spans
+  // Keep the combat protocol resource thresholds and damage emphasis. Match source spans
   // before escaping so text can never supply markup, controls or style values.
   function formatActionText(raw, glossary) {
     return glossary?.length ? skillObservationText(raw, glossary) : escape(raw);
+  }
+
+  function highlightProtocolTokens(html) {
+    // Only decorate already-escaped text segments outside HTML tags.
+    return html.split(/(<[^>]+>)/g).map((part, idx) => {
+      if (idx % 2 === 1) return part;
+      return part
+        .replace(/奇袭修正\s*[\[【]?\s*[+-]?\d+(?:\.\d+)?\s*[\]】]?/g,
+          token => `<span class="md-battle-ambush-tag" data-battle-ambush-tag>${token}</span>`)
+        .replace(/覆[盖蓋][区區]域\s*[（(][^()（）]*[（(][^()（）]*[)）][^()（）]*[)）]/g,
+          token => `<span class="md-battle-area-tag" data-battle-area-tag>${token}</span>`)
+        .replace(/(→\s*)(受影响|不受影响)/g,
+          (_, arrow, status) => `${arrow}<span class="md-battle-hit-verdict" data-hit="${status === '受影响' ? 'yes' : 'no'}">${status}</span>`);
+    }).join('');
   }
 
   function formatResourceTokens(raw, isCost, glossary) {
@@ -332,7 +575,7 @@
         + escape(token.slice(token.trimEnd().length));
       offset = match.index + token.length;
     }
-    return html + formatActionText(raw.slice(offset), glossary);
+    return highlightProtocolTokens(html + formatActionText(raw.slice(offset), glossary));
   }
 
   function formatRow(row, glossary) {
@@ -341,10 +584,12 @@
       const parsed = field.trim().match(/^([^:：]{1,40})([:：])\s*(.*)$/);
       if (!parsed) return `<span>${formatResourceTokens(field.trim(), isCost, glossary)}</span>`;
       const [, label, colon, value] = parsed;
-      isCost = /^(?:消耗|消耗数值|消耗數值|资源消耗|資源消耗)$/.test(label.trim());
-      const emphatic = /^(?:最终伤害|最終傷害|结果|結果|检定结果|檢定結果)$/.test(label.trim());
+      const trimmedLabel = label.trim();
+      isCost = /^(?:消耗|消耗数值|消耗數值|资源消耗|資源消耗)$/.test(trimmedLabel);
+      const emphatic = /^(?:最终伤害|最終傷害|结果|結果|检定结果|檢定結果|受影响目标|受影響目標)$/.test(trimmedLabel);
+      const isAreaRow = /^(?:范围攻击覆盖区域|范围动作覆盖区域|覆盖区域|奇袭暴露)$/.test(trimmedLabel);
       const result = formatResourceTokens(value, isCost, glossary);
-      return `<span><b>${escape(label + colon)}</b> ${emphatic ? `<strong class="md-battle-outcome">${result}</strong>` : result}</span>`;
+      return `<span${isAreaRow ? ' class="md-battle-row-highlight"' : ''}><b>${escape(label + colon)}</b> ${emphatic ? `<strong class="md-battle-outcome">${result}</strong>` : result}</span>`;
     }).join('');
   }
 
@@ -396,7 +641,7 @@
       `<img src="${escape(portrait.cached)}"${portrait.original ? ` data-portrait-fallback="${escape(portrait.original)}"` : ''} alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async">` : ''}</span>`;
   }
 
-  // Clean-room original solid winged-behemoth dragon crest + crown star (canDLC BL >= 10m, MC > 1).
+  // Clean-room original solid winged-behemoth dragon crest + crown star (BL >= 10m, MC > 1).
   function mcBadge(value, insideButton = false) {
     const mc = Number(value);
     if (!Number.isFinite(mc) || mc <= 1) return '';
@@ -405,7 +650,93 @@
     return `<span class="md-battle-mc" data-battle-mc="${escape(number)}" data-mc-tooltip="${escape(label)}" role="img" aria-label="${escape(label)}" ${insideButton ? 'aria-hidden="true"' : 'tabindex="0"'}><svg class="md-battle-behemoth-icon" width="22" height="14" viewBox="0 0 28 18" fill="currentColor" aria-hidden="true" focusable="false"><path class="md-battle-behemoth-star" d="M14 .5 14.7 1.85 16.05 2.4 14.7 2.95 14 4.3 13.3 2.95 11.95 2.4 13.3 1.85Z"/><path class="md-battle-behemoth-silhouette" d="M14 5.9 16.5 3.9 16.05 6.45 17.4 7.6C20.2 5.2 23.6 3.5 27 2.7 26.45 6.1 25.6 9.1 23.6 11.45L21.45 9.85 20.05 13.05 17.65 11.25 16.25 12.65 15.4 14.45 16.6 15.6 14 17.55 11.4 15.6 12.6 14.45 11.75 12.65 10.35 11.25 7.95 13.05 6.55 9.85 4.4 11.45C2.4 9.1 1.55 6.1 1 2.7 4.4 3.5 7.8 5.2 10.6 7.6L11.95 6.45 11.5 3.9Z"/></svg><span class="md-battle-mc-value">MC=${escape(number)}</span></span>`;
   }
 
+  function format2DDistanceReadout(a, b) {
+    const { dx, dy, s, d } = gridDistance2D(a.x, a.y, b.x, b.y);
+    return `${a.name}(${a.x}, ${a.y}) → ${b.name}(${b.x}, ${b.y}) · ΔX=${dx}, ΔY=${dy} · S=${s} · 距离 D=${d}（${distanceName(d)}）${b.count ? ` · ${b.count}` : ''}`;
+  }
+
+  function grid2DPresentation(model, findPortrait) {
+    const { units, minX, maxX, minY, maxY, terrains = [], areas = [], caption, declared } = model;
+    const target = units.length - 1;
+    const xs = Array.from({ length: maxX - minX + 1 }, (_, i) => minX + i);
+    // Y 轴向上增大：顶部为 maxY（北 +Y），底部为 minY（南 -Y）
+    const ys = Array.from({ length: maxY - minY + 1 }, (_, i) => maxY - i);
+    const options = units.map((unit, index) => ({
+      value: String(index),
+      label: `${unit.factionLabel ? `${unit.factionLabel} · ` : ''}${unit.fullName}（(${unit.x}, ${unit.y})）`,
+    }));
+    const selectors = [['origin', '测距起点', 0], ['target', '测距目标', target]].map(([kind, label, index]) => `
+      <div class="md-battle-selector"><span aria-hidden="true">${label}</span>
+        ${StudioControls.select({ label, value: String(index), options, attrs: { 'data-battle-pick': kind } })}</div>`).join('');
+    const readout = format2DDistanceReadout(units[0], units[target]);
+    const stacks = new Map();
+    units.forEach((unit, index) => {
+      const key = `${unit.x},${unit.y}`;
+      if (!stacks.has(key)) stacks.set(key, []);
+      stacks.get(key).push({ unit, index });
+    });
+    const terrainAt = (x, y) => terrains.filter(t => x >= t.minX && x <= t.maxX && y >= t.minY && y <= t.maxY);
+
+    const gridRows = ys.map(y => {
+      const cells = xs.map(x => {
+        const cellUnits = stacks.get(`${x},${y}`) || [];
+        const cellTerrains = terrainAt(x, y);
+        const terrainTitle = cellTerrains.map(t => t.note ? `${t.label}：${t.note}` : t.label).join('；');
+        const terrainBadges = cellTerrains.length
+          ? `<span class="md-battle-grid-terrain-tag" title="${escape(terrainTitle)}">${escape(cellTerrains[0].label)}</span>`
+          : '';
+        const unitButtons = cellUnits.map(({ unit, index }) => {
+          const card = unit.cardinal ? CARDINAL_META[unit.cardinal] : null;
+          const facingArrow = card ? card.arrow : '';
+          const facingLabel = card ? `面向${card.label}` : '';
+          const ariaLabel = [
+            unit.factionLabel, unit.fullName, `坐标(${x}, ${y})`, facingLabel,
+            ...unit.notes, Number(unit.mc) > 1 && `巨兽系数 MC=${Number(unit.mc)}`, '点击测距',
+          ].filter(Boolean).join('，');
+          const hasAmbush = unit.notes.some(n => /奇袭/.test(n));
+          return `<button type="button" class="md-battle-unit md-battle-grid-unit${hasAmbush ? ' is-ambush' : ''}" data-battle-unit="${index}" data-unit-x="${x}" data-unit-y="${y}" data-faction="${unit.faction || ''}" data-unit-name="${escape(unit.name)}" data-unit-count="${escape(unit.count)}" aria-label="${escape(ariaLabel)}" aria-pressed="${index === target}">
+            <span class="md-battle-markers"><span data-battle-origin-marker${index === 0 ? '' : ' hidden'}>起</span><span data-battle-target-marker${index === target ? '' : ' hidden'}>终</span></span>
+            <span class="md-battle-grid-unit-head">${avatar(unit.name, findPortrait?.(unit.name))}<span class="md-battle-grid-unit-name">${escape(unit.name)}</span>${facingArrow ? `<span class="md-battle-facing-arrow" data-facing="${escape(card.code)}" title="${escape(facingLabel)}" aria-hidden="true">${facingArrow}</span>` : ''}</span>
+            ${mcBadge(unit.mc, true)}${unit.count ? `<small>${escape(unit.count)}</small>` : ''}
+            ${unit.notes.length ? `<span class="md-battle-state-list">${unit.notes.slice(0, 2).map(note => `<span data-battle-state>${escape(note)}</span>`).join('')}</span>` : ''}</button>`;
+        }).join('');
+        return `<div class="md-battle-grid-cell${cellTerrains.length ? ' has-terrain' : ''}${cellUnits.length > 1 ? ' is-stacked' : ''}" data-battle-cell data-grid-x="${x}" data-grid-y="${y}"${cellTerrains.length ? ` data-terrain-name="${escape(cellTerrains[0].label)}"` : ''}>
+          <span class="md-battle-grid-coord" aria-hidden="true">${x},${y}</span>${terrainBadges}
+          <div class="md-battle-grid-stack">${unitButtons}</div></div>`;
+      }).join('');
+      return `<div class="md-battle-grid-row" role="row"><span class="md-battle-grid-y-tick" aria-label="Y 轴 ${y}">${y}</span>${cells}</div>`;
+    }).join('');
+
+    const xTicks = `<div class="md-battle-grid-x-axis" aria-hidden="true"><span class="md-battle-grid-corner">Y＼X</span>${xs.map(x => `<span class="md-battle-grid-x-tick">${x}</span>`).join('')}</div>`;
+    const terrainLegend = terrains.length ? `<div class="md-battle-terrain-legend" data-battle-terrain-legend>${terrains.map(t => {
+      const rangeStr = (t.minX === t.maxX && t.minY === t.maxY) ? `(${t.minX}, ${t.minY})` : `[${t.minX}~${t.maxX}, ${t.minY}~${t.maxY}]`;
+      return `<span class="md-battle-terrain-chip"><b>${escape(t.label)}</b> ${escape(rangeStr)}${t.note ? ` · ${escape(t.note)}` : ''}</span>`;
+    }).join('')}</div>` : '';
+    const areaButtons = areas.length ? `<div class="md-battle-area-list" data-battle-area-list>${areas.map((area, index) => `
+      <button type="button" class="md-battle-range md-battle-area-btn" data-battle-area-2d="${escape(JSON.stringify(area))}" data-range-index="${index % 3}" data-range-label="${escape(area.label)}" aria-pressed="false">
+        <span>${index + 1}. ${escape(area.label)} · 中心(${area.cx}, ${area.cy}) · R=${area.radius} · ${escape(area.shapeDesc)}${area.turns !== null ? ` · 剩余 ${escape(area.turns)} 回合` : ''}</span>
+      </button>`).join('')}</div>` : '';
+
+    return `<section class="md-battle-axis md-battle-grid-board" data-battle-axis data-coord-mode="2d" aria-label="${escape(caption)}（二维战场网格）">
+      <div class="md-battle-axis-heading">
+        <strong>${escape(caption)} <span class="md-battle-dim-badge" data-coord-badge="2d">2D 网格</span></strong>
+        <span>${declared ? '坐标范围' : '当前分布'} [${minX}~${maxX}, ${minY}~${maxY}] · 北(+Y) / 东(+X)</span>
+      </div>
+      <div class="md-battle-selectors">${selectors}</div>
+      ${terrainLegend}
+      <div class="md-battle-scroll md-battle-grid-scroll" data-battle-scroll role="region" aria-label="二维战术坐标网格，可横向滚动" tabindex="0">
+        <div class="md-battle-grid-canvas" style="--grid-cols:${xs.length}" role="grid" aria-label="二维战场坐标">
+          ${gridRows}${xTicks}
+        </div>
+      </div>
+      <p class="md-battle-distance md-battle-distance-2d" data-battle-distance aria-live="polite">${escape(readout)}</p>
+      ${areaButtons}
+      ${areas.length ? `<p class="md-battle-axis-note" data-battle-coverage aria-live="polite">${rangePrompt2D}</p>` : ''}
+    </section>`;
+  }
+
   function axisPresentation(model, findPortrait) {
+    if (model.mode === '2d') return grid2DPresentation(model, findPortrait);
     const { units, min, max, caption, declared, relative, ranges } = model;
     const target = units.length - 1;
     const steps = max - min + 1;
@@ -449,7 +780,7 @@
         <span>${index + 1}. ${escape(label)} · 覆盖 ${escape(intervalText)}${turns !== null ? ` · 剩余 ${escape(turns)} 回合` : ''}</span>
         <span class="md-battle-range-track" aria-hidden="true">${segments}</span></button>`;
     }).join('');
-    return `<section class="md-battle-axis" data-battle-axis aria-label="${escape(caption)}">
+    return `<section class="md-battle-axis" data-battle-axis data-coord-mode="1d" aria-label="${escape(caption)}">
       <div class="md-battle-axis-heading"><strong>${escape(caption)}</strong><span>${relative ? '相对坐标' : declared ? '坐标范围' : '当前分布'} ${min} ～ ${max}${steps > 201 ? ' · 轴刻度已压缩' : ''}</span></div>
       <div class="md-battle-selectors">${selectors}</div>
       <p class="md-battle-distance" data-battle-distance aria-live="polite">${escape(readout)}</p>
@@ -489,10 +820,12 @@
       ${MingdingBuild.renderSkill(skill, { headingLevel: 3 })}</template>`).join('');
   }
 
-  function nativePanel({ sections }, findPortrait, participants, glossary = []) {
-    const bounds = parseAxisBounds(sections.flatMap(section => section.rows));
+  function nativePanel({ sections }, findPortrait, participants, glossary = [], roundRows = []) {
+    const allRows = sections.flatMap(section => section.rows);
+    const contextRows = roundRows.length ? roundRows : allRows;
+    const bounds = parseAxisBounds2D(contextRows) || parseAxisBounds(contextRows);
     return sections.map(section => {
-      const axis = buildBattleAxis(section, sections, bounds);
+      const axis = buildBattleAxis(section, sections, bounds, contextRows);
       for (const unit of axis?.units || []) {
         if (unit.mc == null) unit.mc = participants.find(actor => cleanActorName(actor.name) === cleanActorName(unit.name))?.mc;
       }
@@ -501,9 +834,13 @@
       const rows = section.rows.filter(row => !axis?.axisRows.includes(row)).map(row => {
         const kind = presentationRowKind(row, section, axis);
         if (kind !== 'normal') secondaryRows.push(kind);
-        return `<div class="md-battle-row"${kind === 'normal' ? '' : ' data-battle-secondary hidden'}>${formatRow(row, glossary)}</div>`;
+        return `<div class="md-battle-row"${kind === 'normal' ? '' : ` data-battle-secondary data-row-kind="${kind}" hidden`}>${formatRow(row, glossary)}</div>`;
       }).join('');
-      const rowDetailLabel = secondaryRows.every(kind => kind === 'area') ? '区域详情' : '计算明细';
+      const rowDetailLabel = secondaryRows.every(kind => kind === 'area')
+        ? '区域详情'
+        : secondaryRows.every(kind => kind === 'range-check')
+          ? '范围判定明细'
+          : '计算明细';
       const rowToggle = secondaryRows.length ? `<button class="md-battle-rows-toggle" type="button" data-battle-rows="${rowDetailLabel}（${secondaryRows.length} 行）" aria-expanded="false">展开${rowDetailLabel}（${secondaryRows.length} 行）</button>` : '';
       const rawAxis = axis ? `<details class="md-battle-axis-raw" data-battle-raw><summary>原始站位</summary>
         ${axis.axisRows.map(row => `<div class="md-battle-row">${formatRow(row)}</div>`).join('')}</details>` : '';
@@ -517,7 +854,8 @@
     if (!panels.length) return `<section class="md-battle"><p>未识别到战报面板。</p><pre>${escape(raw)}</pre></section>`;
     const indexed = normalizeGlossary(glossary);
     const cards = emitSkillCards ? skillCardTemplates(indexed) : '';
-    return `<article class="md-battle" data-battle-report aria-label="战报展板">${showControls ? getViewControls() : ''}${panels.map(panel => nativePanel(panel, findPortrait, participants, indexed)).join('')}${cards}</article>`;
+    const globalRows = panels.flatMap(panel => panel.sections.flatMap(sec => sec.rows));
+    return `<article class="md-battle" data-battle-report aria-label="战报展板">${showControls ? getViewControls() : ''}${panels.map(panel => nativePanel(panel, findPortrait, participants, indexed, globalRows)).join('')}${cards}</article>`;
   }
 
   function relativeAxes(actors, round, findPortrait) {
@@ -756,18 +1094,78 @@
     return summary + metrics + notes;
   }
 
+  function formatProtocolBadge(rawProtocol, coordMode = '', activeProtocol = null) {
+    const modeTag = coordMode === '2d' ? '2D 网格' : coordMode === '1d' ? '1D 轴' : '';
+    let base = '';
+    if (activeProtocol && typeof activeProtocol === 'object' && (activeProtocol.display_name || activeProtocol.protocol_display_version)) {
+      const name = activeProtocol.display_name || (activeProtocol.mode === 'official' ? '官方战斗协议' : '更复杂与全面的战斗协议');
+      const ver = activeProtocol.protocol_display_version || '';
+      base = ver ? `${name} · ${ver}` : name;
+    } else {
+      const text = String(rawProtocol || '').trim();
+      if (!text) {
+        base = '更复杂与全面的战斗协议';
+      } else if (/官方战斗协议|官方协议/.test(text)) {
+        base = text;
+      } else {
+        const verMatch = text.match(/(?:@|v)(\d+(?:\.\d+)+)/i) || text.match(/\b(\d+\.\d+\.\d+)\b/);
+        const ver = verMatch ? (verMatch[1].startsWith('v') ? verMatch[1] : `v${verMatch[1]}`) : '';
+        if (/canDLC/i.test(text) || /^[\d.]+$/.test(text)) {
+          base = ver ? `更复杂与全面的战斗协议 · ${ver}` : '更复杂与全面的战斗协议';
+        } else {
+          base = text.replace(/canDLC/gi, '更复杂与全面的战斗协议');
+        }
+      }
+    }
+    if (modeTag && !/(?:2D\s*网格|1D\s*轴)/.test(base)) return `${base} · ${modeTag}`;
+    return base;
+  }
+
+  function detectReportCoordMode(input) {
+    if (!input) return '';
+    if (typeof input === 'string') return detectCoordMode(input);
+    const report = input.report || input;
+    if (typeof report === 'string') return detectCoordMode(report);
+    if (typeof report?.action_info === 'string') return detectCoordMode(report.action_info);
+    const sim = report?.simulation;
+    if (sim) {
+      if (sim.coordMode === '2d' || sim.coordMode === '1d') return sim.coordMode;
+      const firstCase = sim.representatives?.[0];
+      if (firstCase?.initial?.positions?.some(p => Number.isSafeInteger(p?.x) && Number.isSafeInteger(p?.y))) return '2d';
+      const firstInfo = firstCase?.rounds?.[0]?.actionInfo || '';
+      if (firstInfo) return detectCoordMode(firstInfo);
+      return '1d';
+    }
+    if (report?.setup?.coordMode === '2d' || report?.sources?.protocol?.coordMode === '2d') return '2d';
+    if (report?.setup?.coordMode === '1d' || report?.sources?.protocol?.coordMode === '1d') return '1d';
+    return '';
+  }
+
   function methodology(simulation, comparison, glossary) {
     const { participants, representatives, protocolVersion, assumptions, seedRange, totalBattles, roundLimit } = simulation;
     const { teams, protocol, adjudications, differences, previousReportKey, mechanism } = comparison || {};
+    const coordMode = detectReportCoordMode({ simulation }) || protocol?.coordMode || '1d';
+    const displayProto = formatProtocolBadge(protocolVersion, coordMode);
     const opening = representatives[0]?.initial;
     const starters = [...(teams?.ally || []), ...(teams?.enemy || [])];
     const sources = participants.map(actor => {
       const origin = actor.provenance || {};
       const member = starters.find(row => row.id === actor.id);
       const pools = opening?.states?.[actor.id];
+      let openPos = '';
+      if (member) {
+        if (coordMode === '2d') {
+          const mx = Array.isArray(member.position) ? member.position[0] : (member.x ?? member.position ?? 0);
+          const my = Array.isArray(member.position) ? member.position[1] : (member.y ?? 0);
+          const mFace = typeof member.facing === 'string' ? member.facing : ((member.facing ?? (teams?.ally?.includes(member) ? 1 : -1)) > 0 ? '东' : '西');
+          openPos = `开局 (${mx}, ${my})（面向${mFace}）`;
+        } else {
+          openPos = `开局 ${member.position}（${(member.facing ?? (teams?.ally?.includes(member) ? 1 : -1)) > 0 ? '正' : '负'}向）`;
+        }
+      }
       const details = [actor.form, origin.label, origin.sourceFile, origin.version,
         origin.saveLine && `第 ${origin.saveLine} 行`, origin.contentSHA256 && `原文 SHA-256 ${origin.contentSHA256}`,
-        actor.sourceRef, member && `开局 ${member.position}（${(member.facing ?? (teams?.ally?.includes(member) ? 1 : -1)) > 0 ? '正' : '负'}向）`,
+        actor.sourceRef, openPos,
         pools && resources.map(resource => `${resource} ${number(pools[resource])}`).join(' · ')].filter(Boolean);
       return `<b>${escape(actor.name)}</b> · 第 ${escape(actor.tier)} 层级${details.length ? `<span class="md-sim-source-detail">${details.map(observationText).join(' / ')}</span>` : ''}`;
     });
@@ -782,7 +1180,8 @@
       return actions.length ? [`${strategy.name} · ${participants.find(actor => actor.id === id)?.name || id} · 攻击优先顺序 ${actions.join(' → ')}`] : [];
     }));
     return `<section class="md-sim-panel md-sim-scope" data-report-block="methodology"><h3>协议与参战来源</h3>
-      <dl><div><dt>参照协议</dt><dd>${version(protocolVersion)}</dd></div>
+      <dl><div><dt>参照协议</dt><dd>${version(displayProto)}</dd></div>
+        <div><dt>坐标模式</dt><dd>${coordMode === '2d' ? '二维战场网格 (2D)' : '一维站位轴 (1D)'}</dd></div>
         <div><dt>总场次与骰运</dt><dd>${number(totalBattles)} 场 · 种子 ${number(seedRange.start)}${seedRange.end === seedRange.start ? '' : `–${number(seedRange.end)}`}</dd></div>
         <div><dt>对局上限</dt><dd>${number(roundLimit)} 回合</dd></div></dl>
       ${methodList('参战者', sources)}
@@ -877,14 +1276,39 @@
       }).join('')}</div></section>`;
   }
 
-  function snapshotAxis(snapshot, participants, findPortrait, caption = '回合末站位') {
-    const units = (snapshot.positions || []).map(unit => {
+  function snapshotAxis(snapshot, participants, findPortrait, caption = '回合末站位', sides = null) {
+    const rawPositions = snapshot.positions || [];
+    if (!rawPositions.length) return '';
+    const is2D = rawPositions.some(unit => Number.isSafeInteger(unit?.x) && Number.isSafeInteger(unit?.y));
+    const blueIds = new Set(sides?.protagonist || []);
+    const redIds = new Set(sides?.opponent || []);
+    if (is2D) {
+      const units = rawPositions.map(unit => {
+        const actor = participants.find(entry => entry.id === unit.id);
+        const faction = blueIds.has(unit.id) ? 'blue' : redIds.has(unit.id) ? 'red' : null;
+        const factionLabel = faction === 'blue' ? '蓝方' : faction === 'red' ? '红方' : '';
+        const x = Number.isSafeInteger(unit.x) ? unit.x : Number(unit.position || 0);
+        const y = Number.isSafeInteger(unit.y) ? unit.y : 0;
+        return {
+          name: actor.name, fullName: actor.name, x, y, position: x,
+          cardinal: parseCardinal(unit.facing) || (faction === 'red' ? 'W' : faction === 'blue' ? 'E' : null),
+          notes: unit.statuses || [], faction, factionLabel, mc: actor.mc,
+        };
+      }).sort((a, b) => (a.x - b.x) || (a.y - b.y));
+      const xs = units.map(u => u.x), ys = units.map(u => u.y);
+      const minX = Math.min(...xs), maxX = Math.max(...xs);
+      const minY = Math.min(...ys), maxY = Math.max(...ys);
+      return axisPresentation({ mode: '2d', units, minX, maxX, minY, maxY, terrains: [], areas: [], caption }, findPortrait);
+    }
+    const units = rawPositions.map(unit => {
       const actor = participants.find(entry => entry.id === unit.id);
+      const faction = blueIds.has(unit.id) ? 'blue' : redIds.has(unit.id) ? 'red' : null;
+      const factionLabel = faction === 'blue' ? '蓝方' : faction === 'red' ? '红方' : '';
       return { name: actor.name, fullName: actor.name, position: unit.position, notes: unit.statuses || [],
-        faction: null, factionLabel: '', mc: actor.mc };
+        faction, factionLabel, mc: actor.mc };
     }).sort((a, b) => a.position - b.position);
     if (!units.length) return '';
-    return axisPresentation({ units, min: units[0].position, max: units.at(-1).position, caption, ranges: [] }, findPortrait);
+    return axisPresentation({ mode: '1d', units, min: units[0].position, max: units.at(-1).position, caption, ranges: [] }, findPortrait);
   }
 
   function isPassiveSkill(skill) {
@@ -929,8 +1353,8 @@
       ${rawPrecombat}</section>`;
   }
 
-  function simulationPrecombat(snapshot, participants, findPortrait, glossary, interactiveActors = false) {
-    const axisHtml = snapshotAxis(snapshot, participants, findPortrait, '战前初始站位');
+  function simulationPrecombat(snapshot, participants, findPortrait, glossary, interactiveActors = false, sides = null) {
+    const axisHtml = snapshotAxis(snapshot, participants, findPortrait, '战前初始站位', sides);
     const axis = axisHtml ? `<article class="md-battle" data-battle-report>${axisHtml}</article>` : '';
     return `<div class="md-sim-round-content" data-sim-precombat-view>
       ${statusCards(snapshot, participants, findPortrait, { title: '战前资源总结', subtitle: '对齐当前生效战斗协议的战前推演口径：开战前全员 HP / MP / SP 基准上限、当前值与初始状态', precombat: true, interactiveActors })}
@@ -938,9 +1362,9 @@
       ${axis}</div>`;
   }
 
-  function simulationRound(snapshot, participants, findPortrait, outcome, showResources, glossary = [], interactiveActors = false) {
+  function simulationRound(snapshot, participants, findPortrait, outcome, showResources, glossary = [], interactiveActors = false, sides = null) {
     const log = renderNative(snapshot.actionInfo, findPortrait, participants, false, glossary, false);
-    const endAxis = log.includes('aria-label="回合末站位"') ? '' : snapshotAxis(snapshot, participants, findPortrait);
+    const endAxis = log.includes('aria-label="回合末站位"') || log.includes('aria-label="回合末站位（二维战场网格）"') ? '' : snapshotAxis(snapshot, participants, findPortrait, '回合末站位', sides);
     const axis = endAxis ? `<article class="md-battle" data-battle-report>${endAxis}</article>` : '';
     const names = Object.fromEntries(participants.map(actor => [actor.id, actor.name]));
     const resourceRows = showResources ? (snapshot.mpActions || []).map(row => `<li><strong>${escape(names[row.actorId])} · ${formatActionText(row.skill, glossary)}</strong>
@@ -983,8 +1407,8 @@
     const cases = simulationTurns(caseData);
     const selected = activeTurn(cases, selectedRound);
     const roundMarkup = ([id, , snapshot]) => id === 'precombat'
-      ? simulationPrecombat(snapshot, participants, findPortrait, glossary, interactiveActors)
-      : simulationRound(snapshot, participants, findPortrait, id === 'final' && caseData.outcome, showResources, glossary, interactiveActors);
+      ? simulationPrecombat(snapshot, participants, findPortrait, glossary, interactiveActors, simulation.strategySides)
+      : simulationRound(snapshot, participants, findPortrait, id === 'final' && caseData.outcome, showResources, glossary, interactiveActors, simulation.strategySides);
     return `<section class="md-sim-case" data-sim-page="${escape(caseData.id)}"${visible ? '' : ' hidden'}>
       <div class="md-sim-case-heading"><h3>${version(caseData.title)}</h3><p>${strategyLabel}第 ${number(caseData.seed - simulation.seedRange.start + 1)} 组骰运 · ${caseData.rounds.length} 回合</p></div>
       ${resourceTrend(caseData, participants, selected[0])}
@@ -1893,7 +2317,9 @@
     if (!sections.length) sections.push({ key: 'overview', label: '对照总览', html: '<p>这份战报没有可显示的区块。</p>' });
     const tabs = reportTabs(sections, directReplay ? 'replay' : 'overview', externalTabs, true);
     const skillCards = skillCardTemplates(allSkills);
-    return { ...tabs, protocol: data.protocolVersion, customizable: Boolean(request),
+    const detectedMode = detectReportCoordMode({ simulation: data });
+    const formattedProtocol = formatProtocolBadge(data.protocolVersion, detectedMode, report.active_protocol);
+    return { ...tabs, protocol: formattedProtocol, coordMode: detectedMode, customizable: Boolean(request),
       bind(content, signal, bindOptions = {}) {
         const ws = content?.querySelector?.('[data-battle-simulation]');
         const activeSignal = signal || bindOptions.signal;
@@ -1926,7 +2352,7 @@
       report.requestQuote && `<p>${escape(report.requestQuote)}</p>`,
       report.setup?.notes && `<p>${escape(report.setup.notes)}</p>`,
       report.setup?.diceOrigin && `<p>骰序来源 · ${escape(report.setup.diceOrigin)}</p>`,
-      source.protocol && `<p>协议 · ${escape(source.protocol.file)} ${escape(source.protocol.version)}</p>`,
+      source.protocol && `<p>协议 · ${escape(formatProtocolBadge(source.protocol.displayVersion || source.protocol.version, source.protocol.coordMode || ''))}${source.protocol.file ? `（${escape(source.protocol.file)}）` : ''}</p>`,
       ...actors.map(actor => {
         const reference = source.characters?.find(item => item.uid === actor.uid);
         return actor.notes || reference ? `<p><b>${escape(actor.name)}</b> ${escape(reference?.saveLabel || [reference?.file, reference?.version].filter(Boolean).join(' · '))} ${escape(actor.notes)}</p>` : '';
@@ -1947,7 +2373,13 @@
     if (request) sections.push({ key: 'overview', label: '自定义积木', html: '' });
     const tabs = reportTabs(sections, 'replay', externalTabs);
     const participants = report?.setup?.actors || [];
-    return { ...tabs, customizable: Boolean(request),
+    const detectedMode = detectReportCoordMode(input);
+    const rawProto = report?.sources?.protocol?.displayVersion || report?.sources?.protocol?.version || '';
+    const activeProto = input?.active_protocol || report?.active_protocol || null;
+    const protocol = (rawProto || activeProto || detectedMode)
+      ? formatProtocolBadge(rawProto, detectedMode, activeProto)
+      : '';
+    return { ...tabs, protocol, coordMode: detectedMode, customizable: Boolean(request),
       bind(content, signal, bindOptions = {}) {
         const ws = content?.querySelector?.('.md-report-single');
         const activeSignal = signal || bindOptions.signal;
@@ -2047,6 +2479,14 @@
   const positionedAxes = new WeakSet();
   function centerAxes(root) {
     for (const axis of root.querySelectorAll('[data-battle-axis]')) {
+      if (axis.dataset.coordMode === '2d') {
+        const scroll = axis.querySelector('[data-battle-scroll]');
+        if (scroll && !positionedAxes.has(axis)) {
+          scroll.scrollLeft = 0;
+          positionedAxes.add(axis);
+        }
+        continue;
+      }
       if (!positionedAxes.has(axis) && revealAxisPair(axis, ...axisPair(axis))) positionedAxes.add(axis);
     }
   }
@@ -2054,10 +2494,24 @@
   function updateDistance(axis, reveal = false) {
     const [a, b] = axisPair(axis);
     if (!a || !b) return;
-    const position = unit => Number(unit.closest('[data-battle-position]').dataset.battlePosition);
-    const distance = Math.abs(position(a) - position(b));
+    const is2D = axis.dataset.coordMode === '2d';
     const count = b.dataset.unitCount;
-    axis.querySelector('[data-battle-distance]').textContent = `${a.dataset.unitName} → ${b.dataset.unitName} · 距离 ${distance}（${distanceName(distance)}）${count ? ` · ${count}` : ''}`;
+    if (is2D) {
+      const ax = Number(a.dataset.unitX), ay = Number(a.dataset.unitY);
+      const bx = Number(b.dataset.unitX), by = Number(b.dataset.unitY);
+      const { dx, dy, s, d } = gridDistance2D(ax, ay, bx, by);
+      axis.querySelector('[data-battle-distance]').textContent =
+        `${a.dataset.unitName}(${ax}, ${ay}) → ${b.dataset.unitName}(${bx}, ${by}) · ΔX=${dx}, ΔY=${dy} · S=${s} · 距离 D=${d}（${distanceName(d)}）${count ? ` · ${count}` : ''}`;
+      for (const cell of axis.querySelectorAll('[data-battle-cell]')) {
+        const cx = Number(cell.dataset.gridX), cy = Number(cell.dataset.gridY);
+        cell.toggleAttribute('data-measure-origin', cx === ax && cy === ay);
+        cell.toggleAttribute('data-measure-target', cx === bx && cy === by);
+      }
+    } else {
+      const position = unit => Number(unit.closest('[data-battle-position]').dataset.battlePosition);
+      const distance = Math.abs(position(a) - position(b));
+      axis.querySelector('[data-battle-distance]').textContent = `${a.dataset.unitName} → ${b.dataset.unitName} · 距离 ${distance}（${distanceName(distance)}）${count ? ` · ${count}` : ''}`;
+    }
     for (const unit of axis.querySelectorAll('[data-battle-unit]')) {
       unit.setAttribute('aria-pressed', String(unit === b));
       unit.querySelector('[data-battle-origin-marker]').hidden = unit !== a;
@@ -2079,6 +2533,33 @@
       else delete cell.dataset.rangeIndex;
     }
     axis.querySelector('[data-battle-coverage]').textContent = active ? `已突出「${button.dataset.rangeLabel}」覆盖的站位。` : rangePrompt;
+  }
+
+  function updateCoverage2D(button, axis) {
+    const active = button.getAttribute('aria-pressed') !== 'true';
+    const area = active ? JSON.parse(button.dataset.battleArea2d) : null;
+    for (const choice of axis.querySelectorAll('[data-battle-area-2d]')) {
+      choice.setAttribute('aria-pressed', String(active && choice === button));
+    }
+    let count = 0;
+    for (const cell of axis.querySelectorAll('[data-battle-cell]')) {
+      const x = Number(cell.dataset.gridX), y = Number(cell.dataset.gridY);
+      const covered = Boolean(area && isCellInCoverage2D(x, y, area));
+      if (covered) {
+        cell.dataset.rangeIndex = button.dataset.rangeIndex;
+        cell.toggleAttribute('data-area-center', x === area.cx && y === area.cy);
+        count++;
+      } else {
+        delete cell.dataset.rangeIndex;
+        cell.removeAttribute('data-area-center');
+      }
+    }
+    const note = axis.querySelector('[data-battle-coverage]');
+    if (note) {
+      note.textContent = active
+        ? `已高亮「${button.dataset.rangeLabel}」覆盖的 ${count} 个坐标格（中心 (${area.cx}, ${area.cy})，R=${area.radius}，${area.shapeDesc}）。`
+        : rangePrompt2D;
+    }
   }
 
   function selectSimulationCase(simulation, id) {
@@ -2340,6 +2821,12 @@
     centerAxes,
     mcBadge,
     customizeButton,
+    detectCoordMode,
+    gridDistance2D,
+    isCellInCoverage2D,
+    parseAxisUnits,
+    parseAxisUnits2D,
+    formatProtocolBadge,
   });
   document.addEventListener('load', event => {
     const img = event.target;
@@ -2454,9 +2941,24 @@
     }
     const axis = button.closest('[data-battle-axis]');
     if (!axis) return;
-    if (button.hasAttribute('data-battle-range')) updateCoverage(button, axis);
+    if (button.hasAttribute('data-battle-range')) keepReadingPosition(button, () => updateCoverage(button, axis));
+    if (button.hasAttribute('data-battle-area-2d')) keepReadingPosition(button, () => updateCoverage2D(button, axis));
     if (button.hasAttribute('data-battle-unit')) {
-      StudioControls.setValue(axis.querySelector('[data-battle-pick="target"]'), button.dataset.battleUnit);
+      const clickedId = button.dataset.battleUnit;
+      const originPicker = axis.querySelector('[data-battle-pick="origin"]');
+      const targetPicker = axis.querySelector('[data-battle-pick="target"]');
+      if (axis.dataset.coordMode === '2d' && originPicker && targetPicker) {
+        if (clickedId === targetPicker.value && clickedId !== originPicker.value) {
+          // 再次点击当前目标则将其切为测距起点，方便连续两步点选任意两点测距
+          const prevOrigin = originPicker.value;
+          StudioControls.setValue(originPicker, clickedId);
+          StudioControls.setValue(targetPicker, prevOrigin);
+        } else {
+          StudioControls.setValue(targetPicker, clickedId);
+        }
+      } else {
+        StudioControls.setValue(targetPicker, clickedId);
+      }
       updateDistance(axis, true);
     }
   });

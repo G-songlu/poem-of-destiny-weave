@@ -395,7 +395,7 @@ def _merge_combat_findings(
                 "hint": hint,
                 "evidence": card_name,
                 "line": None,
-                "source_ref": "canDLC 战斗协议 / 官方 uid=42",
+                "source_ref": "《更复杂与全面的战斗协议》 / 官方 uid=42",
                 "suggestion": None,
                 "path": None,
             }

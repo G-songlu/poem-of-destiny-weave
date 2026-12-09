@@ -262,7 +262,7 @@
       ? Number(library.staticSkillCharacterCount)
       : characters.filter(c => c.hasStaticSkills && c.themes?.length).length;
     const combatSourceNote = staticSkillCount > 0
-      ? `统计自含静态技能卡的 ${staticSkillCount} 位原创角色 · 对齐 canDLC 标签`
+      ? `统计自含静态技能卡的 ${staticSkillCount} 位原创角色 · 对齐扩展战斗协议标签`
       : "当前原创库暂无静态技能卡";
     const stateBadges = {
       portrait_only: ["纯立绘档案 · 暂未写入文本设定", "portrait"],

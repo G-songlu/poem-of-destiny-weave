@@ -11,8 +11,8 @@ from src.domain.studio_showcase import read_page, recent_report_sheets
 
 
 TACTICS_ACTIONS = ("tactics_actors", "tactics_actor", "simulate", "rerun", "tactics_reports", "tactics_trace")
-_RERUN_MEMBER = {"id", "sourceRef", "form", "versionId", "position", "facing"}
-_RERUN_FIELDS = {"title", "games", "seed", "strategies", "question", "metric", "mechanism", "adjudications"}
+_RERUN_MEMBER = {"id", "sourceRef", "form", "versionId", "position", "x", "y", "facing", "ambush"}
+_RERUN_FIELDS = {"title", "games", "seed", "strategies", "question", "metric", "mechanism", "adjudications", "coordMode", "terrain"}
 
 
 def protocol_stamp(baseline):
@@ -21,8 +21,23 @@ def protocol_stamp(baseline):
         item = (baseline.get("source_files") or {}).get(role)
         if item:
             sources[role] = {"file": Path(item["path"]).name, "sha256": item["sha256"]}
-    return {"engine": "1.7.8", "engineSHA256": sha256_bytes(Path(__file__).with_name("gambit_engine.py").read_bytes()),
-            "sourceVersion": baseline.get("protocol_version"), "sources": sources}
+    active = baseline.get("active_protocol") or {}
+    internal_ver = str(baseline.get("protocol_internal_version") or active.get("internal_version") or "").strip()
+    display_ver = str(baseline.get("protocol_display_version") or active.get("protocol_display_version") or "").strip()
+    coord_mode = "2d" if (baseline.get("coord_mode") or active.get("coord_mode")) == "2d" else "1d"
+    display_name = str(active.get("display_name") or ("官方战斗协议" if active.get("mode") == "official" else "更复杂与全面的战斗协议"))
+    return {
+        "engine": internal_ver or display_ver or "official",
+        "displayName": display_name,
+        "displayVersion": display_ver,
+        "internalVersion": internal_ver,
+        "coordMode": coord_mode,
+        "has2dSwitch": bool(baseline.get("has_2d_switch", active.get("has_2d_switch", False))),
+        "entryUids": dict(baseline.get("protocol_entry_uids") or active.get("protocol_entry_uids") or {}),
+        "engineSHA256": sha256_bytes(Path(__file__).with_name("gambit_engine.py").read_bytes()),
+        "sourceVersion": baseline.get("protocol_version"),
+        "sources": sources,
+    }
 
 
 def _description(data, fallback=""):
@@ -68,7 +83,8 @@ def report_description(data, simulation, baseline, *, previous=None, differences
     metric = report_metric(data)
     adjudications = [exact_text(line, "临时裁定", 1200)
                      for line in _items(data.get("adjudications", []), "临时裁定", 0, 8)]
-    result = {"question": _description(data, ""), "metric": metric,
+    coord_mode = simulation.get("coordMode") or data.get("coordMode") or baseline.get("coord_mode") or "1d"
+    result = {"question": _description(data, ""), "metric": metric, "coordMode": coord_mode,
               "protocol": protocol_stamp(baseline), "adjudications": adjudications,
               "teams": deepcopy(data["teams"]), "strategies": deepcopy(data["strategies"])}
     if previous:

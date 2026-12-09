@@ -533,13 +533,23 @@
     89: "种族概览", 95: "诗灵", 124: "英灵", 126: "种族-边境精灵", 137: "势力概览",
     540: "事件信号变量适配", 554: "群山回响-入口",
   };
-  const protocolEntryNames = { 26: "心之壁", 516989: "角色辅助指导", 583937: "品质效果限定" };
+  const protocolEntryNames = {
+    26: "心之壁",
+    3430: "角色辅助指导", 516989: "角色辅助指导",
+    558408: "品质效果限定", 583937: "品质效果限定",
+    704465: "登神长阶", 562969: "登神长阶",
+    690172: "核心数值表",
+    734401: "技能装备道具生成规则",
+    403861: "铭文规则",
+    97307: "二维战场坐标开关",
+    384950: "战斗协议", 157800: "战斗协议概览", 674861: "战前资源推演", 803940: "状态规则",
+  };
   function sourceText(value) {
     return String(value ?? "").replace(
-      /(?:(official_worldbook|candlc_framework|canDLC(?:11\.27(?:\.json)?)?|世界书11\.27(?:\.json)?|官方世界书|世界书|官方|fallback)[\s#：:]*)?`?\buid\s*[=:：]\s*(\d+)\b`?/gi,
+      /(?:(official_worldbook|candlc_framework|canDLC(?:11\.27(?:\.json)?)?|扩展战斗协议|《更复杂与全面的战斗协议》|世界书11\.27(?:\.json)?|官方世界书|世界书|官方|fallback)[\s#：:]*)?`?\buid\s*[=:：]\s*(\d+)\b`?/gi,
       (match, origin, id) => {
-        const protocol = /candlc/i.test(origin || "") || (!origin || origin === "fallback") && id in protocolEntryNames;
-        const book = protocol ? "canDLC" : "官方世界书";
+        const protocol = /candlc|扩展战斗协议|更复杂与全面的战斗协议/i.test(origin || "") || (!origin || origin === "fallback") && id in protocolEntryNames;
+        const book = protocol ? "扩展战斗协议" : "官方世界书";
         const name = (protocol ? protocolEntryNames : officialEntryNames)[id];
         return name ? book + "《" + name + "》" : match;
       }).replace(/官方世界书《世界规则》\s*[《<]虚海规则[》>]/g, "官方世界书《世界规则》（虚海规则）");
