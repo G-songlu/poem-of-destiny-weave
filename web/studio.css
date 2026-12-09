@@ -2018,20 +2018,57 @@ button.back-to-top:hover { background: var(--destiny-input); }
 }
 .cabinet-empty-guide {
   grid-column: 1 / -1;
-  max-inline-size: 52rem;
+  max-inline-size: 48rem;
 }
-.cabinet-empty-proto {
-  margin: .45rem 0 0;
-  font-size: .84rem;
-  color: var(--destiny-bright);
+.cabinet-empty-body {
+  flex: 1 1 auto;
+  min-inline-size: 0;
 }
-.cabinet-empty-guide .guide-prompts-grid {
-  margin-top: .78rem;
+.cabinet-empty-examples {
+  list-style: none;
+  margin: .35rem 0 0;
+  padding: 0;
+  border-top: 1px solid var(--destiny-hairline);
 }
-.cabinet-empty-guide .guide-prompt-card h4 {
-  margin: 0;
-  font-size: .9rem;
-  color: var(--destiny-bright);
+.cabinet-empty-examples li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .85rem;
+  padding: .62rem 0;
+  border-bottom: 1px solid var(--destiny-hairline);
+}
+.cabinet-empty-examples li:last-child {
+  border-bottom: 0;
+  padding-bottom: .1rem;
+}
+.cabinet-empty-example-text {
+  display: flex;
+  flex-direction: column;
+  gap: .16rem;
+  min-inline-size: 0;
+  font-size: .88rem;
+  line-height: 1.5;
+  color: var(--destiny-ink);
+}
+.cabinet-empty-example-text strong {
+  font-size: .8rem;
+  font-weight: 600;
+  color: var(--destiny-gold);
+  letter-spacing: .02em;
+}
+.cabinet-empty-examples .studio-prompt-button {
+  flex: 0 0 auto;
+  min-height: 30px;
+  padding: .24rem .62rem;
+  font-size: .8rem;
+}
+@media (max-width: 640px) {
+  .cabinet-empty-examples li {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: .45rem;
+  }
 }
 .edition-manuscript-flow > [data-dossier-relations]:empty {
   display: none;

@@ -4002,14 +4002,16 @@ async function renderCabinet({ sync, page, title, items, placeholder, categories
     count.textContent = `${matches.length} ${page === "report" ? "份战报" : "条事件"}`;
     let previousGroup;
     const emptyMarkup = page === "report" && !items.length
-      ? `<section class="cabinet-empty-guide studio-prompt-card" aria-label="模拟对战引导">
-          <h3>在聊天里让助手跑一场模拟对战</h3>
-          <p class="quiet">直接跟聊天助手说出参战角色或想对照的版本，助手会按现行战斗协议跑完批量同骰运模拟，并把战报与逐回合回放自动收录到这里。</p>
-          ${reportProtoLabel ? `<p class="cabinet-empty-proto">当前生效：${esc(reportProtoLabel)}</p>` : ""}
-          <div class="guide-prompts-grid">${reportEmptyExamples.map(([label, prompt]) =>
-            `<article class="guide-prompt-card"><h4>${esc(label)}</h4><p>${esc(prompt)}</p>${StudioPrompt.button("复制示例", prompt)}</article>`
-          ).join("")}</div>
-        </section>`
+      ? `<div class="cabinet-empty-guide"><section class="studio-prompt-card" aria-label="模拟对战引导">
+          <div class="studio-prompt-mark">${window.StudioIcons?.icon?.("chat", 23) || ""}</div>
+          <div class="cabinet-empty-body">
+            <h3>在聊天里让助手跑一场模拟对战</h3>
+            <p>直接跟聊天助手说出参战角色或想对照的版本，助手会按现行协议${reportProtoLabel ? `（${esc(reportProtoLabel)}）` : ""}跑完批量同骰运模拟，并把战报与逐回合回放自动收录在这里。</p>
+            <ul class="cabinet-empty-examples">${reportEmptyExamples.map(([label, prompt]) =>
+              `<li><span class="cabinet-empty-example-text"><strong>${esc(label)}</strong><span>${esc(prompt)}</span></span>${StudioPrompt.button("复制", prompt)}</li>`
+            ).join("")}</ul>
+          </div>
+        </section></div>`
       : `<p class="quiet">${esc(empty)}</p>`;
     list.innerHTML = matches.length ? matches.map(({ item, index }) => {
       const label = group?.(item);
