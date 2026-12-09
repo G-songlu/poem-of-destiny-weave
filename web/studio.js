@@ -3999,7 +3999,7 @@ async function renderCabinet({ sync, page, title, items, placeholder, categories
     const emptyMarkup = page === "report" && !items.length
       ? `<section class="cabinet-empty-guide report-onboarding" aria-label="3 步读懂战报展板">
           <header class="report-onboarding-head">
-            ${cabinetIcon("swords", 16)}
+            ${cabinetIcon("battle", 16)}
             <strong>3 步读懂战报展板</strong>
             ${reportProtoLabel ? `<small>当前生效：${esc(reportProtoLabel)}</small>` : ""}
           </header>
