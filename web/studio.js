@@ -3802,7 +3802,7 @@ async function renderCabinet({ sync, page, title, items, placeholder, categories
   main.innerHTML = `<section class="studio-cabinet${page === "events" ? " event-showcase" : ""}" data-cabinet="${page}"
     ${page === "events" ? "data-event-showcase" : ""} aria-label="${esc(title)}">
     ${page === "events" ? StudioControls.pageBanner({ title: "事件档案", titleId: "events-title" }) : archiveHeading(page)}
-    ${page === "report" ? '<p class="cabinet-lead-note">收录聊天助手按现行战斗协议跑出的批量模拟对战与逐回合回放，用于检验角色强度、新旧构筑改动胜率与实战机制表现。</p>' : ""}
+    ${page === "report" ? `<details class="report-onboarding"${!items.length ? " open" : ""}><summary>${cabinetIcon("battle", 16)}<strong>3 步读懂战报展板</strong>${reportProtoLabel ? `<small>当前生效：${esc(reportProtoLabel)}</small>` : ""}</summary><ol class="report-onboarding-steps"><li><span class="report-step-no" aria-hidden="true">①</span><div><b>在聊天里发起模拟对战</b><p>直接告诉聊天助手想让哪两位角色交手，或拿同一角色的新旧版本对照，也可顺口指定用一维轴还是二维网格（2D 战场）演练。</p></div></li><li><span class="report-step-no" aria-hidden="true">②</span><div><b>按现行协议跑同骰运批量推演</b><p>助手会自动读取你酒馆当前生效的战斗协议与角色面板，用同骰运跑完单局或多局对照，避免单次脸黑脸白失真。</p></div></li><li><span class="report-step-no" aria-hidden="true">③</span><div><b>回到展板看胜率与逐回合回放</b><p>结果自动收录在这里，可查看伤害、血蓝走势、站位与距离判定，随时检验强度平衡与机制手感。</p></div></li></ol></details>` : ""}
     ${page === "build" ? MingdingBuild.renderProtocol(activeProtocol) : ""}
     <div class="cabinet-controls">
       ${categories.length ? `<div class="cabinet-categories" role="group" aria-label="构筑来源">${categories.map(([id, label]) =>
@@ -3996,20 +3996,7 @@ async function renderCabinet({ sync, page, title, items, placeholder, categories
     const matches = selectedLetter ? candidates.filter(row => row.item.dlcInitial === selectedLetter) : candidates;
     count.textContent = `${matches.length} ${page === "report" ? "份战报" : "条事件"}`;
     let previousGroup;
-    const emptyMarkup = page === "report" && !items.length
-      ? `<section class="cabinet-empty-guide report-onboarding" aria-label="3 步读懂战报展板">
-          <header class="report-onboarding-head">
-            ${cabinetIcon("battle", 16)}
-            <strong>3 步读懂战报展板</strong>
-            ${reportProtoLabel ? `<small>当前生效：${esc(reportProtoLabel)}</small>` : ""}
-          </header>
-          <ol class="report-onboarding-steps">
-            <li><span class="report-step-no" aria-hidden="true">①</span><div><b>在聊天里发起模拟对战</b><p>直接告诉聊天助手想让哪两位角色交手，或拿同一角色的新旧版本对照，也可顺口指定用一维轴还是二维网格（2D 战场）演练。</p></div></li>
-            <li><span class="report-step-no" aria-hidden="true">②</span><div><b>按现行协议跑同骰运批量推演</b><p>助手会自动读取你酒馆当前生效的战斗协议与角色面板，用同骰运跑完单局或多局对照，避免单次脸黑脸白失真。</p></div></li>
-            <li><span class="report-step-no" aria-hidden="true">③</span><div><b>回到展板看胜率与逐回合回放</b><p>结果自动收录在这里，可查看伤害、血蓝走势、站位与距离判定，随时检验强度平衡与机制手感。</p></div></li>
-          </ol>
-        </section>`
-      : `<p class="quiet">${esc(empty)}</p>`;
+    const emptyMarkup = `<p class="quiet">${esc(empty)}</p>`;
     list.innerHTML = matches.length ? matches.map(({ item, index }) => {
       const label = group?.(item);
       const heading = label && label !== previousGroup ? `<h2 class="cabinet-group-heading">${esc(label)}</h2>` : "";
