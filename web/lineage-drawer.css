@@ -121,6 +121,8 @@
   border-radius: var(--destiny-radius-card, 2px);
   background: var(--destiny-panel);
   overflow: hidden;
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 .ld-family-box-head {
   display: flex;
@@ -146,9 +148,14 @@
 }
 .ld-family-hint { margin: 0; padding: .5rem .95rem .7rem; font-size: .8rem; color: var(--ld-faint); }
 
-.ld-graph {
+.ld-graph,
+.ld-family-graph {
   position: relative;
-  overflow: auto;
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-x: auto;
+  overflow-y: auto;
   max-width: 100%;
   max-height: 44dvh;
   background-color: color-mix(in srgb, var(--destiny-panel) 55%, var(--destiny-canvas));
@@ -333,6 +340,10 @@ g[data-picked="true"] .ld-node-bg {
 }
 .ld-compact-trigger {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: stretch;
+  justify-content: start;
+  align-content: start;
   gap: .18rem;
   inline-size: 100%;
   min-block-size: 42px;
@@ -350,6 +361,7 @@ g[data-picked="true"] .ld-node-bg {
   align-items: center;
   justify-content: space-between;
   gap: .36rem;
+  inline-size: 100%;
   min-width: 0;
 }
 .ld-compact-title-group {
@@ -413,6 +425,8 @@ g[data-picked="true"] .ld-node-bg {
 .ld-compact-pf-dot[data-tone="yellow"] { background: var(--destiny-amber); }
 .ld-compact-pf-dot[data-tone="red"] { background: var(--destiny-red); }
 .ld-compact-summary {
+  inline-size: 100%;
+  text-align: start;
   margin: 0;
   font-size: .75rem;
   line-height: 1.38;
@@ -538,8 +552,14 @@ g[data-picked="true"] .ld-node-bg {
 /* 就地演化工作区：分支栏、单分支纯文字标签、选中节点详情操作栏、任意两节点对比 */
 .ld-evo-workspace {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   min-width: 0;
+  max-inline-size: 100%;
+}
+.ld-evo-workspace > * {
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 .ld-branch-bar {
   display: flex;

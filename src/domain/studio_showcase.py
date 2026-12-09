@@ -348,6 +348,9 @@ def presentation_data(args: dict) -> dict:
         if choice and (value["choice"] is not True or len(plans) != 3):
             raise ValueError("构筑三选一需要 choice 为 true，并提供恰好三项方案。")
         open_build = "coCreate" in value
+        if open_build and value.get("coCreate") is True and len(plans) == 1:
+            value.pop("coCreate", None)
+            open_build = False
         if open_build and (value["coCreate"] is not True or not 2 <= len(plans) <= 6):
             raise ValueError("开放共创需要 coCreate 为 true，并提供 2 至 6 项方案。")
         for plan in plans:

@@ -348,7 +348,7 @@ TOOLS = [
         "preferenceId": _STR, "expectedRevision": _STR, "title": _STR, "content": _STR,
         "enabled": _BOOL, "reason": _STR, "confirmed": _BOOL, "userQuote": _STR,
     }),
-    _tool("md_battle_report", "执行战斗模拟与战报对比记录。", {
+    _tool("md_battle_report", "战报对比记录、参战面板查询与纯随机掷骰(roll_dice)。", {
         **_CONTEXT, **_REVISION, **_QUOTE, **_DETAIL,
         "action": _string("", "prepare", "compare", "preview", "save", "list", "read", *TACTICS_ACTIONS),
         "reportId": _STR, "round": _INT, "sourceRef": _STR, "query": _STR, "limit": _INT, "data": _OBJ,
@@ -382,6 +382,7 @@ TOOLS = [
         "confirmed": {"anyOf": [_BOOL, _NULL]}, "forceNew": {"anyOf": [_BOOL, _NULL]},
         "content": {"anyOf": [_STR, _NULL]}, "manuscript": {"anyOf": [_STR, _NULL]},
         "structuredDraft": {"anyOf": [_OBJ, _NULL]}, "eventGraph": {"anyOf": [_OBJ, _NULL]},
+        "edits": {"anyOf": [{"type": "array", "items": _OBJ}, _NULL]},
         "templateSpec": {"anyOf": [_OBJ, _NULL]}, "combatEnabled": {"anyOf": [_BOOL, _NULL]},
         "lifeTier": {"anyOf": [_INT, _STR, _NULL]}, "worldbookFields": {"anyOf": [_OBJ, _NULL]},
     }),
@@ -393,8 +394,13 @@ TOOLS = [
         "action": _string("", "revise", "archive", "combat", "guardrails", "collection", "fork", "rollback", "rename", "template", "delete_dossier", "bind_source"),
         "data": {
             "type": "object",
-            "description": "revise={content|edits,userQuote};combat/guardrails/fork/rollback/rename/template",
+            "description": "revise={content|edits,userQuote,dryRun,amend,parentVersionId,branchLabel};combat/guardrails/fork/rollback/rename/template",
         },
+        "dryRun": _BOOL,
+        "amend": _BOOL,
+        "parentVersionId": _STR,
+        "branchLabel": _STR,
+        "branchName": _STR,
         "confirmed": {"anyOf": [_BOOL, _NULL]}, "sourceRef": _STR,
     }, "dossierId", "expectedRevision", "action"),
     _tool("md_ejs_draft", "检查/生成角色事件脚本或局部补丁。", {
@@ -440,6 +446,7 @@ TOOLS = [
         "name": _STR, "soulTier": {"type": "integer", "enum": [4, 5, 6]}, "historicalDeeds": _STR,
         "support": _string("", "all", "supported", "bare_hook"), "query": _STR,
         "mode": _string("", "tavern_persona", "custom", "none"), "activeIndex": _INT,
+        "amend": _BOOL,
         "filename": _STR, "imageBase64": _STR,
     }, "action"),
     _tool("md_lorebook_sim", "仿真世界书触发、递归、Token预算与诊断。", {
@@ -489,30 +496,97 @@ for _definition in TOOLS:
     _definition["inputSchema"] = _public
 
 
-def _validate(value, schema: dict, name: str) -> None:
+_TYPE_NAMES = {
+    bool: "boolean",
+    int: "integer",
+    float: "number",
+    str: "string",
+    dict: "object",
+    list: "array",
+    type(None): "null",
+}
+
+
+def _type_label(value) -> str:
+    return _TYPE_NAMES.get(type(value), type(value).__name__)
+
+
+def _schema_accepts_boolean(schema: dict) -> bool:
+    if schema.get("type") == "boolean":
+        return True
+    return any(_schema_accepts_boolean(opt) for opt in schema.get("anyOf", ()) if isinstance(opt, dict))
+
+
+def _coerce_schema_booleans(value, schema: dict):
+    """在校验前将 Schema 声明为 boolean 的字符串 'true'/'false' 自动转为 bool。"""
+    if not isinstance(schema, dict):
+        return value
+    if isinstance(value, str) and _schema_accepts_boolean(schema):
+        low = value.strip().lower()
+        if low == "true":
+            return True
+        if low == "false":
+            return False
+    if isinstance(value, dict) and "properties" in schema:
+        props = schema["properties"]
+        out = {}
+        for k, v in value.items():
+            sub_schema = props.get(k)
+            out[k] = _coerce_schema_booleans(v, sub_schema) if isinstance(sub_schema, dict) else v
+        return out
+    if isinstance(value, list) and "items" in schema and isinstance(schema["items"], dict):
+        item_schema = schema["items"]
+        return [_coerce_schema_booleans(item, item_schema) for item in value]
+    return value
+
+
+def _describe_anyof_types(options: list[dict]) -> str:
+    labels: list[str] = []
+    for opt in options:
+        if not isinstance(opt, dict):
+            continue
+        t = opt.get("type")
+        if isinstance(t, str) and t not in labels:
+            labels.append(t)
+    return " / ".join(labels) if labels else "指定格式"
+
+
+def _validate(value, schema: dict, name: str, *, tool_name: str = "") -> None:
     if "anyOf" in schema:
         for option in schema["anyOf"]:
             try:
-                _validate(value, option, name)
+                _validate(value, option, name, tool_name=tool_name)
                 return
             except ValueError:
                 continue
-        raise ValueError(f"参数 {name} 的格式不正确。")
+        allowed_desc = _describe_anyof_types(schema["anyOf"])
+        raise ValueError(f"参数 {name} 应为 {allowed_desc}，当前收到 {_type_label(value)}。")
     typ = schema["type"]
     if typ == "null":
         if value is not None:
-            raise ValueError(f"参数 {name} 的类型不正确。")
+            raise ValueError(f"参数 {name} 应为 null，当前收到 {_type_label(value)}。")
         return
     expected = {"integer": int, "string": str, "object": dict, "array": list, "boolean": bool}[typ]
     if type(value) is not expected:
-        raise ValueError(f"参数 {name} 的类型不正确。")
+        extra = "（true/false）" if typ == "boolean" else ""
+        raise ValueError(f"参数 {name} 应为 {typ}{extra}，当前收到 {_type_label(value)}。")
     if "enum" in schema and value not in schema["enum"]:
+        if name == "action" and (
+            (tool_name == "md_battle_report" and value in {"simulate", "rerun"})
+            or (tool_name == "md_tier_benchmark" and value == "run")
+        ):
+            raise ValueError(
+                f"参数 {name}={value} 已下线（残缺正则自动对战已停用）："
+                "请改用「助手通读全部中文设定 100% 满机制酒馆推演（精确骰点调 md_battle_report(action=\"roll_dice\")）"
+                "或工作区零依赖标准库 Python 脚本 + md_open_page(battleReport=...)」。"
+                f" 当前可选值为 {'、'.join(map(str, schema['enum']))}。"
+            )
         raise ValueError(f"参数 {name} 的选项不正确，可选值为 {'、'.join(map(str, schema['enum']))}。")
     if typ == "integer" and not schema.get("minimum", value) <= value <= schema.get("maximum", value):
         raise ValueError(f"参数 {name} 超出范围。")
     if typ == "array":
         for item in value:
-            _validate(item, schema["items"], name)
+            _validate(item, schema["items"], name, tool_name=tool_name)
     if typ == "object" and "properties" in schema:
         fields = schema["properties"]
         for key, item in value.items():
@@ -520,7 +594,7 @@ def _validate(value, schema: dict, name: str) -> None:
                 closest = get_close_matches(key, fields, n=1, cutoff=0.6)
                 hint = f"是否想填 {closest[0]}？" if closest else ""
                 raise ValueError(f"未识别参数 {key}。{hint}")
-            _validate(item, fields[key], key)
+            _validate(item, fields[key], key, tool_name=tool_name)
         if missing := set(schema.get("required") or ()) - value.keys():
             raise ValueError(f"缺少参数 {'、'.join(sorted(missing))}。")
 
@@ -624,14 +698,24 @@ class MCPConnection:
                     required_fields=required_fields,
                     prop_fields=prop_fields,
                 )
-            _validate(args, _SCHEMAS[name], "arguments")
+                args = _coerce_schema_booleans(args, schema)
+            _validate(args, _SCHEMAS[name], "arguments", tool_name=name)
             if name in _PASSTHROUGH_DETAIL_TOOLS:
                 detail = args.get("detail", "summary")
                 args["detail"] = detail
             else:
                 detail = args.pop("detail", "summary")
+            is_dry_run = (
+                name == "md_dossier_record"
+                and args["action"] == "revise"
+                and bool(
+                    args.get("dryRun")
+                    or (isinstance(args.get("data"), dict) and args["data"].get("dryRun"))
+                )
+            )
             if name == "md_dossier_record" and args["action"] not in {"delete_dossier", "bind_source"}:
-                for key in ("operationId", "data"):
+                required_record_keys = ("data",) if is_dry_run else ("operationId", "data")
+                for key in required_record_keys:
                     if key not in args:
                         raise ValueError(f"缺少参数 {key}。")
             if name == "md_battle_report":

@@ -845,3 +845,139 @@ def arrangement_fragments(title: str, source: str, *, event: bool) -> list[dict]
 def _numbered_fragments(fragments: list[dict]) -> list[dict]:
     fragments.sort(key=lambda item: item["lineStart"])
     return [{"id": f"p{index}", **item} for index, item in enumerate(fragments, 1)]
+
+
+_PREVIEW_EJS = re.compile(
+    r"<%(?!%)(?:(?P<ejs_comment>#)|(?P<ejs_kind>[_=-]?))"
+    r"(?P<ejs_code>(?(ejs_comment)[\s\S]*?|(?:"
+    r"//[^\r\n]*?(?=[-_]?%>|\r|\n|\Z)|/\*[\s\S]*?(?:\*/|(?=[-_]?%>)|\Z)|"
+    r""""(?:\\[\s\S]|[^"\\\r\n])*"|'(?:\\[\s\S]|[^'\\\r\n])*'|`(?:\\[\s\S]|[^`\\])*`"""
+    r"|[\s\S])*?))(?:[-_]?%>|\Z)"
+)
+_PREVIEW_PROFILE_KEYS = frozenset({
+    "charactername", "name", "title", "entrancequote", "登场台词", "race", "种族",
+    "identity", "身份", "career", "profession", "职业", "personality", "性格",
+    "appearance", "外貌", "外貌特质", "cloth", "clothing", "衣物装饰",
+    "background", "backgroundinfo", "背景故事", "maincontent", "foldedcontent",
+    "description", "bio", "story", "lore", "likes", "dislikes", "author",
+    "生命层级", "等级", "年龄", "性别", "称号", "阵营", "势力",
+})
+_PREVIEW_PROFILE_LABELS = {
+    "charactername": "角色名",
+    "entrancequote": "登场台词",
+    "race": "种族",
+    "identity": "身份",
+    "career": "职业",
+    "profession": "职业",
+    "personality": "性格",
+    "appearance": "外貌特质",
+    "cloth": "衣物装饰",
+    "clothing": "衣物装饰",
+    "background": "背景故事",
+    "backgroundinfo": "背景故事",
+    "maincontent": "主设定正文",
+    "foldedcontent": "补充设定",
+    "description": "简介",
+    "bio": "简介",
+    "story": "背景故事",
+    "lore": "设定",
+    "likes": "喜爱",
+    "dislikes": "厌恶",
+    "author": "作者",
+}
+
+
+def strip_ejs_for_preview(text: str) -> str:
+    """彻底剥离所有 EJS 标签（含注释内单引号、孤立闭括号碎片与尾部未闭合片段），仅保留可读正文。"""
+    if not isinstance(text, str) or not text:
+        return ""
+
+    def _replace_ejs(match: re.Match) -> str:
+        if match["ejs_comment"] is None and match["ejs_kind"] in ("=", "-"):
+            if _inline_output(match):
+                return "〔酒馆动态值〕"
+        return ""
+
+    cleaned = _PREVIEW_EJS.sub(_replace_ejs, text)
+    if "<%" in cleaned or "%>" in cleaned:
+        cleaned = re.sub(r"<%[\s\S]*?(?:%>|\Z)", "", cleaned)
+        cleaned = cleaned.replace("<%", "").replace("%>", "")
+    lines = [line.rstrip() if line.strip() else "" for line in cleaned.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
+    collapsed = re.sub(r"\n{3,}", "\n\n", "\n".join(lines))
+    return collapsed.strip()
+
+
+def _extract_preview_kv_lines(node: object, prefix: tuple[str, ...] = ()) -> list[str]:
+    lines: list[str] = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            clean_key = str(key or "").strip()
+            low_key = clean_key.lower().replace("-", "").replace("_", "")
+            if low_key in {"avatarurl", "coverurl", "racecolor", "tiercolor", "gallerypackurl", "gallery", "sources", "url"}:
+                continue
+            if isinstance(value, str) and value.strip():
+                if value.lstrip().startswith(("http://", "https://", "data:")):
+                    continue
+                if low_key in _PREVIEW_PROFILE_KEYS or re.search(r"[\u4e00-\u9fff]", clean_key):
+                    label = _PREVIEW_PROFILE_LABELS.get(low_key, clean_key)
+                    val_clean = strip_ejs_for_preview(value).strip()
+                    if val_clean:
+                        lines.append(f"- **{label}**：{val_clean}")
+            elif isinstance(value, (dict, list)):
+                lines.extend(_extract_preview_kv_lines(value, (*prefix, clean_key)))
+    elif isinstance(node, list):
+        for item in node:
+            lines.extend(_extract_preview_kv_lines(item, prefix))
+    return lines
+
+
+def readable_preview_markdown(name: str, raw_text: str) -> str:
+    """将含或不含 EJS 模板的条目正文转为零 EJS 残留的干净可读 Markdown。"""
+    source = raw_text if isinstance(raw_text, str) else str(raw_text or "")
+    if not source.strip():
+        return ""
+    try:
+        view = reading_view(name or "角色", source)
+        sections = view.get("sections") or []
+    except Exception:
+        sections = []
+
+    if sections:
+        parts: list[str] = []
+        for sec in sections:
+            if not isinstance(sec, dict):
+                continue
+            heading = strip_ejs_for_preview(str(sec.get("heading") or "")).strip()
+            body = strip_ejs_for_preview(str(sec.get("text") or "")).strip()
+            if heading and body:
+                parts.append(f"## {heading}\n{body}")
+            elif heading:
+                parts.append(f"## {heading}")
+            elif body:
+                parts.append(body)
+        joined = strip_ejs_for_preview("\n\n".join(parts))
+        if joined:
+            return joined
+
+    extracted_parts: list[str] = []
+    if "<%" in source:
+        kv_lines: list[str] = []
+        for block in _PREVIEW_EJS.finditer(source):
+            if block["ejs_comment"] is not None or block["ejs_kind"] not in ("", "_"):
+                continue
+            code = block["ejs_code"]
+            for node in _literal_assignments(code):
+                kv_lines.extend(_extract_preview_kv_lines(node))
+        if kv_lines:
+            deduped_kv = list(dict.fromkeys(kv_lines))
+            extracted_parts.append("## 角色档案摘要\n" + "\n".join(deduped_kv))
+
+    stripped_prose = strip_ejs_for_preview(source)
+    if stripped_prose:
+        # 若残留未包裹在 EJS 标签内的纯 JS 声明片段，过滤掉机器代码前缀
+        prose_clean, _ = _natural_prefix(stripped_prose)
+        prose_clean = strip_ejs_for_preview(prose_clean)
+        if prose_clean:
+            extracted_parts.append(prose_clean)
+
+    return strip_ejs_for_preview("\n\n".join(extracted_parts))

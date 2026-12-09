@@ -701,26 +701,97 @@ def _image_type(data: bytes) -> str | None:
     return None
 
 
+_GIF_FALLBACK_MAX_BYTES = min(_MAX_IMAGE_BYTES, 4 * 1024 * 1024)
+
 _SAFE_DECLARED_IMAGE_TYPES = frozenset({
     "image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp", "image/avif",
     "", "application/octet-stream", "binary/octet-stream",
 })
 
 
+def _extract_first_gif_frame(data: bytes) -> bytes | None:
+    """Extract the first complete frame from a GIF stream prefix as a standalone single-frame GIF."""
+    if len(data) < 14 or not data.startswith((b"GIF87a", b"GIF89a")):
+        return None
+    packed = data[10]
+    pos = 13 + (3 * (1 << ((packed & 0x07) + 1)) if packed & 0x80 else 0)
+    if pos > len(data):
+        return None
+    while pos < len(data):
+        block = data[pos]
+        if block == 0x21:
+            if pos + 2 >= len(data):
+                return None
+            pos += 2
+            while True:
+                if pos >= len(data):
+                    return None
+                sub_len = data[pos]
+                pos += 1
+                if sub_len == 0:
+                    break
+                pos += sub_len
+                if pos > len(data):
+                    return None
+        elif block == 0x2C:
+            if pos + 10 > len(data):
+                return None
+            img_packed = data[pos + 9]
+            pos += 10 + (3 * (1 << ((img_packed & 0x07) + 1)) if img_packed & 0x80 else 0)
+            if pos >= len(data):
+                return None
+            pos += 1  # LZW minimum code size
+            while True:
+                if pos >= len(data):
+                    return None
+                sub_len = data[pos]
+                pos += 1
+                if sub_len == 0:
+                    break
+                pos += sub_len
+                if pos > len(data):
+                    return None
+            return data[:pos] + b";"
+        else:
+            return None
+    return None
+
+
+def _try_oversized_gif_first_frame(prefix: bytes) -> tuple[bytes, str] | None:
+    frame = _extract_first_gif_frame(prefix[:_GIF_FALLBACK_MAX_BYTES])
+    if frame is not None and _image_type(frame) == "image/gif":
+        return frame, "image/gif"
+    return None
+
+
 def _response_image(response: http.client.HTTPResponse) -> tuple[bytes, str]:
-    if response.length is not None and response.length > _MAX_IMAGE_BYTES:
-        raise PortraitUnavailable("立绘文件超过缓存大小上限。")
-    declared = response.length
     if response.getheader("Content-Encoding", "identity").strip().lower() != "identity":
         raise PortraitUnavailable("图床返回了无法识别的立绘编码。")
+    declared_type = response.getheader("Content-Type", "").split(";", 1)[0].strip().lower()
+    if declared_type not in _SAFE_DECLARED_IMAGE_TYPES:
+        raise PortraitUnavailable("图床返回的内容不是可用的立绘图片。")
+    declared = response.length
+    if declared is not None and declared > _MAX_IMAGE_BYTES:
+        if declared_type == "image/gif":
+            prefix = response.read(_GIF_FALLBACK_MAX_BYTES)
+        else:
+            head = response.read(6)
+            if not head.startswith((b"GIF87a", b"GIF89a")):
+                raise PortraitUnavailable("立绘文件超过缓存大小上限。")
+            prefix = head + response.read(_GIF_FALLBACK_MAX_BYTES - len(head))
+        if extracted := _try_oversized_gif_first_frame(prefix):
+            return extracted
+        raise PortraitUnavailable("立绘文件超过缓存大小上限。")
     data = response.read(_MAX_IMAGE_BYTES + 1)
     if declared is not None and len(data) < declared:
         raise OSError("图床传输中断。")
     if len(data) > _MAX_IMAGE_BYTES:
+        if data.startswith((b"GIF87a", b"GIF89a")) or declared_type == "image/gif":
+            if extracted := _try_oversized_gif_first_frame(data):
+                return extracted
         raise PortraitUnavailable("立绘文件超过缓存大小上限。")
     mime = _image_type(data)
-    declared_type = response.getheader("Content-Type", "").split(";", 1)[0].strip().lower()
-    if not mime or declared_type not in _SAFE_DECLARED_IMAGE_TYPES:
+    if not mime:
         raise PortraitUnavailable("图床返回的内容不是可用的立绘图片。")
     return data, mime
 

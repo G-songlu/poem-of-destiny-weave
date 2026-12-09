@@ -109,8 +109,13 @@ def navigation(service, args):
         "benchmark": {"tier"},
         "era_legacy": {"chronicleId"},
     }
-    if set(args) - allowed.get(page, set()) - {"pageView", "tab"}:
-        raise ValueError("请只传所选分区的定位参数。")
+    extra_fields = sorted(set(args) - allowed.get(page, set()) - {"pageView", "tab"})
+    if extra_fields:
+        allowed_list = sorted(allowed.get(page, set()) | {"pageView", "tab"})
+        raise ValueError(
+            f"分区 pageView={page} 不支持参数：{', '.join(extra_fields)}；"
+            f"该分区仅允许参数：{'、'.join(allowed_list)}。"
+        )
     if page == "protagonist":
         if args.get("protagonistId") and args.get("saveId"):
             raise ValueError("请勿同时指定主控 protagonistId 与酒馆存档 saveId。")
@@ -166,7 +171,7 @@ def navigation(service, args):
 
 
 _BENCHMARK = {
-    "action": _text("", "roster", "reports", "pin", "unpin", "run"),
+    "action": _text("", "roster", "reports", "pin", "unpin"),
     "tier": _TIER, "archetype": _text("", "auto", "striker", "tank", "support", "beast", "summon"),
     **_strings("sourceRef dossierId branchId form label title mechanismNote summary"),
     "enableBenchmarkAscension": _BOOL, "samples": _INT, "seed": _INT,
@@ -214,7 +219,7 @@ _WORKSHOP = {
     "uid": _INT, "uids": _array(_INT), "fromRevision": _INT, "toRevision": _INT, "targetRevision": _INT,
     "entry": _OBJ, "edits": _ROWS, "group": _STRING, "title": _STRING, "entries": _ROWS, "groups": _WORDS, "entryGroups": _OBJ, "expectedRevision": _REV,
     "disable_targets": {"anyOf": [_STRING, _WORDS]}, "replace_targets": {"anyOf": [_STRING, _WORDS]},
-    "meta": _OBJ, "payload": _OBJ, "preserve_directory": _BOOL, "allow_candlc_override": _BOOL,
+    "meta": _OBJ, "payload": _OBJ, "preserve_directory": _BOOL, "allow_candlc_override": _BOOL, "amend": _BOOL,
     "includeOfficialEmbedded": _BOOL, "includeCombat": _BOOL,
 }
 _LINEAGE = {
@@ -228,7 +233,7 @@ _LINEAGE = {
     "targetTier": _INT, "target": _OBJ, "mode": _text("", "save", "fragment"),
 }
 DOMAIN_TOOLS = {
-    "md_tier_benchmark": ("1–6阶战力试金石：查参照、钉选或对标。", _BENCHMARK),
+    "md_tier_benchmark": ("1–6阶战力试金石：查只读面板参照、历史对标战报与钉选参照。", _BENCHMARK),
     "md_era_legacy": ("后世编年：提取、修订、仿真与编译。", _ERA),
     "md_workshop_pack": ("扩展工坊、全库体检、工坊更新、种族概览与投稿。", _WORKSHOP),
     "md_lineage": ("演化树对比、双角对比与灵感抽屉。", _LINEAGE),
@@ -283,7 +288,7 @@ SUMMARY_ACTIONS = {
         "draft_get", "draft_save", "draft_entry_upsert", "draft_entry_delete", "draft_rollback",
     },
     "md_lineage": {"compare", "tree"},
-    "md_tier_benchmark": {"roster", "run"},
+    "md_tier_benchmark": {"roster"},
     "md_era_legacy": {"extract", "catalog", "get", "save", "audit-sim", "compile"},
     "md_protagonist": {
         # Read actions

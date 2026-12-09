@@ -348,6 +348,11 @@ def update_confirmed_guardrails(direction: dict, data: dict, quote: str) -> bool
         if not isinstance(raw, list):
             raise ValueError("已确认例外须为列表。")
         existing = direction.get("accepted_exceptions") or []
+        existing_by_id = {
+            (str(row.get("rule_id") or "").strip(), str(row.get("scope") or "").strip()): row
+            for row in existing
+            if isinstance(row, dict)
+        }
         effective_quote = quote if isinstance(quote, str) and quote.strip() else ""
         keys, exceptions = set(), []
         normalized_rows = [_normalize_exception_item(item) for item in raw]
@@ -362,9 +367,20 @@ def update_confirmed_guardrails(direction: dict, data: dict, quote: str) -> bool
             exception = {key: _nonempty_text(item[key], key) for key in _EXCEPTION_FIELDS}
             for key in ("rule_id", "topic", "scope"):
                 exception[key] = exception[key].strip()
-            if exception not in existing and exception["user_quote"] not in effective_quote:
-                raise ValueError("新增或修改例外时，user_quote 须逐字摘自本次提交的用户原话。")
             identity = (exception["rule_id"], exception["scope"])
+            prev = existing_by_id.get(identity)
+            unchanged = (
+                prev is not None
+                and str(prev.get("topic") or "").strip() == exception["topic"]
+                and str(prev.get("reason") or "").strip() == str(exception["reason"] or "").strip()
+            )
+            if unchanged:
+                if exception["user_quote"] not in effective_quote:
+                    prev_quote = prev.get("user_quote")
+                    if isinstance(prev_quote, str) and prev_quote.strip():
+                        exception["user_quote"] = prev_quote
+            elif exception["user_quote"] not in effective_quote:
+                raise ValueError("新增或修改例外时，user_quote 须逐字摘自本次提交的用户原话。")
             if identity in keys:
                 raise ValueError("同一作用范围内的同一规则只需登记一次例外。")
             keys.add(identity)

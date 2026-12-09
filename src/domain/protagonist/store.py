@@ -478,14 +478,18 @@ def update_protagonist(
     operation_digest: str | None = None,
     operation_context: dict | None = None,
     row_receipt: dict | None = None,
+    amend: bool = False,
     protagonists_dir: Path | None = None,
 ) -> dict[str, Any]:
-    """局部深度合并更新主控档案；仅实质变更时追加版本快照与递增 version_label。"""
+    """局部深度合并更新主控档案；仅实质变更时追加版本快照与递增 version_label（amend=True 时原地更新当前激活版本）。"""
     if not isinstance(patch, dict):
         raise ValueError("更新内容必须为 JSON 对象。")
     root = protagonists_dir or PROTAGONISTS_DIR
     op_id = _validate_operation_id(operation_id)
-    digest = operation_digest or _digest_payload("update", {"protagonist_id": protagonist_id, "patch": patch, "reason": reason})
+    digest_payload: dict[str, Any] = {"protagonist_id": protagonist_id, "patch": patch, "reason": reason}
+    if amend:
+        digest_payload["amend"] = True
+    digest = operation_digest or _digest_payload("update", digest_payload)
     fp = assert_writable_path(_protagonist_path(protagonist_id, root))
 
     with _dossier_write_lock(root):
@@ -515,7 +519,24 @@ def update_protagonist(
         updated["updated_at"] = _now_iso()
         updated["revision"] = _clean_int(current.get("revision"), 0, minimum=0) + 1
         if substantive_change:
-            _append_version(updated, reason, initial=False)
+            if amend and updated.get("versions"):
+                active_vid = _normalize_protagonist_versions(updated)
+                versions_list = updated["versions"]
+                target_ver = next(
+                    (v for v in versions_list if isinstance(v, dict) and v.get("version_id") == active_vid),
+                    versions_list[-1] if versions_list else None,
+                )
+                if isinstance(target_ver, dict):
+                    target_ver["snapshot"] = after_snap
+                    target_ver["created_at"] = _now_iso()
+                    if isinstance(reason, str) and reason.strip() and reason.strip() != "更新主控档案":
+                        target_ver["reason"] = _clean_str(reason, target_ver.get("reason") or "更新主控档案")
+                    elif not target_ver.get("reason"):
+                        target_ver["reason"] = _clean_str(reason, "更新主控档案")
+                else:
+                    _append_version(updated, reason, initial=False)
+            else:
+                _append_version(updated, reason, initial=False)
         if row_receipt is not None:
             for kind, field in (("rumor", "rumor_pool"), ("decision", "decision_ledger")):
                 if kind + "_upsert" in patch:

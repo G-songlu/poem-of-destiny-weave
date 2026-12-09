@@ -49,7 +49,7 @@ from src.domain.character.portrait_overrides import (
     reset_target as reset_portrait_override,
 )
 from src.core.portrait_cache import _portrait_url, portrait_key
-from src.domain.entry_reader import reading_view
+from src.domain.entry_reader import readable_preview_markdown, reading_view
 from src.domain.knowledge_base import SOURCE_LABELS, _normalized_character_name, authored_characters, build_stage_rule_pack, entry_page, inspect_local_reference, installed_character_portraits, installed_character_shortcuts, search_local_knowledge, worldbook_entry
 from src.domain.character.oc_export import export_oc
 from src.domain.workshop.patches import PATCHES_DIR
@@ -1036,11 +1036,49 @@ class StudioService:
 
         combat_enabled = not is_event and bool(has_combat_content(content, {}))
         literal = "<%" in content
+
+        initial_payload = {**(body.get("data") or {}), **body} if isinstance(body.get("data"), dict) else body
+        raw_content = (
+            initial_payload.get("content")
+            if initial_payload.get("content") is not None
+            else (
+                initial_payload.get("manuscript")
+                if initial_payload.get("manuscript") is not None
+                else initial_payload.get("formal_markdown")
+            )
+        )
+        raw_edits = initial_payload.get("edits")
+        raw_draft = (
+            initial_payload.get("structuredDraft")
+            if initial_payload.get("structuredDraft") is not None
+            else initial_payload.get("structured_draft")
+        )
+        raw_event_graph = (
+            initial_payload.get("eventGraph")
+            if initial_payload.get("eventGraph") is not None
+            else initial_payload.get("event_graph")
+        )
+        has_init_content = isinstance(raw_content, str) and bool(raw_content.strip())
+        has_init_edits = isinstance(raw_edits, list) and len(raw_edits) > 0
+        has_init_draft = isinstance(raw_draft, dict) and bool(raw_draft)
+        has_init_ev = isinstance(raw_event_graph, dict) and bool(raw_event_graph)
+        if has_init_content or has_init_edits:
+            from src.core.text_edits import ensure_exclusive_content_edits
+
+            ensure_exclusive_content_edits(
+                has_init_content,
+                has_init_edits,
+                content_field="content/manuscript",
+                edits_field="edits",
+            )
+        has_initial_changes = has_init_content or has_init_edits or has_init_draft or has_init_ev
+
         dossier = draft_dossier(
             char_name,
             tagline=tagline,
             standalone_generic=True,
             combat_enabled=combat_enabled,
+            record_initial_version=False,
         )
         dossier["formal_markdown"] = content
         if is_event:
@@ -1074,28 +1112,83 @@ class StudioService:
             dossier["origin_source_name"] = char_name
             dossier["origin_content_sha256"] = content_sha
 
-        first = dossier["versions"][0]
-        first.update({key: dossier[key] for key in ("kind", "event_graph", "worldbook_fields", "lifeTier", "race", "identity", "traits") if key in dossier})
-        first["formal_markdown"] = content
-        first["combat_enabled"] = combat_enabled
-        first["reason"] = f"基于酒馆现装「{char_name}」开启修订"
-        if literal:
-            first["worldbook_body_literal"] = True
-        if "tavern_binding" in dossier:
-            first["tavern_binding"] = dict(dossier["tavern_binding"])
         source_state = self.source_project_state(source_ref)
         inherited_exceptions = [
             dict(row) for row in (source_state.get("accepted_exceptions") or []) if isinstance(row, dict)
         ]
         if inherited_exceptions:
             dossier["accepted_exceptions"] = inherited_exceptions
-            first["accepted_exceptions"] = [dict(row) for row in inherited_exceptions]
-        compliance = check_dossier_revision(dossier, self.dossiers.protocol_baseline)
-        if compliance is not None:
-            first["compliance"] = compliance
+
+        if has_initial_changes:
+            if has_init_content:
+                dossier["formal_markdown"] = exact_text(raw_content, "初始正文")
+                dossier.pop("worldbook_body_literal", None)
+                dossier["manuscript_needs_review"] = False
+            elif has_init_edits:
+                from src.core.text_edits import apply_text_edits
+
+                expected_sha = initial_payload.get("expectedEntrySHA256") or initial_payload.get("expected_sha256")
+                patched, _ = apply_text_edits(
+                    content,
+                    raw_edits,
+                    expected_sha256=str(expected_sha).strip() if isinstance(expected_sha, str) and expected_sha.strip() else None,
+                )
+                dossier["formal_markdown"] = patched
+                dossier["manuscript_needs_review"] = False
+
+            if has_init_draft:
+                from src.domain.studio_scripts import review_script_proposal
+
+                if not dossier.get("combat_enabled") and initial_payload.get("combatEnabled") is not False:
+                    dossier["combat_enabled"] = True
+                seed_draft = dict(raw_draft)
+                if ext_tier is not None and "lifeTier" not in seed_draft:
+                    seed_draft["lifeTier"] = ext_tier
+                draft_key, draft_payload = review_script_proposal(
+                    {**dossier, "name": char_name, "combat_enabled": True},
+                    "character_script",
+                    json.dumps(seed_draft, ensure_ascii=False),
+                )
+                dossier[draft_key] = draft_payload
+
+            if has_init_ev:
+                from src.domain.studio_scripts import review_script_proposal
+
+                ev_key, ev_payload = review_script_proposal(
+                    {**dossier, "name": char_name, "combat_enabled": bool(dossier.get("combat_enabled"))},
+                    "event_graph",
+                    json.dumps(raw_event_graph, ensure_ascii=False),
+                )
+                dossier[ev_key] = ev_payload
+
+            init_reason = str(initial_payload.get("reason") or f"基于酒馆现装「{char_name}」开启修订").strip()
+            _record_version(dossier, init_reason, parent_version_id="__origin__")
+            first = dossier["versions"][0]
+            first["parent_version_id"] = "__origin__"
+            dossier.setdefault("version_parents", {})[first["version_id"]] = "__origin__"
+            first.update({key: deepcopy(dossier[key]) for key in ("kind", "event_graph", "worldbook_fields", "lifeTier", "race", "identity", "traits") if key in dossier})
+            first["formal_markdown"] = dossier["formal_markdown"]
+            first["combat_enabled"] = bool(dossier.get("combat_enabled"))
+            if dossier.get("worldbook_body_literal"):
+                first["worldbook_body_literal"] = True
+            else:
+                first.pop("worldbook_body_literal", None)
+            if "tavern_binding" in dossier:
+                first["tavern_binding"] = dict(dossier["tavern_binding"])
+            if inherited_exceptions:
+                first["accepted_exceptions"] = [dict(row) for row in inherited_exceptions]
+            compliance = check_dossier_revision(dossier, self.dossiers.protocol_baseline)
+            if compliance is not None:
+                first["compliance"] = compliance
+        else:
+            dossier["versions"] = []
+            dossier["active_version_id"] = None
+            dossier["version_parents"] = {}
+            dossier["edit_version"] = "酒馆现装基线"
 
         save_dossier(dossier, dossiers_dir=self.dossiers.dossiers_dir, new=True, combat_prechecked=True)
         preflight = None
+        first_vid = dossier["versions"][0]["version_id"] if dossier.get("versions") else None
         try:
             from src.domain.dossier.dossier_store import attach_version_preflight
             from src.simulation.consistency_playtest import preflight_single_entry
@@ -1110,7 +1203,7 @@ class StudioService:
             attach_version_preflight(
                 dossier["dossier_id"],
                 "main",
-                first.get("version_id"),
+                first_vid,
                 preflight,
                 dossiers_dir=self.dossiers.dossiers_dir,
             )
@@ -1121,7 +1214,10 @@ class StudioService:
             "created": True,
             "name": dossier["name"],
             "sourceRef": source_ref,
+            "versionId": first_vid,
+            "edit_version": dossier_edit_version(dossier),
             "url": f"/?{urlencode({'dossier': dossier['dossier_id']})}",
+            "viewURL": view_url(dossier["dossier_id"], port=self.port),
             **({"preflight": preflight} if preflight is not None else {}),
         }
 
@@ -2634,7 +2730,8 @@ class StudioService:
                 raise ValueError("请提供 protagonistId。")
             from src.domain.protagonist.actions import apply_protagonist_text_edits
 
-            patch = dict(data) if data else {k: v for k, v in args.items() if k not in {"action", "protagonistId", "id", "expectedRevision", "operationId", "reason"}}
+            patch = dict(data) if data else {k: v for k, v in args.items() if k not in {"action", "protagonistId", "id", "expectedRevision", "operationId", "reason", "amend"}}
+            amend_flag = bool(args.get("amend") or patch.pop("amend", False))
             reason = str(args.get("reason") or patch.pop("reason", None) or "更新主控档案")
             edit_receipts: list[dict] = []
             if any(k in patch and patch[k] is not None for k in ("edits", "textEdits", "text_edits")):
@@ -2642,6 +2739,7 @@ class StudioService:
                 patch, edit_receipts = apply_protagonist_text_edits(existing, patch)
             updated = update_protagonist(
                 pid, patch, reason=reason, expected_revision=expected_rev, operation_id=op_id,
+                amend=amend_flag,
                 protagonists_dir=self.protagonists_dir,
             )
             detail = self.protagonist_detail(updated["protagonist_id"])
@@ -3146,7 +3244,8 @@ class StudioService:
                 detail["tab"] = tab
             if version_id:
                 ver = self.dossiers.version(did, version_id, branch)
-                body = ver.get("formal_markdown") or ctx.get("tagline") or "该历史版本尚未起草正文。"
+                cleaned_ver_md = readable_preview_markdown(ctx.get("name") or "", ver.get("formal_markdown") or "")
+                body = cleaned_ver_md or ctx.get("tagline") or "该历史版本尚未起草正文。"
                 detail["versionId"] = version_id
                 if ver.get("edit_version"):
                     detail["editVersion"] = ver["edit_version"]
@@ -3467,6 +3566,9 @@ class StudioService:
                         hash_only=dom_action in _WORKSHOP_WRITE_ACTIONS,
                     )
             return result
+        if name == "md_open_page" and args.get("buildBoard") is not None and args.get("pageView") in {"build", "characters"}:
+            cleaned_args = {k: v for k, v in args.items() if k not in {"pageView", "tab"}}
+            return self.presentation(cleaned_args)
         if name == "md_open_page" and "pageView" in args:
             return navigation(self, args)
         if name == "md_open_page":

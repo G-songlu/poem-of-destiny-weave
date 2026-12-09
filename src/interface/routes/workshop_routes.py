@@ -1438,7 +1438,8 @@ def _upsert_expansion_entry(folder, body, *, health_evaluator=None):
     title = str(updated.get("comment") or updated.get("name") or f"条目 #{uid}").strip()
     custom_summary = str(body.get("changeSummary") or body.get("change_summary") or "").strip()
     summary = custom_summary or (f"新增条目「{title}」" if previous is None else f"修改条目「{title}」")
-    saved = _save_draft(folder, draft, change_summary=summary, health_evaluator=health_evaluator)
+    amend_flag = _parse_bool_flag(body.get("amend"), default=False, field_name="amend")
+    saved = _save_draft(folder, draft, change_summary=summary, health_evaluator=health_evaluator, amend=amend_flag)
     return saved, uid, edit_receipts
 
 
@@ -1669,7 +1670,8 @@ def workshop_pack_action(service, body):
                 if "revision" in body and body["revision"] != body["expectedRevision"]:
                     raise ValueError("两处填写的草案版本不一致。")
                 body = {**body, "revision": body["expectedRevision"]}
-            saved = _save_draft(folder, body, health_evaluator=health_eval)
+            amend_flag = _parse_bool_flag(body.get("amend"), default=False, field_name="amend")
+            saved = _save_draft(folder, body, health_evaluator=health_eval, amend=amend_flag)
             return _enrich_draft_response(folder, service, paths, saved)
         raise ValueError(f"暂不支持扩展草案动作：{action}")
     if action in {"submission_draft_list", "submission_draft_get", "submission_draft_save", "submission_draft_delete"}:

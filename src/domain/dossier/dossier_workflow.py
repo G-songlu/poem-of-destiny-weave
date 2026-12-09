@@ -26,7 +26,9 @@ from src.domain.dossier.dossier_store import (
     DEFAULT_EVENT_DRAFT_NAME,
     DOSSIERS_DIR,
     DossierConflict,
+    _VERSIONED_WORLDBOOK_FIELDS,
     _new_id,
+    _now_iso,
     _record_version,
     active_dossier_version_id,
     attach_version_preflight,
@@ -39,6 +41,7 @@ from src.domain.dossier.dossier_store import (
     restore_version,
     save_dossier,
 )
+from src.domain.entry_reader import readable_preview_markdown
 from src.domain.dossier.dossier_worldbook import (
     build_entry,
     capture_binding,
@@ -337,15 +340,21 @@ def _format_revision_label(raw_label: object, fallback_index: int = 1) -> str:
 
 def _direction_display_version(direction: dict) -> str:
     versions = direction.get("versions") or []
+    if not versions:
+        return str(direction.get("edit_version") or "").strip() or "基线"
     return _format_revision_label(dossier_edit_version(direction), max(1, len(versions)))
 
 
 def _format_tavern_status(status: dict, direction: dict) -> dict:
     if not isinstance(status, dict):
         return status
+    versions = direction.get("versions") or []
     raw_ver = str(status.get("version") or "").strip()
-    fallback_idx = max(1, len(direction.get("versions") or []))
-    display_ver = _format_revision_label(raw_ver, fallback_idx)
+    if not versions:
+        display_ver = _direction_display_version(direction)
+    else:
+        fallback_idx = max(1, len(versions))
+        display_ver = _format_revision_label(raw_ver, fallback_idx)
     out = {**status, "version": display_ver}
     label = str(out.get("label") or "")
     if raw_ver and raw_ver != display_ver and raw_ver in label:
@@ -1110,6 +1119,10 @@ class DossierWorkflow:
                     "edit_version": _format_revision_label(label, idx),
                     "branchId": branch_id,
                     "history": True,
+                    "reading_markdown": readable_preview_markdown(
+                        dossier.get("name") or "",
+                        version.get("formal_markdown") or "",
+                    ),
                 }
                 card = dossier_guardrail_card({**version, "name": dossier["name"]}, self.protocol_baseline)
                 if card is not None:
@@ -1129,7 +1142,244 @@ class DossierWorkflow:
             comparison["combat_guardrail_card"] = card
         return comparison
 
+    @staticmethod
+    def _sync_guardrails_to_active_version(direction: dict) -> None:
+        versions = direction.get("versions") or []
+        if not versions:
+            return
+        active_vid = active_dossier_version_id(direction)
+        target_ver = next(
+            (v for v in versions if isinstance(v, dict) and v.get("version_id") == active_vid),
+            versions[-1] if isinstance(versions[-1], dict) else None,
+        )
+        if target_ver is not None:
+            for field in GUARDRAIL_FIELDS:
+                target_ver[field] = deepcopy(direction.get(field) or [])
+
+    @staticmethod
+    def _create_parallel_branch(
+        dossier: dict,
+        current: dict,
+        revision: int,
+        parent_version_id: str,
+        branch_label: str | None,
+    ) -> tuple[dict, str, str]:
+        target = str(parent_version_id).strip()
+        if target in {"origin", "root", "__origin__"}:
+            canonical_parent_vid = "__origin__"
+            parent_branch = "main"
+            base_entry = (dossier.get("tavern_binding") or {}).get("base_entry")
+            origin_meta = dossier.get("lineage_origin") if isinstance(dossier.get("lineage_origin"), dict) else None
+            anchors = dossier.get("lineage_anchors") if isinstance(dossier.get("lineage_anchors"), dict) else {}
+            anchor_dir = None
+            if origin_meta and origin_meta.get("source_node_id"):
+                anchor_rec = anchors.get(origin_meta["source_node_id"])
+                if isinstance(anchor_rec, dict) and isinstance(anchor_rec.get("direction"), dict):
+                    anchor_dir = anchor_rec["direction"]
+
+            if isinstance(base_entry, dict) and isinstance(base_entry.get("content"), str):
+                origin_md = base_entry["content"]
+                main_versions = dossier.get("versions") or []
+                ev_src = dossier.get("event_graph") if not main_versions else main_versions[0].get("event_graph")
+                direction: dict = {
+                    "formal_markdown": origin_md,
+                    "manuscript_needs_review": False,
+                    "structured_draft": {},
+                    "event_graph": deepcopy(ev_src),
+                    "combat_enabled": bool(dossier.get("combat_enabled")),
+                    "tavern_binding": deepcopy(dossier["tavern_binding"]),
+                    "worldbook_body_literal": "<%" in origin_md,
+                    **{key: deepcopy(dossier.get(key) or []) for key in GUARDRAIL_FIELDS},
+                }
+                for key in ("life_tier", "worldbook_fields", "template_spec"):
+                    if key in dossier:
+                        direction[key] = deepcopy(dossier[key])
+            elif isinstance(anchor_dir, dict):
+                origin_md = str(anchor_dir.get("formal_markdown") or "")
+                direction = {
+                    "formal_markdown": origin_md,
+                    "manuscript_needs_review": False,
+                    "structured_draft": deepcopy(anchor_dir.get("structured_draft") or {}),
+                    "event_graph": deepcopy(anchor_dir.get("event_graph")),
+                    "combat_enabled": bool(anchor_dir.get("combat_enabled", dossier.get("combat_enabled"))),
+                    **{key: deepcopy(anchor_dir.get(key) or dossier.get(key) or []) for key in GUARDRAIL_FIELDS},
+                }
+                for key in ("life_tier", *_VERSIONED_WORLDBOOK_FIELDS):
+                    if key in anchor_dir:
+                        direction[key] = deepcopy(anchor_dir[key])
+                    elif key in dossier:
+                        direction[key] = deepcopy(dossier[key])
+            elif not (dossier.get("versions") or []):
+                direction = {k: deepcopy(dossier.get(k)) for k in _DIRECTION_FIELDS if k in dossier}
+                direction.setdefault("formal_markdown", "")
+                direction.setdefault("structured_draft", {})
+                direction["manuscript_needs_review"] = False
+                for key in GUARDRAIL_FIELDS:
+                    direction.setdefault(key, [])
+            elif dossier.get("tavern_binding") or dossier.get("origin_source_ref"):
+                base_ver = dossier["versions"][0]
+                direction = {
+                    "formal_markdown": str(base_ver.get("formal_markdown") or ""),
+                    "manuscript_needs_review": False,
+                    "structured_draft": deepcopy(base_ver.get("structured_draft") or {}),
+                    "event_graph": deepcopy(base_ver.get("event_graph")),
+                    "combat_enabled": bool(base_ver.get("combat_enabled", dossier.get("combat_enabled"))),
+                    **{key: deepcopy(base_ver.get(key) or []) for key in GUARDRAIL_FIELDS},
+                }
+                for key in ("life_tier", *_VERSIONED_WORLDBOOK_FIELDS):
+                    if key in base_ver:
+                        direction[key] = deepcopy(base_ver[key])
+                    elif key in dossier:
+                        direction[key] = deepcopy(dossier[key])
+            else:
+                direction = {
+                    "formal_markdown": "",
+                    "manuscript_needs_review": False,
+                    "structured_draft": {},
+                    "event_graph": None,
+                    "combat_enabled": bool(dossier.get("combat_enabled")),
+                    **{key: deepcopy(dossier.get(key) or []) for key in GUARDRAIL_FIELDS},
+                }
+                for key in ("life_tier", "template_spec"):
+                    if key in dossier:
+                        direction[key] = deepcopy(dossier[key])
+        else:
+            canonical_parent_vid = target
+            found_snapshot = None
+            parent_branch = "main"
+            for b_id, b_dir in [("main", dossier), *((dossier.get("branches") or {}).items())]:
+                if not isinstance(b_dir, dict):
+                    continue
+                for ver in (b_dir.get("versions") or []):
+                    if isinstance(ver, dict) and ver.get("version_id") == target:
+                        found_snapshot = ver
+                        parent_branch = b_id
+                        break
+                if found_snapshot is not None:
+                    break
+            if found_snapshot is None:
+                raise FileNotFoundError(f"找不到父版本：{target}")
+            direction = {
+                "formal_markdown": str(found_snapshot.get("formal_markdown") or ""),
+                "manuscript_needs_review": False,
+                "structured_draft": deepcopy(found_snapshot.get("structured_draft") or {}),
+                "event_graph": deepcopy(found_snapshot.get("event_graph")),
+                "combat_enabled": bool(found_snapshot.get("combat_enabled", current.get("combat_enabled"))),
+                **{key: deepcopy(found_snapshot.get(key) or []) for key in GUARDRAIL_FIELDS},
+            }
+            if "life_tier" in found_snapshot:
+                direction["life_tier"] = found_snapshot["life_tier"]
+            elif "life_tier" in current:
+                direction["life_tier"] = deepcopy(current["life_tier"])
+            for key in _VERSIONED_WORLDBOOK_FIELDS:
+                if key in found_snapshot:
+                    direction[key] = deepcopy(found_snapshot[key])
+
+        new_branch = _new_id("dir")
+        existing_branches = dossier.get("branches") or {}
+        resolved_name = (
+            branch_label.strip()
+            if isinstance(branch_label, str) and branch_label.strip()
+            else f"平行方案 {len(existing_branches) + 1}"
+        )
+        direction.update(
+            branch_name=resolved_name,
+            parent_branch_id=parent_branch,
+            parent_version_id=canonical_parent_vid,
+            base_version_id=canonical_parent_vid,
+            base_revision=revision,
+            versions=[],
+        )
+        dossier.setdefault("branches", {})[new_branch] = direction
+        return direction, new_branch, canonical_parent_vid
+
     def change(self, args: dict, *, origin: str = "chat") -> dict:
+        action = args.get("action")
+        raw_data = args.get("data") if isinstance(args.get("data"), dict) else {}
+        data = dict(raw_data)
+        dry_run = bool(args.get("dryRun") or data.get("dryRun"))
+        amend = bool(args.get("amend") or data.get("amend"))
+        raw_parent_vid = (
+            args.get("parentVersionId")
+            or data.get("parentVersionId")
+            or data.get("parent_version_id")
+            or args.get("parent_version_id")
+        )
+        parent_version_id = str(raw_parent_vid).strip() if isinstance(raw_parent_vid, str) and raw_parent_vid.strip() else None
+        raw_branch_label = (
+            args.get("branchLabel")
+            or data.get("branchLabel")
+            or args.get("branchName")
+            or data.get("branchName")
+            or data.get("branch_name")
+        )
+        branch_label = str(raw_branch_label).strip() if isinstance(raw_branch_label, str) and raw_branch_label.strip() else None
+
+        if action == "revise" and dry_run:
+            revision = args.get("expectedRevision")
+            if type(revision) is not int or revision < 0:
+                raise ValueError("请带上档案的 expectedRevision。")
+            dossier = load_dossier(args["dossierId"], dossiers_dir=self.dossiers_dir)
+            if dossier["revision"] != revision:
+                raise DossierConflict(f"档案当前是修订号 {dossier['revision']}，请读回变更再操作。")
+            sim_dossier = deepcopy(dossier)
+            branch_id = args.get("branchId") or "main"
+            sim_current = _direction(sim_dossier, branch_id)
+            _normalize_guardrail_aliases(data)
+            try:
+                quote = _resolve_change_quote(args, data, action, origin)
+            except ValueError:
+                quote = "仅内存预检"
+
+            canonical_parent_vid = None
+            if parent_version_id:
+                sim_current, branch_id, canonical_parent_vid = self._create_parallel_branch(
+                    sim_dossier, sim_current, revision, parent_version_id, branch_label,
+                )
+            has_guardrail_update = any(field in data for field in GUARDRAIL_FIELDS)
+            if has_guardrail_update:
+                update_confirmed_guardrails(sim_current, data, quote)
+            revise_res = self._revise(
+                sim_dossier,
+                sim_current,
+                data,
+                quote,
+                amend=(amend and not parent_version_id),
+                parent_version_id=canonical_parent_vid,
+            )
+            raw_submitted = data.get("structuredDraft") if "structuredDraft" in data else data.get("structured_draft")
+            submitted_draft = raw_submitted if isinstance(raw_submitted, dict) else None
+            compliance = check_dossier_revision(
+                {**sim_current, "name": sim_dossier["name"]},
+                self.protocol_baseline,
+                force=bool(sim_current.get("combat_enabled") or sim_current.get("structured_draft")),
+                submitted_draft=submitted_draft,
+            )
+            from src.simulation.consistency_playtest import preflight_single_entry
+
+            baseline = self.protocol_baseline()
+            preflight = preflight_single_entry(
+                self.dossiers_dir,
+                sim_dossier,
+                sim_current,
+                baseline,
+                source_dlc_path=self.source_dlc,
+            )
+            return {
+                "ok": True,
+                "dryRun": True,
+                "action": "revise",
+                "dossierId": sim_dossier["dossier_id"],
+                "branchId": branch_id,
+                "revision": dossier["revision"],
+                "changed": bool(revise_res.get("changed")),
+                "compliance": compact_compliance_receipt(compliance) if compliance is not None else None,
+                "preflight": _compact_preflight_receipt(preflight),
+                "entrySHA256": sha256_text(str(sim_current.get("formal_markdown") or "")),
+                "note": "仅内存预检，未落盘未增版。",
+                **({"parentVersionId": canonical_parent_vid, "parallelBranch": True} if canonical_parent_vid else {}),
+            }
+
         revision, operation_id, digest = _operation_fields({**args, "origin": origin})
         dossier = load_dossier(args["dossierId"], dossiers_dir=self.dossiers_dir)
         replay = _replay(dossier, operation_id, digest)
@@ -1139,11 +1389,8 @@ class DossierWorkflow:
             raise DossierConflict(f"档案当前是修订号 {dossier['revision']}，请读回变更再操作。")
         branch_id = args.get("branchId") or "main"
         current = _direction(dossier, branch_id)
-        action = args.get("action")
         if action in _LEGACY_DROPPED_ACTIONS:
             raise ValueError("旧提案与零散资料操作已下线，请改用 revise / combat / fork / rollback / rename / template 直写版本链。")
-        raw_data = args.get("data") if isinstance(args.get("data"), dict) else {}
-        data = dict(raw_data)
         _normalize_guardrail_aliases(data)
         quote = _resolve_change_quote(args, data, action, origin)
 
@@ -1158,6 +1405,18 @@ class DossierWorkflow:
                 "expectedKeys: userQuote, data.userQuote, data.design_anchors (或 designAnchors), "
                 "data.accepted_exceptions (或 acceptedExceptions)。"
             )
+
+        parallel_meta: dict = {}
+        if action == "revise" and parent_version_id:
+            current, branch_id, canonical_parent_vid = self._create_parallel_branch(
+                dossier, current, revision, parent_version_id, branch_label,
+            )
+            parallel_meta = {
+                "branchId": branch_id,
+                "branchName": current["branch_name"],
+                "parentVersionId": canonical_parent_vid,
+                "parallelBranch": True,
+            }
 
         previous_version = _active_version(current)
         previous_tail = _tail_version(current)
@@ -1231,7 +1490,16 @@ class DossierWorkflow:
         elif action == "guardrails":
             result = {"changed": guardrails_changed, "versionId": previous_version, "version": _direction_display_version(current)}
         elif action == "revise":
-            result = self._revise(dossier, current, data, quote)
+            result = self._revise(
+                dossier,
+                current,
+                data,
+                quote,
+                amend=(amend and not parent_version_id),
+                parent_version_id=parallel_meta.get("parentVersionId"),
+            )
+            if parallel_meta:
+                result.update(parallel_meta)
         elif action == "archive":
             result = self._archive(dossier, current, data, quote)
         elif action == "combat":
@@ -1251,15 +1519,16 @@ class DossierWorkflow:
         else:
             raise ValueError("未识别的档案操作。")
 
+        version_advanced = (action != "guardrails") and (_tail_version(current) != previous_tail or action == "fork")
         if guardrails_changed:
-            if _tail_version(current) == previous_tail:
-                _record_version(current, exact_text(data.get("reason", "更新战斗设计护栏"), "修订说明", 2000))
-            current["versions"][-1]["source_quote"] = quote
+            if action != "guardrails" and version_advanced and current.get("versions"):
+                current["versions"][-1]["source_quote"] = quote
+            else:
+                self._sync_guardrails_to_active_version(current)
             result.update(changed=True, versionId=_active_version(current), version=_direction_display_version(current))
         if has_guardrail_update:
             result.update({field: current[field] for field in GUARDRAIL_FIELDS})
 
-        version_advanced = _tail_version(current) != previous_tail or action == "fork"
         if action in {"revise", "combat"} or version_advanced:
             raw_submitted = data.get("structuredDraft") if "structuredDraft" in data else data.get("structured_draft")
             submitted_draft = raw_submitted if isinstance(raw_submitted, dict) else None
@@ -1269,6 +1538,17 @@ class DossierWorkflow:
                 force=action in {"revise", "combat"} and bool(current.get("combat_enabled") or current.get("structured_draft")),
                 submitted_draft=submitted_draft,
             )
+            if result.get("amended") and current.get("versions"):
+                active_vid = _active_version(current)
+                amended_ver = next(
+                    (v for v in current["versions"] if isinstance(v, dict) and v.get("version_id") == active_vid),
+                    current["versions"][-1] if isinstance(current["versions"][-1], dict) else None,
+                )
+                if amended_ver is not None:
+                    if compliance is not None:
+                        amended_ver["compliance"] = compliance
+                    else:
+                        amended_ver.pop("compliance", None)
             if compliance is not None:
                 result["compliance"] = compact_compliance_receipt(compliance)
 
@@ -1278,7 +1558,7 @@ class DossierWorkflow:
             digest,
             branch_id,
             {"action": action, **result},
-            run_preflight=version_advanced or action in {"revise", "archive", "combat", "rename", "template", "rollback", "fork"},
+            run_preflight=version_advanced or (action == "guardrails" and guardrails_changed) or action in {"revise", "archive", "combat", "rename", "template", "rollback", "fork"},
             version_advanced=version_advanced,
         )
 
@@ -1540,7 +1820,16 @@ class DossierWorkflow:
             "version": _direction_display_version(current),
         }
 
-    def _revise(self, dossier: dict, current: dict, data: dict, quote: str) -> dict:
+    def _revise(
+        self,
+        dossier: dict,
+        current: dict,
+        data: dict,
+        quote: str,
+        *,
+        amend: bool = False,
+        parent_version_id: str | None = None,
+    ) -> dict:
         version_fields = (
             "formal_markdown", "worldbook_fields", "worldbook_body_literal", "tavern_binding",
             "structured_draft", "event_graph", "combat_enabled", "template_spec", "life_tier",
@@ -1688,14 +1977,53 @@ class DossierWorkflow:
             self._set_collection(dossier, current, data["includeInCollection"])
 
         changed = content_state() != previous
+        amended = False
         if changed:
-            reason = exact_text(data.get("reason", "聊天确认修订"), "修订说明", 2000)
-            _record_version(current, reason)
-            current["versions"][-1]["source_quote"] = quote
+            if amend and current.get("versions"):
+                active_vid = active_dossier_version_id(current)
+                target_ver = next(
+                    (v for v in current["versions"] if isinstance(v, dict) and v.get("version_id") == active_vid),
+                    current["versions"][-1] if isinstance(current["versions"][-1], dict) else None,
+                )
+                if target_ver is not None:
+                    target_ver["formal_markdown"] = str(current.get("formal_markdown") or "")
+                    target_ver["structured_draft"] = json.loads(json.dumps(current.get("structured_draft") or {}, ensure_ascii=False))
+                    target_ver["event_graph"] = json.loads(json.dumps(current.get("event_graph"), ensure_ascii=False))
+                    target_ver["combat_enabled"] = bool(current.get("combat_enabled"))
+                    for field in GUARDRAIL_FIELDS:
+                        target_ver[field] = deepcopy(current.get(field) or [])
+                    if "life_tier" in current:
+                        target_ver["life_tier"] = current["life_tier"]
+                    else:
+                        target_ver.pop("life_tier", None)
+                    for field in _VERSIONED_WORLDBOOK_FIELDS:
+                        if field in current:
+                            target_ver[field] = deepcopy(current[field])
+                        else:
+                            target_ver.pop(field, None)
+                    target_ver["created_at"] = _now_iso()
+                    target_ver["source_quote"] = quote
+                    if isinstance(data.get("reason"), str) and data["reason"].strip():
+                        target_ver["reason"] = exact_text(data["reason"], "修订说明", 2000)
+                    target_ver.pop("change_summary", None)
+                    amended = True
+                else:
+                    reason = exact_text(data.get("reason", "聊天确认修订"), "修订说明", 2000)
+                    _record_version(current, reason, parent_version_id=parent_version_id)
+                    current["versions"][-1]["source_quote"] = quote
+            else:
+                reason = exact_text(data.get("reason", "聊天确认修订"), "修订说明", 2000)
+                _record_version(current, reason, parent_version_id=parent_version_id)
+                new_ver = current["versions"][-1]
+                new_ver["source_quote"] = quote
+                if parent_version_id is not None:
+                    new_ver["parent_version_id"] = parent_version_id
+                    current.setdefault("version_parents", {})[new_ver["version_id"]] = parent_version_id
         return {
             "versionId": _last_version(current),
             "version": _direction_display_version(current),
             "changed": changed,
+            **({"amended": True} if amended else {}),
             "includeInCollection": bool(current.get("include_in_collection")),
             **({"editReceipts": edit_receipts} if edit_receipts is not None else {}),
         }

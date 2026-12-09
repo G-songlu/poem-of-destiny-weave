@@ -46,6 +46,23 @@
       + Array.from({ length: 7 }, (_, i) => option(i + 1, tier(i + 1), i + 1 === valid)).join("");
   };
 
+  function stripEjsTags(text) {
+    let out = String(text ?? "");
+    if (!out) return "";
+    out = out.replace(/<%[-=]([\s\S]*?)%>/g, (match, _code, offset, full) => {
+      const lineStart = full.lastIndexOf("\n", offset) + 1;
+      const lineEnd = full.indexOf("\n", offset + match.length);
+      const before = full.slice(lineStart, offset).trim();
+      const after = full.slice(offset + match.length, lineEnd === -1 ? full.length : lineEnd).trim();
+      return (before || after) ? "〔酒馆动态值〕" : "";
+    });
+    out = out.replace(/<%[\s\S]*?%>/g, "");
+    out = out.replace(/<%_?[\s\S]*?_?%>/g, "");
+    out = out.replace(/<%[\s\S]*$/g, "");
+    out = out.replace(/%>/g, "");
+    return out.replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
+  }
+
   function renderMarkdownInto(container, text) {
     if (!container) return;
     const raw = String(text ?? "");
@@ -335,7 +352,12 @@
       const a = positions.get(edge.from), b = positions.get(edge.to);
       const mid = (a.x + cardW + b.x) / 2;
       const d = `M ${a.x + cardW} ${a.y + cardH / 2} C ${mid} ${a.y + cardH / 2}, ${mid} ${b.y + cardH / 2}, ${b.x} ${b.y + cardH / 2}`;
-      return `<path class="ld-edge" data-kind="${e(edge.kind)}" d="${d}"><title>${e(edge.kind === "fork" ? "派生新角色" : edge.kind === "branch" ? "平行支线" : "版本演进")}</title></path>`;
+      const edgeTitle = edge.kind === "fork"
+        ? "派生新角色"
+        : edge.kind === "branch"
+          ? (edge.branchName ? `平行支线 · ${edge.branchName}` : "平行支线")
+          : "版本演进";
+      return `<path class="ld-edge" data-kind="${e(edge.kind)}" d="${d}"><title>${e(edgeTitle)}</title></path>`;
     }).join("");
     const short = (s, chars) => [...String(s || "")].length > chars ? [...s].slice(0, chars - 1).join("") + "…" : s;
     const cards = nodes.map(n => {
@@ -1217,15 +1239,37 @@
           });
         } else if (isTavernNode(n) && n.sourceRef) {
           const src = await req("source", { params: { refId: n.sourceRef, offset: 0 }, signal });
+          const readingSections = src?.readingView?.sections
+            || src?.readingArrangement?.readingView?.sections
+            || [];
+          let readableBody = "";
+          if (Array.isArray(readingSections) && readingSections.length) {
+            readableBody = readingSections
+              .map(sec => {
+                const head = stripEjsTags(sec?.heading || "");
+                const body = stripEjsTags(sec?.text || "");
+                if (head && body) return `## ${head}\n${body}`;
+                if (head) return `## ${head}`;
+                return body;
+              })
+              .filter(Boolean)
+              .join("\n\n");
+          }
+          if (!readableBody) {
+            readableBody = stripEjsTags(src?.content || src?.text || "");
+          }
           data = {
-            formal_markdown: String(src?.content || src?.text || ""),
+            reading_markdown: readableBody,
+            formal_markdown: readableBody,
             edit_version: n.label || "酒馆原件",
             reason: "酒馆只读原件",
             isTavern: true,
           };
         } else {
+          const cleanFallback = stripEjsTags(n.summary || n.reason || "");
           data = {
-            formal_markdown: String(n.summary || n.reason || ""),
+            reading_markdown: cleanFallback,
+            formal_markdown: cleanFallback,
             edit_version: n.label || "历史节点",
             reason: String(n.reason || n.summary || ""),
           };
@@ -1255,7 +1299,7 @@
         bodyHtml = `<p class="ld-empty">${e(errMsg)}</p>`;
       } else if (snap) {
         const metaSummaryHtml = summarizeSnapshotCombatAndEvent(snap);
-        const rawText = String(snap.formal_markdown || "").trim();
+        const rawText = stripEjsTags(snap.reading_markdown || snap.formal_markdown || "");
         bodyHtml = `${metaSummaryHtml}
           <div class="ld-snap-prose-wrap">
             <div class="ld-snap-prose-head">
@@ -1354,7 +1398,9 @@
         const titleText = isTavernNode(n)
           ? ([...new Set([n.name, cleanLabel].filter(Boolean))].join(" · ") || "酒馆原件")
           : `${cleanLabel || n.name || "版本"}${n.name && n.name !== displayName ? ` · ${n.name}` : ""}`;
-        const summaryLine = meta.reason || "";
+        const summaryLine = bm.isParallelBranch
+          ? [meta.edgeHint, meta.reason].filter(Boolean).join(" · ")
+          : (meta.reason || "");
         return `<li class="ld-compact-node" data-node-item="${e(n.id)}" data-current="${meta.isCurrent ? "true" : "false"}" data-picked="${isPicked ? "true" : "false"}" data-selected="${isPicked ? "true" : "false"}" data-kind="${e(n.kind || "")}" data-indent="${bm.indentLevel}" data-branch-tone="${e(bm.branchTone)}" data-branch-slot="${bm.branchSlot}">
           <span class="ld-compact-rail-dot" data-tier="${e(n.lifeTier)}" aria-hidden="true"></span>
           <div class="ld-compact-card">
@@ -1636,7 +1682,7 @@
         const snap = snapshotCache.get(picked.id);
         if (snap) {
           const proseHost = treeSlot.querySelector("[data-evo-snap-prose]");
-          const rawText = String(snap.formal_markdown || "").trim();
+          const rawText = stripEjsTags(snap.reading_markdown || snap.formal_markdown || "");
           if (proseHost && rawText) renderMarkdownInto(proseHost, rawText);
         } else if (loadingSnapshotId !== picked.id && !snapshotErrorById.has(picked.id)) {
           loadNodeSnapshot(picked);

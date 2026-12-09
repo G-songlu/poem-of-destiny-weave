@@ -144,7 +144,7 @@ def _normalize_direction_versions(direction: dict[str, Any]) -> str | None:
     """向下兼容旧线性历史：为缺少 parent_version_id / active_version_id 的记录平滑补齐。"""
     versions = direction.get("versions")
     if not isinstance(versions, list) or not versions:
-        direction.setdefault("active_version_id", None)
+        direction["active_version_id"] = None
         direction["version_parents"] = {}
         return None
     valid_ids: list[str] = []
@@ -226,7 +226,7 @@ def dossier_edit_version(dossier: dict) -> str:
     versions = dossier.get("versions") or []
     labels = dossier_version_labels(dossier)
     if not versions or not labels:
-        return "v1.0"
+        return str(dossier.get("edit_version") or "").strip() or "v0.0"
     active_vid = active_dossier_version_id(dossier)
     if active_vid:
         for item, label in zip(versions, labels):
@@ -235,10 +235,19 @@ def dossier_edit_version(dossier: dict) -> str:
     return labels[-1]
 
 
-def _record_version(dossier: dict[str, Any], reason: str, *, confirmed_by_user: bool = True) -> None:
+def _record_version(
+    dossier: dict[str, Any],
+    reason: str,
+    *,
+    confirmed_by_user: bool = True,
+    parent_version_id: str | None = None,
+) -> None:
     versions = dossier.setdefault("versions", [])
     _normalize_direction_versions(dossier)
-    parent_vid = active_dossier_version_id(dossier) if versions else None
+    if parent_version_id is not None:
+        parent_vid = str(parent_version_id).strip() or None
+    else:
+        parent_vid = active_dossier_version_id(dossier) if versions else None
     next_label = _next_dossier_edit_version(dossier)
     snap = {
         "version_id": _new_id("ver"),
@@ -260,6 +269,7 @@ def _record_version(dossier: dict[str, Any], reason: str, *, confirmed_by_user: 
     if len(versions) > 40:
         dossier["versions"] = versions[-40:]
     dossier["active_version_id"] = snap["version_id"]
+    dossier.pop("edit_version", None)
     _normalize_direction_versions(dossier)
 
 

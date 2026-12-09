@@ -51,7 +51,6 @@
         ${mode === "pin" ? `<p class="bench-note">${esc(row.mechanismNote || "尚未填写核心机制摘要。")}</p>
           <div class="bench-actions">${action("edit",id,"编辑机制摘要","pencil")}${action("unpin",id,"取消钉选","close")}</div>` :
           pinned ? '<span class="bench-already">已钉选</span>' : action("pin",id,"钉选为体系参照","crest")}`}
-      ${built ? "" : action("run",id,"跑一次同阶对标","battle")}
       </article>`;
   }
 
@@ -68,26 +67,12 @@
     const content = root.querySelector("[data-bench-content]");
     const status = root.querySelector('[role="status"]');
     let reports = [], pins = [], builtins = [], candidates = [];
-    let lastRun = null, tierVisit = 0;
     let recommended = new Set(), rows = new Map(), pendingLoad;
     let tier = Number(route.get("tier"));
     if (!Number.isInteger(tier) || tier < 1 || tier > 6) tier = 5;
     let filter = "all", originalFirst = true, query = "";
     const forTier = row => Number(row.tier) === tier;
     const pinIds = () => new Set(pins.map(rowId));
-    function showLastRun() {
-      if (!lastRun || lastRun.tier !== tier) return;
-      const bench = lastRun.benchmark;
-      const observed = bench.results.find(row => row.group !== "baseline");
-      const observation = bench.alerts?.[0]?.message || (observed
-        ? `对阵${observed.opponentName}，${observed.form || "常态"}的胜率为 ${percent(observed.metrics.winRate)}。` : "");
-      status.innerHTML = `<section class="bench-run-summary"><div>
-        <small>${icon("check", 14)}同阶对标完成</small>
-        <h2>${esc(bench.subject.name)} <span>第 ${esc(bench.tier)} 阶</span></h2>
-        <p>${esc(bench.archetypeLabel)} · 每组 ${esc(bench.samples)} 局</p>
-        ${observation ? `<p class="bench-observation">${esc(observation)}</p>` : ""}
-        </div><a class="studio-action" href="/?view=report&amp;sheet=${encodeURIComponent(lastRun.reportKey)}">${icon("book", 16)}打开本次对标战报</a></section>`;
-    }
     function showCandidates() {
       const occupied = pinIds();
       const needle = query.trim().toLowerCase();
@@ -141,7 +126,7 @@
         <section class="bench-section bench-recent"><h2>本阶近期对标战报</h2>${recent.length ?
           recent.map(item => `<a class="studio-action" href="/?view=report&amp;sheet=${encodeURIComponent(item.reportKey)}">${icon("book")}${esc(item.title)}</a>`).join("") :
           empty("本阶暂无对标战报。")}</section>
-        <p class="bench-colophon">选一位本机角色即可对标。如需加入专属机制，可在聊天里与助手商定。结果会自动收录进「战报展板」。</p>`;
+        <p class="bench-colophon">可在此查看 1–6 阶试金石完整面板并钉选本机体系参照。需要同阶对抗或专属机制验证时，直接在聊天里让助手按这里的 1–6 阶完整面板做 100% 满机制推演，战报会收录进「战报展板」。</p>`;
       showPins();
       showCandidates();
     }
@@ -169,7 +154,6 @@
         const search = content.querySelector("input[type=search]");
         const caret = search && search === document.activeElement && [search.selectionStart, search.selectionEnd];
         renderTier();
-        showLastRun();
         if (caret) {
           const next = content.querySelector("input[type=search]");
           next.focus({preventScroll:true});
@@ -235,7 +219,6 @@
       const button = event.target.closest("button");
       if (!button) return;
       if (button.dataset.benchTier) {
-        tierVisit++; lastRun = null;
         tier = Number(button.dataset.benchTier);
         query = ""; filter = "all"; status.textContent = "";
         const url = new URL(location.href); url.searchParams.set("tier",String(tier)); history.replaceState(history.state,"",url);
@@ -245,25 +228,6 @@
       if (button.dataset.benchFilter) { filter = button.dataset.benchFilter; showCandidates(); return; }
       const choice = button.dataset.benchAction, row = rows.get(button.dataset.ref);
       if (!row) return;
-      if (choice === "run") {
-        if (root.dataset.running) return;
-        root.dataset.running = "true";
-        const activeTier = tier, visit = tierVisit;
-        lastRun = null;
-        status.textContent = `正在为「${row.name}」运行同阶对标……`;
-        button.disabled = true;
-        try {
-          const run = () => request("benchmark/run", {body: {sourceRef: rowId(row), tier: activeTier}});
-          const result = await (window.StudioSync ? StudioSync.withWrite(["showcase"], run) : run());
-          if (visit === tierVisit) {
-            lastRun = {tier:activeTier, reportKey:result.reportKey, benchmark:result.benchmark};
-            await loadTier();
-            showLastRun();
-          }
-        } catch (error) { if (visit === tierVisit) status.textContent = error.message; }
-        finally { delete root.dataset.running; button.disabled = false; }
-        return;
-      }
       if (choice !== "unpin") { openDialog(row,button,choice !== "detail"); return; }
       button.disabled = true;
       const activeLoad = pendingLoad;

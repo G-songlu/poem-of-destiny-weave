@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 from pathlib import Path
+import random
 
 from src.simulation.battle_report import _count, _items, _object
 from src.simulation.battle_simulation import RESOURCE_METRICS, report_metric
@@ -10,10 +11,7 @@ from src.core.safety import sha256_bytes
 from src.domain.studio_showcase import read_page, recent_report_sheets
 
 
-TACTICS_ACTIONS = ("tactics_actors", "tactics_actor", "simulate", "rerun", "tactics_reports", "tactics_trace")
-_RERUN_MEMBER = {"id", "sourceRef", "source_ref", "dossierId", "dossier_id", "branchId", "branch_id",
-                 "form", "versionId", "position", "x", "y", "facing", "ambush"}
-_RERUN_FIELDS = {"title", "games", "seed", "strategies", "question", "metric", "mechanism", "adjudications", "coordMode", "terrain"}
+TACTICS_ACTIONS = ("tactics_actors", "tactics_actor", "tactics_reports", "tactics_trace", "roll_dice")
 _EXPECTED_ACTOR_FORMATS = (
     "可用字段与格式：顶层 dossierId（可配 branchId）或 sourceRef，或在 data 中传 sourceRef："
     "dossier:<dossierId>:main（也可直接传裸 dos_xxx）、或世界书引用（如 primary_dlc:uid:<n> / official_worldbook:uid:<n>）。"
@@ -38,35 +36,6 @@ def _normalize_tactics_ref(raw_ref: object, *, branch_id: str = "main") -> str:
             return f"dossier:{parts[1].strip()}:{branch}"
         return text
     return text
-
-
-def _extract_top_fallback_ref(args: dict, data: dict) -> str:
-    branch = str(data.get("branchId") or data.get("branch_id") or args.get("branchId") or "main").strip() or "main"
-    for candidate in (args.get("sourceRef"), args.get("dossierId")):
-        if isinstance(candidate, str) and candidate.strip():
-            return _normalize_tactics_ref(candidate, branch_id=branch)
-    return ""
-
-
-def _normalize_member_ref(member: dict, *, fallback_ref: str = "", default_branch: str = "main") -> dict:
-    out = dict(member)
-    branch = str(out.pop("branchId", None) or out.pop("branch_id", None) or default_branch or "main").strip() or "main"
-    raw = (
-        out.get("sourceRef")
-        if out.get("sourceRef") is not None
-        else (
-            out.pop("source_ref", None)
-            or out.pop("dossierId", None)
-            or out.pop("dossier_id", None)
-            or fallback_ref
-        )
-    )
-    out.pop("source_ref", None)
-    out.pop("dossierId", None)
-    out.pop("dossier_id", None)
-    if isinstance(raw, str) and raw.strip():
-        out["sourceRef"] = _normalize_tactics_ref(raw, branch_id=branch)
-    return out
 
 
 def _diagnose_missing_tactics_actor(service, ref: str) -> str:
@@ -233,49 +202,6 @@ def report_description(data, simulation, baseline, *, previous=None, differences
     return result
 
 
-def _build_rerun(service, key, data):
-    old = read_page("report", key, service.showcase_cache)["value"]
-    base = old.get("replayRecipe")
-    if not isinstance(base, dict):
-        raise ValueError("旧战报缺少原始阵容或战术表。可以回看记录，重新推演须明确提供来源和配置。")
-    recipe = deepcopy(base)
-    changes = _object(data.get("changes", {}), "再跑条件")
-    if changes.keys() - _RERUN_FIELDS or data.keys() - {"changes", "replacements"}:
-        raise ValueError("请只提交明确要求改动的条件和参战版本。")
-    reasons = [{"field": name, "before": base.get(name), "after": value} for name, value in changes.items()
-               if base.get(name) != value]
-    recipe.update(changes)
-    replacements = {}
-    for member in _items(data.get("replacements", []), "本次替换的参战者", 0, 8):
-        change = _object(member, "替换项")
-        identity = exact_text(change.get("id"), "要替换的参战者", 80)
-        if identity in replacements or change.keys() - _RERUN_MEMBER or len(change) == 1:
-            raise ValueError("每个参战者只填一次替换，至少明确变更一项。")
-        replacements[identity] = _normalize_member_ref(change)
-    old_facts = {row["id"]: row.get("provenance", {}) for row in old["simulation"]["participants"]}
-    remaining = set(replacements)
-    for party in recipe["teams"].values():
-        for member in party:
-            identity = member["id"]
-            if identity in replacements:
-                remaining.remove(identity)
-                change = replacements[identity]
-                before = {k: v for k, v in member.items() if k != "id"}
-                if "sourceRef" in change:
-                    member.pop("versionId", None)
-                elif "versionId" not in change and (version := old_facts.get(identity, {}).get("versionId")):
-                    member["versionId"] = version
-                member.update(change)
-                after = {k: v for k, v in member.items() if k != "id"}
-                if before != after:
-                    reasons.append({"field": identity, "before": before, "after": after})
-            elif version := old_facts.get(identity, {}).get("versionId"):
-                member["versionId"] = version
-    if remaining:
-        raise ValueError("要替换的 ID 不在原战报阵容里。")
-    return recipe, old, replacements, reasons
-
-
 def _tool_summary(service, key, report):
     simulation = report["simulation"]
     fact = report.get("comparison", {})
@@ -311,8 +237,82 @@ def _tool_summary(service, key, report):
             "unmatchedSkillMentions": glossary_meta["unmatchedSkillMentions"]}
 
 
+def _validate_dice_int(value, label: str, minimum: int, maximum: int) -> int:
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise ValueError(f"{label}须为 {minimum} 到 {maximum} 之间的整数。")
+    return value
+
+
+def _roll_dice_group(spec: dict, rng) -> dict:
+    count = _validate_dice_int(spec["count"], "骰数 count", 1, 200) if "count" in spec else 1
+    sides = _validate_dice_int(spec["sides"], "骰面 sides", 2, 1000) if "sides" in spec else 20
+    modifier = _validate_dice_int(spec["modifier"], "修正值 modifier", -100000, 100000) if "modifier" in spec else 0
+    label_val = spec.get("label")
+    clean_label = ""
+    if label_val is not None:
+        if not isinstance(label_val, str):
+            raise ValueError("掷骰标签 label 须为字符串。")
+        clean_label = label_val.strip()
+        if len(clean_label) > 120:
+            raise ValueError("掷骰标签 label 最多 120 字。")
+    rolls = [rng.randint(1, sides) for _ in range(count)]
+    subtotal = sum(rolls)
+    total = subtotal + modifier
+    notation = f"{count}d{sides}{modifier:+d}" if modifier else f"{count}d{sides}"
+    result = {
+        "notation": notation,
+        "count": count,
+        "sides": sides,
+        "modifier": modifier,
+        "rolls": rolls,
+        "subtotal": subtotal,
+        "total": total,
+        "min": min(rolls),
+        "max": max(rolls),
+    }
+    if clean_label:
+        result["label"] = clean_label
+    return result
+
+
+def _roll_dice(data: dict) -> dict:
+    seed = data.get("seed")
+    if seed is not None and type(seed) is not int:
+        raise ValueError("随机种子 seed 须为整数。")
+    rng = random.Random(seed) if seed is not None else random.SystemRandom()
+    if "rolls" in data:
+        groups = data["rolls"]
+        if type(groups) is not list or not 1 <= len(groups) <= 50:
+            raise ValueError("批量掷骰 rolls 须为 1 到 50 组的非空列表。")
+        results = []
+        for item in groups:
+            if type(item) is not dict:
+                raise ValueError("批量掷骰每一组须为对象。")
+            results.append(_roll_dice_group(item, rng))
+        return {
+            "action": "roll_dice",
+            "results": results,
+            "grandTotal": sum(item["total"] for item in results),
+            "seed": seed,
+        }
+    group = _roll_dice_group(data, rng)
+    return {"action": "roll_dice", **group, "seed": seed}
+
+
 def handle_tactics(service, args):
     action = args["action"]
+    if action == "roll_dice":
+        raw_data = args.get("data")
+        if raw_data is not None and type(raw_data) is not dict:
+            raise ValueError("请填写掷骰选项。")
+        return _roll_dice(raw_data if isinstance(raw_data, dict) else {})
+    if action in {"simulate", "rerun"}:
+        raise ValueError(
+            "残缺正则自动对战（simulate / rerun）已停用："
+            '请改用「助手通读全部中文设定 100% 满机制酒馆推演（需要精确骰点调用 md_battle_report(action="roll_dice")）'
+            ' + md_open_page(battleReport=...)」，'
+            '或「在助手当前自己的沙箱工作区编写零依赖标准库 Python 脚本完整实现机制 + md_open_page(battleReport=...)」。'
+        )
     data = _object(args.get("data", {}), "演练选项")
     key = args.get("reportId")
     if action == "tactics_actors":
@@ -379,58 +379,7 @@ def handle_tactics(service, args):
                 "before": {"states": before["states"], "positions": before.get("positions", [])},
                 "round": case["rounds"][number - 1], "mechanism": (report.get("comparison") or {}).get("mechanism"),
                 "viewURL": view_url(port=service.port, view="report", sheet=key, case=case["id"], round=number)}
-
-    old = None
-    replacements = {}
-    differences = []
-    if action == "rerun":
-        key = exact_text(key, "上一份战报编号", 64)
-        recipe, old, replacements, differences = _build_rerun(service, key, data)
-    else:
-        if data.keys() - _RERUN_FIELDS - {"teams", "focusId"}:
-            raise ValueError("请只提供演练的阵容、条件和策略。")
-        recipe = deepcopy(data)
-        top_ref = _extract_top_fallback_ref(args, data)
-        top_branch = str(args.get("branchId") or "main").strip() or "main"
-        teams = recipe.get("teams")
-        if not isinstance(teams, dict) or not teams:
-            raise ValueError(
-                '请填写双方阵容 data.teams（期望格式：{"ally": [{"sourceRef": "dossier:<dossierId>:main"}], '
-                '"enemy": [{"sourceRef": "primary_dlc:uid:<n>"}]}；也支持顶层 dossierId / sourceRef，'
-                '或先调用 action="tactics_actors" 查看可用角色）。'
-            )
-        if isinstance(teams, dict):
-            for side_name, members in teams.items():
-                if not isinstance(members, list):
-                    continue
-                normalized_members = []
-                for idx, member in enumerate(members):
-                    if isinstance(member, dict):
-                        fb = top_ref if (side_name == "ally" and idx == 0 and len(members) == 1) else ""
-                        normalized_members.append(_normalize_member_ref(member, fallback_ref=fb, default_branch=top_branch))
-                    else:
-                        normalized_members.append(member)
-                teams[side_name] = normalized_members
-    try:
-        result = service.tactics_simulate({"saveToCabinet": True, **recipe}, prior_report=old,
-                                          replaced={identity for identity, member in replacements.items()
-                                                    if member.keys() & {"sourceRef", "versionId"}},
-                                          previous_key=key if old else None, differences=differences,
-                                          retain_recipe=True)
-    except FileNotFoundError as exc:
-        if "没有找到具备战斗数据的角色" in str(exc) and isinstance(recipe.get("teams"), dict):
-            available = set(service._tactics_sources(include_saved=True).keys()) if hasattr(service, "_tactics_sources") else set()
-            for members in recipe["teams"].values():
-                if not isinstance(members, list):
-                    continue
-                for member in members:
-                    if not isinstance(member, dict) or member.get("versionId"):
-                        continue
-                    mref = str(member.get("sourceRef") or "").strip()
-                    if mref and mref not in available:
-                        raise FileNotFoundError(_diagnose_missing_tactics_actor(service, mref)) from exc
-        raise
-    return _tool_summary(service, result["reportKey"], result["report"])
+    raise ValueError("不支持的战报演练操作。")
 
 
 def open_tactics_report(service, args):

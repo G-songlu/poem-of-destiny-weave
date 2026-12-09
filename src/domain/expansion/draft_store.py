@@ -352,6 +352,7 @@ def _save_draft(
     change_summary: str | None = None,
     health_evaluator: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
     health_summary: dict[str, Any] | None = None,
+    amend: bool = False,
 ) -> dict[str, Any]:
     name = body.get("name")
     raw_entries, groups, mapping = body.get("entries", []), body.get("groups", []), body.get("entryGroups", {})
@@ -380,6 +381,8 @@ def _save_draft(
         history: list[dict[str, Any]] = []
         revision = 1
         parent_revision: int | None = None
+        amended_idx: int | None = None
+        amended_parent_snap: dict[str, Any] | None = None
         if draft_id is not None:
             previous = _read_draft(folder, draft_id)
             history = _normalize_history_lineage(_read_history_records(folder, draft_id))
@@ -387,9 +390,26 @@ def _save_draft(
             prev_active = _effective_active_revision(previous, history)
             if body.get("revision") not in {prev_rev, prev_active}:
                 raise ValueError("这份草案已有更新，请重新打开，或另存为新草案。")
-            max_rev = max([prev_rev, prev_active, *(int(s["revision"]) for s in history)])
-            revision = max_rev + 1
-            parent_revision = prev_active if prev_active >= 1 else (prev_rev if prev_rev >= 1 else None)
+            if amend:
+                target_idx = next(
+                    (idx for idx, s in enumerate(history) if int(s.get("revision") or 0) == prev_active),
+                    None,
+                )
+                if target_idx is not None:
+                    amended_idx = target_idx
+                    target_snap = history[target_idx]
+                    revision = int(target_snap["revision"])
+                    raw_p = target_snap.get("parent_revision")
+                    parent_revision = raw_p if (type(raw_p) is int and raw_p >= 1) else None
+                    if parent_revision is not None:
+                        amended_parent_snap = next(
+                            (s for s in history if int(s.get("revision") or 0) == parent_revision),
+                            None,
+                        )
+            if amended_idx is None:
+                max_rev = max([prev_rev, prev_active, *(int(s["revision"]) for s in history)])
+                revision = max_rev + 1
+                parent_revision = prev_active if prev_active >= 1 else (prev_rev if prev_rev >= 1 else None)
         else:
             draft_id = uuid4().hex
 
@@ -408,10 +428,26 @@ def _save_draft(
             updatedAt=saved_at,
         )
 
-        prev_entries = previous.get("entries") if previous else []
+        if amended_idx is not None:
+            if amended_parent_snap is not None:
+                prev_entries = amended_parent_snap.get("entries") or []
+                summary_prev = {
+                    **(amended_parent_snap.get("meta") if isinstance(amended_parent_snap.get("meta"), dict) else {}),
+                    "entries": prev_entries,
+                }
+            elif parent_revision is None:
+                prev_entries = []
+                summary_prev = None
+            else:
+                prev_entries = previous.get("entries") if previous else []
+                summary_prev = previous
+        else:
+            prev_entries = previous.get("entries") if previous else []
+            summary_prev = previous
+
         changed_uids, added_uids, removed_uids, change_items = _compute_entry_changes(prev_entries, draft["entries"])
         summary_text = _auto_change_summary(
-            previous=previous,
+            previous=summary_prev,
             new_draft=draft,
             added_uids=added_uids,
             removed_uids=removed_uids,
@@ -438,22 +474,8 @@ def _save_draft(
             draft["healthSummary"] = body.get("healthSummary")
 
         # 维护包级轻量版本快照历史（存于 _history/<draft_id>.json，不污染 expansion_files）
-        if previous is not None and not history:
-            prev_base_rev = int(previous["revision"])
-            history.append(
-                _make_snapshot(
-                    previous,
-                    saved_at=str(previous.get("updatedAt") or saved_at),
-                    summary="基线版本",
-                    changed_uids=[],
-                    added_uids=[],
-                    removed_uids=[],
-                    parent_revision=(prev_base_rev - 1) if prev_base_rev > 1 else None,
-                )
-            )
-        history = [snap for snap in history if snap.get("revision") != revision]
-        history.append(
-            _make_snapshot(
+        if amended_idx is not None:
+            history[amended_idx] = _make_snapshot(
                 draft,
                 saved_at=saved_at,
                 summary=summary_text,
@@ -462,7 +484,32 @@ def _save_draft(
                 removed_uids=removed_uids,
                 parent_revision=parent_revision,
             )
-        )
+        else:
+            if previous is not None and not history:
+                prev_base_rev = int(previous["revision"])
+                history.append(
+                    _make_snapshot(
+                        previous,
+                        saved_at=str(previous.get("updatedAt") or saved_at),
+                        summary="基线版本",
+                        changed_uids=[],
+                        added_uids=[],
+                        removed_uids=[],
+                        parent_revision=(prev_base_rev - 1) if prev_base_rev > 1 else None,
+                    )
+                )
+            history = [snap for snap in history if snap.get("revision") != revision]
+            history.append(
+                _make_snapshot(
+                    draft,
+                    saved_at=saved_at,
+                    summary=summary_text,
+                    changed_uids=changed_uids,
+                    added_uids=added_uids,
+                    removed_uids=removed_uids,
+                    parent_revision=parent_revision,
+                )
+            )
         _write_history_records(folder, draft_id, history)
 
         _atomic_write(

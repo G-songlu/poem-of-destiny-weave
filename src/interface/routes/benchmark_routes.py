@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from src.domain.dossier.dossier_workflow import view_url
 from src.domain.studio_showcase import showcase_sheets
 from src.simulation.tier_benchmark import (
-    pin_reference, roster_payload, run_tier_benchmark, save_benchmark_report, unpin_reference,
+    pin_reference, roster_payload, unpin_reference,
 )
 
 
@@ -53,8 +53,13 @@ def tier_benchmark_action(service, args, *, custom_hooks=None):
     if action == "unpin":
         return unpin_reference(service, args)
     if action == "run":
-        report = run_tier_benchmark(service, args, custom_hooks=custom_hooks)
-        return {**save_benchmark_report(service, report), "benchmark": report["benchmark"]}
+        raise ValueError(
+            "残缺正则自动对标（benchmark run）已停用：试金石图鉴现保留 1–6 阶只读面板参照与钉选库。"
+            "请改用助手通读双方全部设定进行的 100% 满机制酒馆推演"
+            '（需要精确骰点调用 md_battle_report(action="roll_dice")），'
+            "或在助手当前工作区编写零依赖标准库 Python 脚本完整实现机制，"
+            "再通过 md_open_page(battleReport=...) 展示战报。"
+        )
     raise FileNotFoundError("未找到这项对标操作。")
 
 

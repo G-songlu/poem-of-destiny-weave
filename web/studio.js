@@ -1498,14 +1498,22 @@ function createCharacterShellSpec(target, { focusMode = false, initialTab = null
     if (state.isDossier) {
       const dossier = state.dossier;
       const attachDossierBranchBar = hostEl => {
-        const branches = Array.isArray(dossier?.branches) ? dossier.branches : [];
+        const rawList = Array.isArray(dossier?.branches) && dossier.branches.length
+          ? dossier.branches
+          : (Array.isArray(dossier?.directions) ? dossier.directions : []);
+        const branches = rawList
+          .filter(b => b && typeof b === "object")
+          .map(b => ({
+            id: b.id ?? b.branch_id ?? b.branchId ?? "main",
+            name: b.name ?? b.branch_name ?? b.branchName ?? "",
+          }));
         if (branches.length <= 1 || !hostEl) return;
         const bar = document.createElement("nav");
         bar.className = "edition-branch-bar";
         bar.setAttribute("aria-label", "切换分支");
         bar.innerHTML = `<span class="edition-branch-bar-label">分支</span>${branches.map(b => {
           const active = String(b.id) === String(state.branchId);
-          return `<button type="button" class="studio-action edition-branch-pill${active ? " is-active" : ""}" data-switch-branch="${esc(b.id)}" aria-pressed="${active ? "true" : "false"}">${esc(b.name || (b.id === "main" ? "主线" : b.id))}</button>`;
+          return `<button type="button" class="studio-action edition-branch-pill${active ? " studio-action--primary is-active" : ""}" data-switch-branch="${esc(b.id)}" aria-pressed="${active ? "true" : "false"}">${esc(b.name || (b.id === "main" ? "主线" : b.id))}</button>`;
         }).join("")}`;
         bar.addEventListener("click", ev => {
           const btn = ev.target.closest("[data-switch-branch]");

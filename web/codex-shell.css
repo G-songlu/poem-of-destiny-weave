@@ -682,6 +682,12 @@ body.codex-sheet-open {
 .codex-sheet-body {
   padding: 16px clamp(16px, 2.4vw, 26px) 32px;
   min-width: 0;
+  max-inline-size: 100%;
+}
+
+.codex-sheet-body > * {
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 
 /* 宽小窗内部柔和层次：消除生硬方框套娃，用柔和弧度与极淡细线过渡 */

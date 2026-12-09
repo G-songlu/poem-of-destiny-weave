@@ -702,17 +702,31 @@ def register_milestone(service, body):
     return {"node": _snapshot_node(ident, {**owner, "name": name}, plan, {}, title, summary)}
 
 
-def _branch_parent(direction, parent, branch, did):
-    versions = parent.get("versions") or []
-    explicit_parent_vid = direction.get("parent_version_id") or (
-        (direction.get("versions") or [{}])[0].get("parent_version_id")
-    )
-    if explicit_parent_vid and any(v.get("version_id") == explicit_parent_vid for v in versions if isinstance(v, dict)):
-        return _local_id(did, branch, explicit_parent_vid)
-    # Older branches record their creation timestamp and parent direction, but no parent version ID.
-    if dossier_version_labels(direction)[0] != "v1.0":
+def _branch_parent(direction, parent, branch, did, *, directions=None):
+    dir_versions = direction.get("versions") or []
+    if not dir_versions:
         return None
-    when = direction["versions"][0].get("created_at")
+    explicit_parent_vid = (
+        direction.get("parent_version_id")
+        or direction.get("base_version_id")
+        or (dir_versions[0].get("parent_version_id") if isinstance(dir_versions[0], dict) else None)
+    )
+    if explicit_parent_vid:
+        search_items = directions.items() if isinstance(directions, dict) else ((branch, parent),)
+        for b_id, b_dir in search_items:
+            if not isinstance(b_dir, dict):
+                continue
+            if any(
+                isinstance(v, dict) and v.get("version_id") == explicit_parent_vid
+                for v in (b_dir.get("versions") or [])
+            ):
+                return _local_id(did, b_id, explicit_parent_vid)
+    # Older branches record their creation timestamp and parent direction, but no parent version ID.
+    versions = (parent or {}).get("versions") or []
+    labels = dossier_version_labels(direction)
+    if not labels or labels[0] != "v1.0":
+        return None
+    when = dir_versions[0].get("created_at") if isinstance(dir_versions[0], dict) else None
     eligible = [v for v in versions if when and v.get("created_at") and v["created_at"] <= when]
     if not eligible:
         return None
@@ -907,7 +921,9 @@ def lineage_tree(service, first=None):
         selected_dossiers = [d for d in all_dossiers if d["dossier_id"] in family_owners]
 
     pending_origin_edges: list[tuple[str, str, str | None]] = []
+    pending_branch_origin_edges: list[tuple[str, str, str | None, str | None]] = []
     pending_installed_edges: list[tuple[str, str, str, bool]] = []
+    empty_main_refs: list[str] = []
     for dossier in selected_dossiers:
         did = dossier["dossier_id"]
         directions = _directions(dossier)
@@ -946,15 +962,53 @@ def lineage_tree(service, first=None):
                     orig_ref = dossier["origin_source_ref"].strip()
                     pending_origin_edges.append(("tavern:" + orig_ref, first_id, orig_ref))
             else:
-                parent = direction.get("parent_branch_id") or "main"
-                if parent in directions:
-                    ancestor = _branch_parent(direction, directions[parent], parent, did)
+                branch_pvid = str(
+                    direction.get("parent_version_id")
+                    or direction.get("base_version_id")
+                    or (versions[0].get("parent_version_id") if isinstance(versions[0], dict) else "")
+                    or ""
+                ).strip()
+                if branch_pvid in {"__origin__", "origin", "root"}:
+                    origin_meta = dossier.get("lineage_origin") if isinstance(dossier.get("lineage_origin"), dict) else None
+                    raw_from = None
+                    raw_ref = None
+                    if origin_meta:
+                        raw_from = _origin_id(origin_meta)
+                        raw_ref = origin_meta.get("source_ref")
+                    elif isinstance(dossier.get("origin_source_ref"), str) and dossier["origin_source_ref"].strip():
+                        raw_ref = dossier["origin_source_ref"].strip()
+                        raw_from = "tavern:" + raw_ref
+                    elif bref := (_binding_source_ref(dossier) or _binding_source_ref(direction)):
+                        raw_ref = bref
+                        raw_from = "tavern:" + bref
+                    elif dossier_anchors:
+                        raw_from = next(iter(dossier_anchors))
+                        raw_ref = dossier_anchors[raw_from].get("sourceRef")
+                    if raw_from:
+                        pending_branch_origin_edges.append((
+                            raw_from,
+                            first_id,
+                            raw_ref,
+                            str(direction.get("branch_name") or branch),
+                        ))
+                else:
+                    parent = direction.get("parent_branch_id") or "main"
+                    ancestor = _branch_parent(direction, directions.get(parent) or {}, parent, did, directions=directions)
                     if ancestor:
-                        edges.append({"from": ancestor, "to": first_id, "kind": "branch"})
+                        branch_edge = {"from": ancestor, "to": first_id, "kind": "branch"}
+                        if direction.get("branch_name"):
+                            branch_edge["branchName"] = direction["branch_name"]
+                        edges.append(branch_edge)
 
         # 处理 tavern_binding 与唯一名转正的现装节点连接
         has_explicit_origin = bool(dossier.get("lineage_origin") or dossier.get("origin_source_ref"))
-        _, bindings, _ = dossier_refs_map[did]
+        origin_ref_ext, bindings, _ = dossier_refs_map[did]
+        if not main_first_id:
+            if origin_ref_ext:
+                empty_main_refs.append(origin_ref_ext)
+            for _, bref in bindings:
+                if bref:
+                    empty_main_refs.append(bref)
         first_reason = str(((dossier.get("versions") or [{}])[0]).get("reason") or "")
         looks_opened_from_tavern = (
             not has_explicit_origin
@@ -1039,7 +1093,11 @@ def lineage_tree(service, first=None):
     fallback_refs: list[str] = []
     if target_ref:
         fallback_refs.append(target_ref)
+    fallback_refs.extend(empty_main_refs)
     for _, _, raw_ref in pending_origin_edges:
+        if raw_ref:
+            fallback_refs.append(raw_ref)
+    for _, _, raw_ref, _ in pending_branch_origin_edges:
         if raw_ref:
             fallback_refs.append(raw_ref)
     for _, _, bref, _ in pending_installed_edges:
@@ -1106,6 +1164,13 @@ def lineage_tree(service, first=None):
         edges.append({"from": resolved_from, "to": to_id, "kind": "fork"})
         fork_roots_for_target.setdefault(to_id, set()).add(resolved_from)
 
+    for raw_from, to_id, raw_ref, bname in pending_branch_origin_edges:
+        resolved_from = _resolve_tavern_endpoint(raw_from, raw_ref)
+        branch_edge = {"from": resolved_from, "to": to_id, "kind": "branch"}
+        if bname:
+            branch_edge["branchName"] = bname
+        edges.append(branch_edge)
+
     for first_id, last_id, bref, open_from_tavern in pending_installed_edges:
         canon = _canonical_source_ref(bref)
         installed_id = current_tavern_by_canon.get(canon) or any_tavern_by_canon.get(canon)
@@ -1129,6 +1194,8 @@ def lineage_tree(service, first=None):
         by_vid = {n["versionId"]: n for n in track if n.get("versionId")}
         for idx, curr in enumerate(track):
             pvid = curr.get("parentVersionId")
+            if pvid in {"__origin__", "origin", "root"}:
+                continue
             if pvid and pvid in by_vid and pvid != curr.get("versionId"):
                 edges.append({"from": by_vid[pvid]["id"], "to": curr["id"], "kind": "version"})
             elif idx > 0:
@@ -1733,14 +1800,14 @@ def _split_evolution_sections(name: str, text: str) -> list[tuple[str, str]]:
     if not isinstance(text, str) or not text.strip():
         return []
     if "<%" in text:
-        from src.domain.entry_reader import reading_view
+        from src.domain.entry_reader import readable_preview_markdown, reading_view, strip_ejs_for_preview
 
         try:
             view = reading_view(name or "角色", text)
             extracted: list[tuple[str, str]] = []
             for sec in view.get("sections") or []:
-                heading = str(sec.get("heading") or "").strip() or "基本信息"
-                body = str(sec.get("text") or "").strip("\r\n")
+                heading = strip_ejs_for_preview(str(sec.get("heading") or "")).strip() or "基本信息"
+                body = strip_ejs_for_preview(str(sec.get("text") or "")).strip("\r\n")
                 if body or heading:
                     extracted.append((heading, body))
             deduped = _dedupe_sections(extracted)
@@ -1748,7 +1815,15 @@ def _split_evolution_sections(name: str, text: str) -> list[tuple[str, str]]:
                 return deduped
         except Exception:
             pass
-        return [("原始条目正文", text.strip("\r\n"))]
+        cleaned = readable_preview_markdown(name or "角色", text).strip("\r\n")
+        if not cleaned:
+            return []
+        if "<%" not in cleaned and "%>" not in cleaned:
+            parsed_sections = _split_evolution_sections(name, cleaned)
+            if parsed_sections:
+                return parsed_sections
+        fallback_clean = strip_ejs_for_preview(cleaned).strip("\r\n")
+        return [("设定正文", fallback_clean)] if fallback_clean else []
 
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     sections: list[tuple[str, str]] = []
