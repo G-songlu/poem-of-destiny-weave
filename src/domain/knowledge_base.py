@@ -23,7 +23,7 @@ from src.protocol.workshop_identity import VERIFIED, book_identities, source_ide
 
 SOURCE_LABELS: dict[str, str] = {
     "official_worldbook": "官方世界书",
-    "candlc_framework": "canDLC 战斗协议",
+    "candlc_framework": "扩展战斗协议",
     "primary_dlc": "已安装 DLC",
     "bound_worldbook": "本作挂载世界书",
     "char_archive_book": "角色档案",

@@ -379,7 +379,7 @@ def scaffold_expansion_tree(
                 order=10,
                 position=0,
                 depth=4,
-                content_notes=f"玩法子系统扩展《{clean_name}》控制开关（默认兼容官方世界书与 canDLC 战斗协议）。",
+                content_notes=f"玩法子系统扩展《{clean_name}》控制开关（默认兼容官方世界书与扩展战斗协议）。",
             )
             _add("enable_replace", ctrl)
 

@@ -322,7 +322,7 @@ def _run_character_combat_audit(
             "panel": None,
             "red_findings": [],
             "yellow_findings": [],
-            "summary_text": "检测到战斗面板内容，但当前环境未加载到 canDLC 战斗协议基线，建议连接本机酒馆后复检。",
+            "summary_text": "检测到战斗面板内容，但当前环境未加载到战斗协议基线，建议连接本机酒馆后复检。",
         }
 
     result = check_revision(clean_content, baseline)
@@ -344,7 +344,7 @@ def _run_character_combat_audit(
             elif finding.get("level") == "yellow":
                 yellow_findings.append(row)
 
-    proto_ver = str(baseline.get("protocol_version") or "canDLC")
+    proto_ver = str(baseline.get("protocol_version") or "扩展战斗协议")
     tier_txt = f"第{tier}层级" if tier else "未标层级"
     if counts.get("red", 0) == 0:
         summary_text = (
@@ -384,7 +384,7 @@ def _detect_character_dependencies(entries: list[dict[str, Any]], payload: dict[
         "uses_candlc": uses_candlc,
         "extension_dependencies": ext_deps,
         "summary": (
-            ("依赖/兼容 canDLC 战斗协议" if uses_candlc else "不强依赖 canDLC（纯官方世界书可用）")
+            ("依赖/兼容《更复杂与全面的战斗协议》" if uses_candlc else "不强依赖扩展战斗协议（纯官方世界书可用）")
             + (f"；前置扩展/种族：{'、'.join(ext_deps)}" if ext_deps else "；无特定第三方扩展前置依赖")
         ),
     }

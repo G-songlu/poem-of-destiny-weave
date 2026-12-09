@@ -290,13 +290,55 @@ def _build_demo(baseline: dict | None = None) -> dict:
     return {"kind": "build", "title": board["title"], "value": board, "example": example}
 
 
+def _strip_none_notes(rows):
+    if not isinstance(rows, list):
+        return rows
+    cleaned = []
+    for row in rows:
+        if isinstance(row, dict):
+            cleaned.append({k: v for k, v in row.items() if not (k == "highlights" and v is None)})
+        else:
+            cleaned.append(row)
+    return cleaned
+
+
+def _clean_build_board(board: dict) -> dict:
+    # Strip JSON null-padded optional fields emitted by strict tool-calling hosts
+    # while keeping explicit `"badge": None` (which hides the default badge).
+    cleaned = {k: v for k, v in board.items() if v is not None or k == "badge"}
+    if "evolutionSummary" in cleaned:
+        cleaned["evolutionSummary"] = _strip_none_notes(cleaned["evolutionSummary"])
+    plans = cleaned.get("plans")
+    if isinstance(plans, list):
+        new_plans = []
+        for plan in plans:
+            if not isinstance(plan, dict):
+                new_plans.append(plan)
+                continue
+            item = {k: v for k, v in plan.items() if v is not None}
+            if "reviewNotes" in item:
+                item["reviewNotes"] = _strip_none_notes(item["reviewNotes"])
+            for group in BUILD_GROUPS:
+                rows = item.get(group)
+                if isinstance(rows, list):
+                    item[group] = [
+                        {rk: rv for rk, rv in row.items() if rv is not None} if isinstance(row, dict) else row
+                        for row in rows
+                    ]
+            new_plans.append(item)
+        cleaned["plans"] = new_plans
+    return cleaned
+
+
 def presentation_data(args: dict) -> dict:
-    keys = args.keys() & KINDS.keys()
-    if len(keys) != 1 or args.keys() & {"proposalId", "refId"}:
+    keys = {k for k in (args.keys() & KINDS.keys()) if args[k] is not None}
+    if len(keys) != 1 or any(args.get(k) is not None for k in ("proposalId", "refId")):
         raise ValueError("一次打开一份构筑、战报或来源。")
     key = next(iter(keys))
     value = args[key]
     if key == "buildBoard":
+        if isinstance(value, dict):
+            value = _clean_build_board(value)
         plans = value.get("plans") if isinstance(value, dict) else None
         if not isinstance(plans, list) or not 1 <= len(plans) <= 12:
             raise ValueError("构筑需要 1 至 12 个方案。")

@@ -3239,8 +3239,43 @@ class StudioService:
         if name == "md_dossier_list":
             action = args.get("action", "list")
             if action == "tavern_characters":
-                return {"characters": [{k: row[k] for k in ("name", "sourceRef", "lifeTier", "sourceLabel", "url") if k in row}
-                                       for row in self.tavern_characters(include_build=False)["characters"]]}
+                all_rows = self.tavern_characters(include_build=False)["characters"]
+                raw_query = str(args.get("query") or "").strip()
+                raw_clues = [str(c).strip() for c in (args.get("clues") or []) if isinstance(c, str) and c.strip()]
+                limit = args.get("limit") if isinstance(args.get("limit"), int) and args.get("limit") > 0 else None
+                rows = all_rows
+                if raw_query or raw_clues:
+                    q_lower = raw_query.casefold()
+                    q_terms = [t for t in q_lower.split() if t]
+                    c_terms = [c.casefold() for c in raw_clues]
+
+                    def _matches_tavern_char(row: dict) -> bool:
+                        haystack = " ".join(
+                            str(part) for part in (
+                                row.get("name"),
+                                row.get("sourceRef"),
+                                row.get("sourceLabel"),
+                                row.get("author"),
+                                *(row.get("aliases") or ()),
+                            ) if part
+                        ).casefold()
+                        if q_terms and not (q_lower in haystack or all(term in haystack for term in q_terms)):
+                            return False
+                        if c_terms and not any(term in haystack for term in c_terms):
+                            return False
+                        return True
+
+                    rows = [row for row in all_rows if _matches_tavern_char(row)]
+                matched_total = len(rows)
+                if limit is not None:
+                    rows = rows[:limit]
+                projected = [
+                    {k: row[k] for k in ("name", "sourceRef", "lifeTier", "sourceLabel", "url") if k in row}
+                    for row in rows
+                ]
+                if raw_query or raw_clues or limit is not None:
+                    return {"characters": projected, "total": matched_total, "totalInstalled": len(all_rows)}
+                return {"characters": projected}
             if action == "events":
                 from src.domain.event.event_showcase import event_catalog
                 return event_catalog(self.dossiers.dossiers_dir, port=self.port, source_dlc=self.source_dlc_path)

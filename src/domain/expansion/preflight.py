@@ -38,7 +38,7 @@ DEFAULT_CONSTANT_TOKEN_BUDGET = 4000
 
 _BOOK_ROLE_LABELS: dict[str, str] = {
     "official_worldbook": "官方世界书",
-    "candlc_framework": "canDLC 战斗协议框架",
+    "candlc_framework": "扩展战斗协议",
     "primary_dlc": "本机现装 DLC 合集",
     "bound_worldbook": "挂载世界书",
 }
