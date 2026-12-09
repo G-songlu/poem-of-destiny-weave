@@ -31,6 +31,7 @@ OPEN_CARD_FIELDS = OPEN_CARD_DETAILS | OPEN_CARD_NUMBERS | {
     "origin", "source", "来源", "exceptionReason", "承载依据", "附加依据", "越阶说明",
     "damageType", "damageTypes", "伤害类型", "range", "范围", "actionType", "target", "targetType", "目标类型", "replaces",
     "function", "核心功能", "form", "forms", "形态", "限定形态", "location", "children", "内部资产", "space", "总空间",
+    "inscription",
 }
 
 
@@ -409,7 +410,260 @@ def presentation_data(args: dict) -> dict:
     return page
 
 
-def present(args: dict, *, port: int, cache: Path | None = None, baseline_loader=None, dossier: dict | None = None) -> dict:
+def _parse_from_ref(raw_ref) -> tuple[str, dict]:
+    if isinstance(raw_ref, dict):
+        did = raw_ref.get("dossierId") if raw_ref.get("dossierId") is not None else raw_ref.get("dossier_id")
+        src = (
+            raw_ref.get("sourceRef") if raw_ref.get("sourceRef") is not None else (
+                raw_ref.get("source_ref") if raw_ref.get("source_ref") is not None else (
+                    raw_ref.get("refId") if raw_ref.get("refId") is not None else raw_ref.get("ref_id")
+                )
+            )
+        )
+        if did is not None and str(did).strip():
+            branch = raw_ref.get("branchId") if raw_ref.get("branchId") is not None else raw_ref.get("branch_id")
+            version = raw_ref.get("versionId") if raw_ref.get("versionId") is not None else raw_ref.get("version_id")
+            return "dossier", {
+                "dossierId": str(did).strip(),
+                "branchId": str(branch or "main").strip() or "main",
+                "versionId": str(version).strip() if isinstance(version, str) and version.strip() else None,
+            }
+        if src is not None and str(src).strip():
+            ref_text = str(src).strip()
+            if ref_text.startswith("tavern:"):
+                ref_text = ref_text[len("tavern:"):]
+            return "source", {"sourceRef": ref_text}
+        raise ValueError(
+            "fromRef 对象须提供 dossierId（可选 branchId / versionId）或 sourceRef。"
+        )
+    if isinstance(raw_ref, str):
+        text = raw_ref.strip()
+        if not text:
+            raise ValueError("fromRef 不能为空。")
+        if text.startswith("dossier:"):
+            parts = text.split(":")
+            if len(parts) < 2 or not parts[1].strip():
+                raise ValueError("fromRef 档案格式无效，应为 dossier:<dossierId>[:<branchId>]。")
+            did = parts[1].strip()
+            branch = parts[2].strip() if len(parts) >= 3 and parts[2].strip() else "main"
+            version = parts[3].strip() if len(parts) >= 4 and parts[3].strip() else None
+            return "dossier", {"dossierId": did, "branchId": branch, "versionId": version}
+        if text.startswith("dos_"):
+            return "dossier", {"dossierId": text, "branchId": "main", "versionId": None}
+        if text.startswith("tavern:"):
+            text = text[len("tavern:"):]
+        return "source", {"sourceRef": text}
+    raise ValueError(
+        "fromRef 需为来源引用字符串（如 dossier:<id>:main 或 primary_dlc:uid:<n>）"
+        "或包含 dossierId / sourceRef 的对象。"
+    )
+
+
+def _sanitize_hydrated_card(card: dict) -> dict:
+    cleaned = {}
+    for key, value in card.items():
+        if key == "compliance" or value is None:
+            continue
+        if key in OPEN_CARD_FIELDS:
+            cleaned[key] = deepcopy(value)
+    return cleaned
+
+
+def _load_from_ref_plan(ref_kind: str, ref_info: dict, *, service, baseline_loader) -> tuple[dict, int | None]:
+    from src.protocol.auditor import _load_baseline
+    from src.protocol.combat_guardrail import revision_board
+
+    baseline = (baseline_loader or (service.dossiers.protocol_baseline if hasattr(service, "dossiers") else _load_baseline))()
+    content = ""
+    draft: dict = {}
+    role_meta: dict = {}
+    title = ""
+
+    if ref_kind == "dossier":
+        did = ref_info["dossierId"]
+        branch_id = ref_info["branchId"]
+        version_id = ref_info.get("versionId")
+        try:
+            dossier_obj, direction = service.dossiers.load_direction({"dossierId": did, "branchId": branch_id})
+        except FileNotFoundError as exc:
+            raise FileNotFoundError(f"fromRef 未找到本地角色档案「{did}」（分支 {branch_id}）。") from exc
+        if version_id:
+            try:
+                source_obj = service.dossiers.version(did, version_id, branch_id)
+            except FileNotFoundError as exc:
+                raise FileNotFoundError(f"fromRef 未找到档案「{did}」的历史版本「{version_id}」。") from exc
+        else:
+            source_obj = direction
+        title = str(dossier_obj.get("name") or did).strip()
+        content = str(source_obj.get("formal_markdown") or "")
+        draft = source_obj.get("structured_draft") if isinstance(source_obj.get("structured_draft"), dict) else {}
+        role_meta = {**source_obj, "name": title}
+        if role_meta.get("life_tier") is None and dossier_obj.get("life_tier") is not None:
+            role_meta["life_tier"] = dossier_obj["life_tier"]
+    else:
+        from src.core.scanner import extract_character_name
+        from src.domain.knowledge_base import worldbook_entry
+
+        source_ref = ref_info["sourceRef"]
+        source_paths = (
+            {"primary_dlc": service.source_dlc_path}
+            if getattr(service, "source_dlc_path", None) and source_ref.startswith("primary_dlc:uid:")
+            else None
+        )
+        entry = None
+        try:
+            _, _, _, entry = worldbook_entry(source_ref, source_paths=source_paths)
+        except (FileNotFoundError, ValueError, OSError) as exc:
+            if hasattr(service, "source_page"):
+                try:
+                    page = service.source_page({"refId": source_ref})
+                    entry = {"comment": page.get("title") or source_ref, "content": page.get("content") or ""}
+                except Exception:
+                    entry = None
+            if entry is None:
+                raise FileNotFoundError(f"fromRef 未找到来源条目「{source_ref}」，请核对 sourceRef 或先检索来源目录。") from exc
+        content = str(entry.get("content") or "")
+        raw_title = str(entry.get("comment") or entry.get("name") or source_ref).strip()
+        title = (extract_character_name(raw_title, {}, content) or raw_title or source_ref).strip()
+        role_meta = {"name": title}
+
+    base_board, _ = revision_board(title, title, content, baseline, role_meta, draft)
+    base_tier = base_board.get("lifeTier") or role_meta.get("life_tier")
+    if base_board.get("plans"):
+        base_plan = deepcopy(base_board["plans"][0])
+    else:
+        base_plan = {"name": title}
+    for transient in ("coverage", "attributeDetails", "compliance"):
+        base_plan.pop(transient, None)
+    for group in BUILD_GROUPS:
+        if isinstance(base_plan.get(group), list):
+            base_plan[group] = [
+                _sanitize_hydrated_card(card) for card in base_plan[group] if isinstance(card, dict)
+            ]
+    if base_tier is not None and "lifeTier" not in base_plan:
+        base_plan["lifeTier"] = base_tier
+    return base_plan, base_tier
+
+
+def _merge_card_group(base_list: list, overlay_list: list, *, fallback_list: list | None = None) -> list:
+    merged = deepcopy(base_list)
+    for raw_item in overlay_list:
+        if not isinstance(raw_item, dict):
+            merged.append(deepcopy(raw_item))
+            continue
+        item_name = str(raw_item.get("name") or "").strip()
+        is_remove = raw_item.get("remove") is True or raw_item.get("removed") is True
+        clean_item = {k: deepcopy(v) for k, v in raw_item.items() if k not in {"remove", "removed"} and v is not None}
+
+        if is_remove:
+            if item_name:
+                merged = [c for c in merged if not (isinstance(c, dict) and str(c.get("name") or "").strip() == item_name)]
+                if fallback_list is not None:
+                    fallback_list[:] = [
+                        c for c in fallback_list
+                        if not (isinstance(c, dict) and str(c.get("name") or "").strip() == item_name)
+                    ]
+            continue
+
+        match_idx = next(
+            (i for i, c in enumerate(merged) if isinstance(c, dict) and str(c.get("name") or "").strip() == item_name and item_name),
+            None,
+        )
+        if match_idx is not None:
+            merged[match_idx] = {**merged[match_idx], **clean_item}
+            continue
+
+        if fallback_list is not None and item_name:
+            fb_idx = next(
+                (i for i, c in enumerate(fallback_list) if isinstance(c, dict) and str(c.get("name") or "").strip() == item_name),
+                None,
+            )
+            if fb_idx is not None:
+                fallback_list[fb_idx] = {**fallback_list[fb_idx], **clean_item}
+                continue
+
+        replaces = str(clean_item.get("replaces") or "").strip()
+        if replaces:
+            merged = [c for c in merged if not (isinstance(c, dict) and str(c.get("name") or "").strip() == replaces)]
+        merged.append(clean_item)
+    return merged
+
+
+def _merge_hydrated_plan(base_plan: dict, overlay: dict) -> dict:
+    merged = deepcopy(base_plan)
+    for key, val in overlay.items():
+        if key in {"fromRef", "from_ref"} or val is None:
+            continue
+        if key in {"attributes", "resources"} and isinstance(val, dict):
+            existing = merged.get(key) if isinstance(merged.get(key), dict) else {}
+            merged[key] = {**existing, **deepcopy(val)}
+        elif key in BUILD_GROUPS and isinstance(val, list):
+            existing = merged.get(key) if isinstance(merged.get(key), list) else []
+            fallback = merged.get("ascensions") if key == "laws" and isinstance(merged.get("ascensions"), list) else None
+            updated = _merge_card_group(existing, val, fallback_list=fallback)
+            if updated or key in merged:
+                merged[key] = updated
+        elif key == "name":
+            if isinstance(val, str) and val.strip():
+                merged["name"] = val
+        else:
+            merged[key] = deepcopy(val)
+    # 清理合并后产生的空列表（避免无意义的空 laws/equipment 字段干扰 diff）
+    for group in BUILD_GROUPS:
+        if group in merged and merged[group] == [] and group not in overlay:
+            merged.pop(group, None)
+    return merged
+
+
+def _hydrate_build_board(args: dict, *, baseline_loader, service) -> dict:
+    board = args.get("buildBoard")
+    if not isinstance(board, dict):
+        return args
+    plans = board.get("plans")
+    if not isinstance(plans, list):
+        return args
+
+    has_any_from_ref = any(
+        isinstance(plan, dict) and (plan.get("fromRef") is not None or plan.get("from_ref") is not None)
+        for plan in plans
+    )
+    if not has_any_from_ref:
+        return args
+    if service is None:
+        raise ValueError("buildBoard.plans[].fromRef 水合基准构筑需要服务端上下文（service 未传入）。")
+
+    hydrated_board = deepcopy(board)
+    hydrated_plans = []
+    inferred_tier = hydrated_board.get("lifeTier")
+    for plan in hydrated_board["plans"]:
+        if not isinstance(plan, dict):
+            hydrated_plans.append(plan)
+            continue
+        has_camel = plan.get("fromRef") is not None
+        has_snake = plan.get("from_ref") is not None
+        if has_camel and has_snake and plan["fromRef"] != plan["from_ref"]:
+            raise ValueError("方案中的 fromRef 与 from_ref 取值不一致。")
+        raw_ref = plan.get("fromRef") if has_camel else plan.get("from_ref")
+        if raw_ref is None:
+            hydrated_plans.append(plan)
+            continue
+        ref_kind, ref_info = _parse_from_ref(raw_ref)
+        base_plan, base_tier = _load_from_ref_plan(ref_kind, ref_info, service=service, baseline_loader=baseline_loader)
+        if inferred_tier is None and base_tier is not None:
+            inferred_tier = base_tier
+        hydrated_plans.append(_merge_hydrated_plan(base_plan, plan))
+
+    hydrated_board["plans"] = hydrated_plans
+    if hydrated_board.get("lifeTier") is None and inferred_tier is not None:
+        hydrated_board["lifeTier"] = inferred_tier
+    return {**args, "buildBoard": hydrated_board}
+
+
+def present(args: dict, *, port: int, cache: Path | None = None, baseline_loader=None, dossier: dict | None = None,
+            service=None) -> dict:
+    if baseline_loader is None and service is not None and hasattr(service, "dossiers"):
+        baseline_loader = service.dossiers.protocol_baseline
+    args = _hydrate_build_board(args, baseline_loader=baseline_loader, service=service)
     page = presentation_data(args)
     raw = _snapshot_bytes(page)
     if len(raw) > 160_000:

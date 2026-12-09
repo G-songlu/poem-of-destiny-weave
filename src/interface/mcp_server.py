@@ -86,11 +86,227 @@ def _tool(name: str, description: str, fields: dict, *required: str) -> dict:
     return {"name": name, "description": description, "inputSchema": schema}
 
 
+_DETAIL = {"detail": _string("summary/full", "summary", "full")}
+_PASSTHROUGH_DETAIL_TOOLS = frozenset({"md_dossier_context", "md_dossier_list", "md_battle_report"})
+_NESTED_NULL_WHITELIST = frozenset({
+    "badge", "budget",
+    # SillyTavern worldbook standard nullable entry fields
+    "scanDepth", "sticky", "cooldown", "delay",
+    "caseSensitive", "matchWholeWords", "useGroupScoring",
+})
+
+
+def _strip_optional_nulls(
+    value,
+    *,
+    is_root: bool = False,
+    tool_name: str = "",
+    required_fields: set[str] | frozenset[str] = frozenset(),
+    prop_fields: dict | None = None,
+):
+    """递归剥离嵌套可选 None，白名单保留 badge / budget 与顶层必填字段。"""
+    if isinstance(value, dict):
+        cleaned: dict = {}
+        for k, v in value.items():
+            if v is None:
+                if is_root:
+                    if (
+                        (prop_fields is None or k in prop_fields)
+                        and k not in required_fields
+                        and not (tool_name == "md_lorebook_sim" and k == "budget")
+                    ):
+                        continue
+                elif k not in _NESTED_NULL_WHITELIST:
+                    continue
+            cleaned[k] = _strip_optional_nulls(v, is_root=False)
+        return cleaned
+    if isinstance(value, list):
+        return [_strip_optional_nulls(item, is_root=False) for item in value]
+    return value
+
+
+def _trunc_str(value, limit: int) -> str:
+    if not isinstance(value, str):
+        return ""
+    return value if len(value) <= limit else value[:limit] + "…"
+
+
+def _slim_open_page_structured(result: dict, args: dict) -> dict:
+    """瘦身超大导航页（saveId / protagonistId / reportKey）的 structuredContent，保留 MCP App 渲染所需字段。"""
+    if not isinstance(result, dict):
+        return result
+    kind = result.get("kind")
+    if kind == "protagonist":
+        slim = {
+            k: result[k]
+            for k in ("kind", "saveId", "protagonistId", "tab", "title", "linkLabel", "viewURL", "markdownLink")
+            if k in result
+        }
+        if "body" in result:
+            slim["body"] = _trunc_str(result.get("body"), 1800)
+        pr = result.get("portraitResolved")
+        if isinstance(pr, dict):
+            slim_pr = {k: pr[k] for k in ("cardUrl", "url") if pr.get(k)}
+            if slim_pr:
+                slim["portraitResolved"] = slim_pr
+        if isinstance(result.get("tavernSave"), dict):
+            save = result["tavernSave"]
+            slim_save: dict = {}
+            for k in (
+                "save_id", "name", "life_tier", "level", "race", "current_location",
+                "start_location", "world_time", "chat_file", "identity", "destiny_points",
+                "opening_title", "relations_count", "portrait_preview_url", "viewURL",
+            ):
+                if k in save:
+                    slim_save[k] = save[k]
+            for k, lim in (("appearance", 300), ("reputation", 300), ("opening_context", 240),
+                           ("opening_greeting", 240), ("important_dates", 300)):
+                if isinstance(save.get(k), str) and save[k]:
+                    slim_save[k] = _trunc_str(save[k], lim)
+            for list_key in ("identities", "professions"):
+                rows = save.get(list_key)
+                if isinstance(rows, list):
+                    slim_save[list_key] = [
+                        (r if isinstance(r, str) else r.get("name", ""))
+                        for r in rows[:12]
+                        if (isinstance(r, str) and r) or (isinstance(r, dict) and r.get("name"))
+                    ]
+            res = save.get("resources")
+            if isinstance(res, dict):
+                slim_save["resources"] = {rk: res[rk] for rk in ("hp", "mp", "sp") if rk in res}
+            if isinstance(save.get("attributes"), dict):
+                slim_save["attributes"] = save["attributes"]
+            counts = dict(save.get("summary_counts") or {}) if isinstance(save.get("summary_counts"), dict) else {}
+            for ck in ("skills", "equipment", "backpack", "assets"):
+                if ck not in counts and isinstance(save.get(ck), list):
+                    counts[ck] = len(save[ck])
+            if counts:
+                slim_save["summary_counts"] = counts
+            if isinstance(save.get("legacy_snapshots"), list):
+                slim_save["legacy_snapshots"] = [{"title": x.get("title", "")} for x in save["legacy_snapshots"][:8] if isinstance(x, dict)]
+            spr = save.get("portraitResolved")
+            if isinstance(spr, dict) and spr.get("cardUrl"):
+                slim_save["portraitResolved"] = {"cardUrl": spr["cardUrl"]}
+            slim["tavernSave"] = slim_save
+            board = result.get("board")
+            if isinstance(board, dict) and isinstance(board.get("plans"), list) and board["plans"]:
+                first_plan = board["plans"][0]
+                if isinstance(first_plan, dict) and isinstance(first_plan.get("attributes"), dict):
+                    slim["board"] = {"plans": [{"attributes": first_plan["attributes"]}]}
+        if isinstance(result.get("protagonist"), dict):
+            pro = result["protagonist"]
+            persona = pro.get("persona") if isinstance(pro.get("persona"), dict) else {}
+            opening = pro.get("opening") if isinstance(pro.get("opening"), dict) else {}
+            cs = pro.get("custom_start") if isinstance(pro.get("custom_start"), dict) else {}
+            slim_pro = {
+                k: pro[k]
+                for k in ("protagonist_id", "name", "epithet", "status", "revision", "life_tier", "level", "portrait_preview_url")
+                if k in pro
+            }
+            slim_pro["persona"] = {
+                **({k: persona[k] for k in ("race",) if persona.get(k)}),
+                **({"personality_core": _trunc_str(persona["personality_core"], 300)} if persona.get("personality_core") else {}),
+                **({"speech_style": _trunc_str(persona["speech_style"], 240)} if persona.get("speech_style") else {}),
+                **({"continue_anchors": [
+                    (a if isinstance(a, str) else a.get("text", ""))[:120]
+                    for a in (persona.get("continue_anchors") or [])[:3]
+                ]} if persona.get("continue_anchors") else {}),
+            }
+            slim_pro["opening"] = {
+                **{k: opening[k] for k in ("origin_mode", "base_official_name") if opening.get(k)},
+                **({"greeting_text": _trunc_str(opening["greeting_text"], 240)} if opening.get("greeting_text") else {}),
+                "arc_beats": [{"title": b.get("title", "")} for b in (opening.get("arc_beats") or [])[:20] if isinstance(b, dict)],
+            }
+            slim_pro["custom_start"] = {
+                **{k: cs[k] for k in ("race", "level", "start_location") if cs.get(k) is not None},
+                "partners": [{"name": x.get("name", "")} for x in (cs.get("partners") or [])[:20] if isinstance(x, dict)],
+                "skills": [{} for _ in (cs.get("skills") or [])],
+                "equipments": [{} for _ in (cs.get("equipments") or [])],
+                "ascensions": [{} for _ in (cs.get("ascensions") or [])],
+            }
+            slim_pro["causal_web"] = [
+                {"visibility": c.get("visibility")} for c in (pro.get("causal_web") or []) if isinstance(c, dict)
+            ]
+            slim_pro["rumor_pool"] = [
+                {"title": _trunc_str(r.get("title", ""), 60), "state": r.get("state")}
+                for r in (pro.get("rumor_pool") or [])[:20] if isinstance(r, dict)
+            ]
+            slim_pro["decision_ledger"] = [
+                {"topic": _trunc_str(d.get("topic", ""), 60), "status": d.get("status")}
+                for d in (pro.get("decision_ledger") or [])[:20] if isinstance(d, dict)
+            ]
+            slim_pro["save_bindings"] = [{} for _ in (pro.get("save_bindings") or [])]
+            slim_pro["build_plans"] = [{} for _ in (pro.get("build_plans") or [])]
+            slim_pro["legacy_snapshots"] = [{} for _ in (pro.get("legacy_snapshots") or [])]
+            slim["protagonist"] = slim_pro
+        audit = result.get("audit")
+        if isinstance(audit, dict):
+            slim["audit"] = {k: audit[k] for k in ("summary", "counts", "level") if k in audit}
+        return slim
+
+    if kind == "report":
+        raw_size = len(json.dumps(result, ensure_ascii=False))
+        if raw_size <= 18_000 and not args.get("reportKey") and not args.get("reportId"):
+            return result
+        slim = {
+            k: result[k]
+            for k in ("kind", "title", "linkLabel", "viewURL", "markdownLink", "badge",
+                      "replaySelection", "compliance", "portraits")
+            if k in result
+        }
+        if "body" in result:
+            slim["body"] = _trunc_str(result.get("body"), 1800)
+        val = result.get("value")
+        if isinstance(val, dict):
+            slim_val = {
+                k: val[k]
+                for k in ("title", "summary", "protocol", "protocolLabel", "actors", "participants",
+                          "fighters", "metrics", "comparisons", "verdict", "subtitle", "createdAt")
+                if k in val
+            }
+            if isinstance(val.get("rounds"), list):
+                sel_round = args.get("round")
+                if sel_round is not None:
+                    slim_val["rounds"] = [r for r in val["rounds"] if isinstance(r, dict) and r.get("number") == sel_round][:1]
+                else:
+                    slim_val["roundCount"] = len(val["rounds"])
+                    slim_val["rounds"] = val["rounds"][:2]
+            sim = val.get("simulation")
+            if isinstance(sim, dict):
+                slim_sim = {k: v for k, v in sim.items() if k != "representatives"}
+                reps = sim.get("representatives")
+                if isinstance(reps, list):
+                    case_id = args.get("caseId")
+                    chosen = [r for r in reps if isinstance(r, dict) and r.get("id") == case_id] if case_id else reps[:1]
+                    slim_reps = []
+                    for rep in chosen[:1]:
+                        rounds = rep.get("rounds") if isinstance(rep.get("rounds"), list) else []
+                        sel_round = args.get("round")
+                        kept_rounds = (
+                            [r for r in rounds if isinstance(r, dict) and r.get("number") == sel_round][:1]
+                            if sel_round is not None else rounds[:1]
+                        )
+                        slim_reps.append({
+                            **{rk: rep[rk] for rk in ("id", "label", "winner", "roundsCount", "summary") if rk in rep},
+                            "roundCount": len(rounds),
+                            "rounds": kept_rounds,
+                        })
+                    slim_sim["representativeCount"] = len(reps)
+                    slim_sim["representatives"] = slim_reps
+                slim_val["simulation"] = slim_sim
+            slim["value"] = slim_val
+        slim["truncated"] = True
+        return slim
+
+    return result
+
+
 TOOLS = [
     {**_tool("md_open_page", "右栏展示档案、构筑、战报、主控、试戏或分区入口。",
              {**_CONTEXT, **PAGE_FIELDS, "sourceRef": _STR, "left": _STR, "right": _STR, "refId": _STR,
+              "versionId": _STR, "reportId": _STR,
               "stage": _string("", "free", "appearance", "voices", "formal_entry", "combat", "profile", "skills", "biography"),
-              "buildBoard": {"type": "object", "description": "构筑展板:{title,plans:[{name,skills,ascensions,equipment}]}"},
+              "buildBoard": {"type": "object", "description": "构筑展板:{title,plans:[{name,fromRef,skills,ascensions,equipment}]}"},
               "actionInfo": _STR, "reportKey": _STR, "caseId": _STR, "round": _INT,
               "rehearsal": _OBJ, "protagonistId": _STR,
               "protagonistTab": _string(
@@ -112,7 +328,7 @@ TOOLS = [
         "author": _STR, "sources": {"type": "array", "items": _string("", *_PUBLIC_KNOWLEDGE_SOURCES)}, **_CONTEXT, **_STAGE,
     }),
     _tool("md_inspect_entry", "按 refId/UID 逐段查看原件。", {
-        "refId": _STR, "offset": _INT, **_UID, **_CONTEXT, **_STAGE,
+        "refId": _STR, "offset": _INT, "limit": _INT, **_UID, **_CONTEXT, **_STAGE,
     }),
     _tool("md_stage_rules", "读取协议、阶段规则与偏好护栏卡。", {**_CONTEXT, **_STAGE}),
     _tool("md_preferences", "维护单一偏好池、准则、豁免(source_exception)与防撞车。", {
@@ -133,9 +349,9 @@ TOOLS = [
         "enabled": _BOOL, "reason": _STR, "confirmed": _BOOL, "userQuote": _STR,
     }),
     _tool("md_battle_report", "执行战斗模拟与战报对比记录。", {
-        **_CONTEXT, **_REVISION, **_QUOTE,
+        **_CONTEXT, **_REVISION, **_QUOTE, **_DETAIL,
         "action": _string("", "prepare", "compare", "preview", "save", "list", "read", *TACTICS_ACTIONS),
-        "reportId": _STR, "round": _INT, "data": _OBJ,
+        "reportId": _STR, "round": _INT, "sourceRef": _STR, "query": _STR, "limit": _INT, "data": _OBJ,
     }, "action"),
     _tool("md_reading_arrangement", "整理本机来源阅读版章节与注释。", {
         "action": _string("", "status", "prepare", "apply", "reset"),
@@ -151,7 +367,7 @@ TOOLS = [
     _tool("md_rehearsal", "试戏房：查上下文、代演回填与采纳语料。", REHEARSAL_SCHEMA, "action"),
     _tool("md_dossier_list", "只读检索角色档案、酒馆角色、事件与关系网。", {
         "action": _string("", "list", "tavern_characters", "events", "character_relations"),
-        **_CONTEXT, "refId": _STR, "protagonistId": _STR, "protagonistSave": _STR, "versionId": _STR,
+        **_CONTEXT, **_DETAIL, "refId": _STR, "protagonistId": _STR, "protagonistSave": _STR, "versionId": _STR,
         "saveId": _STR, "saveRef": _STR, "swipe": {"anyOf": [_INT, _STR]},
         "query": {**_STR, "maxLength": MAX_CLUE_LENGTH},
         "clues": {"type": "array", "items": {**_STR, "maxLength": MAX_CLUE_LENGTH}, "maxItems": MAX_CLUES},
@@ -170,14 +386,14 @@ TOOLS = [
         "lifeTier": {"anyOf": [_INT, _STR, _NULL]}, "worldbookFields": {"anyOf": [_OBJ, _NULL]},
     }),
     _tool("md_dossier_context", "读取档案全文、模板完整度、排雷、来源与版本。", {
-        **_CONTEXT, "compareInstalled": _BOOL, "versionId": _STR,
+        **_CONTEXT, **_DETAIL, "compareInstalled": _BOOL, "versionId": _STR,
     }, "dossierId"),
     _tool("md_dossier_record", "记录修订、构筑、模板、改名、豁免、分叉与回滚。", {
-        **_CONTEXT, **_REVISION, **_STAGE,
+        **_CONTEXT, **_REVISION, **_STAGE, **_QUOTE,
         "action": _string("", "revise", "archive", "combat", "guardrails", "collection", "fork", "rollback", "rename", "template", "delete_dossier", "bind_source"),
         "data": {
             "type": "object",
-            "description": "revise={entry,userQuote};combat/guardrails/fork/rollback/rename/template",
+            "description": "revise={content|edits,userQuote};combat/guardrails/fork/rollback/rename/template",
         },
         "confirmed": {"anyOf": [_BOOL, _NULL]}, "sourceRef": _STR,
     }, "dossierId", "expectedRevision", "action"),
@@ -401,17 +617,19 @@ class MCPConnection:
                 schema = _SCHEMAS[name]
                 required_fields = set(schema.get("required") or ())
                 prop_fields = schema.get("properties") or {}
-                args = {
-                    k: v for k, v in args.items()
-                    if not (
-                        v is None
-                        and k in prop_fields
-                        and k not in required_fields
-                        and not (name == "md_lorebook_sim" and k == "budget")
-                    )
-                }
+                args = _strip_optional_nulls(
+                    args,
+                    is_root=True,
+                    tool_name=name,
+                    required_fields=required_fields,
+                    prop_fields=prop_fields,
+                )
             _validate(args, _SCHEMAS[name], "arguments")
-            detail = args.pop("detail", "summary")
+            if name in _PASSTHROUGH_DETAIL_TOOLS:
+                detail = args.get("detail", "summary")
+                args["detail"] = detail
+            else:
+                detail = args.pop("detail", "summary")
             if name == "md_dossier_record" and args["action"] not in {"delete_dossier", "bind_source"}:
                 for key in ("operationId", "data"):
                     if key not in args:
@@ -463,17 +681,18 @@ class MCPConnection:
             print(f"MCP tool failed: {type(exc).__name__}: {exc}", file=sys.stderr)
             return _tool_result({"error": "本地工具遇到异常，请查看本地日志。"}, is_error=True)
         if name == "md_open_page":
-            blocks = [{"type": "text", "text": result["markdownLink"]},
-                      {"type": "text", "text": result["title"] + "\n" + result["body"][:1800]}]
-            if "compliance" in result:
-                blocks.append({"type": "text", "text": json.dumps({"compliance": result["compliance"]}, ensure_ascii=False)})
-            return {"isError": False, "content": blocks, "structuredContent": result}
-        if "compliance" in result and name not in DOMAIN_TOOLS:
+            slim_page = _slim_open_page_structured(result, args)
+            blocks = [{"type": "text", "text": slim_page["markdownLink"]},
+                      {"type": "text", "text": slim_page["title"] + "\n" + str(slim_page.get("body") or "")[:1800]}]
+            if "compliance" in slim_page:
+                blocks.append({"type": "text", "text": json.dumps({"compliance": slim_page["compliance"]}, ensure_ascii=False)})
+            return {"isError": False, "content": blocks, "structuredContent": slim_page}
+        if name == "md_dossier_record" and "compliance" in result:
             return {**_tool_result(result), "structuredContent": result}
         return _tool_result(result)
 
 
-_SUMMARY_LIMIT = 32_512  # Leave room for the surrounding JSON-RPC envelope.
+_SUMMARY_LIMIT = 14_000  # Leave room for the surrounding JSON-RPC envelope.
 
 
 def _limit_values(value, items, chars):

@@ -2,6 +2,8 @@
 
 from copy import deepcopy
 
+from src.core.text_edits import apply_text_edits, ensure_exclusive_content_edits
+
 from .audit import audit_project, official_catalog, project_overview
 from .compiler import compile_project
 from .extraction import extract_generation, source_catalog
@@ -21,8 +23,15 @@ def _find(rows, predicate, label):
 
 
 def _fields(patch, allowed):
-    if not isinstance(patch, dict) or not patch or patch.keys() - allowed:
-        raise ValueError("修改项为空或包含此处不能修改的字段。")
+    allowed_list = sorted(allowed)
+    if not isinstance(patch, dict) or not patch:
+        raise ValueError(f"修改项为空或格式不正确。合法字段：{', '.join(allowed_list)}。")
+    unknown = sorted(patch.keys() - allowed)
+    if unknown:
+        raise ValueError(
+            f"修改项包含此处不能修改的字段：{', '.join(unknown)}。"
+            f"合法字段：{', '.join(allowed_list)}。"
+        )
 
 
 def _detach_target(project, old):
@@ -91,12 +100,32 @@ def _delete_entry(project, eid):
 
 def _patched(service, project, args):
     project = deepcopy(project)
+    edit_receipts = []
     if "patch_entry" in args:
         patch = args["patch_entry"]
         _fields(patch, {"entry_id", "enabled", "key", "keysecondary", "selective", "constant", "order",
-                        "override_mode", "content", "title", "target_directives", "prevent_recursion", "exclude_recursion"})
+                        "override_mode", "content", "edits", "expected_sha256", "title",
+                        "target_directives", "prevent_recursion", "exclude_recursion"})
+        has_content = "content" in patch and patch.get("content") is not None
+        has_edits = "edits" in patch and patch.get("edits") is not None
+        ensure_exclusive_content_edits(
+            has_content,
+            has_edits,
+            content_field="patch_entry.content",
+            edits_field="patch_entry.edits",
+        )
         entry = _find(project["entries"], lambda row: row["entry_id"] == patch.get("entry_id"), "要修改的条目")
-        entry.update(deepcopy(patch))
+        patch_copy = deepcopy(patch)
+        edits = patch_copy.pop("edits", None)
+        expected_sha = patch_copy.pop("expected_sha256", None)
+        if has_edits:
+            new_content, edit_receipts = apply_text_edits(
+                str(entry.get("content") or ""),
+                edits,
+                expected_sha256=expected_sha,
+            )
+            patch_copy["content"] = new_content
+        entry.update(patch_copy)
         flags = [require_bool(patch[k]) for k in ("prevent_recursion", "exclude_recursion") if k in patch]
         if flags:
             if len(set(flags)) > 1:
@@ -114,7 +143,7 @@ def _patched(service, project, args):
         _patch_target(service, project, args["patch_event_disable"], event_only=True)
     if "patch_target" in args:
         _patch_target(service, project, args["patch_target"])
-    return project
+    return project, edit_receipts
 
 
 def _envelope(service, project, *, persist=False, expected=None):
@@ -137,11 +166,12 @@ def _save(service, args, cid):
     if isinstance(draft, dict) and draft.get("summaryOnly"):
         raise ValueError('此处收到的是编年摘要。请用 detail="full" 提取完整初稿再保存，或提取时传 persist=true。')
     expected = args.get("expected_revision")
+    edit_receipts = []
     has_patch = any(key in args for key in ("patch_entry", "patch_meta", "patch_event_disable", "patch_target", "patch_probes", "delete_entry_id"))
     if has_patch:
         if draft is not None:
             raise ValueError("整部史稿和单项修改请分别保存。")
-        draft = _patched(service, load_project(service, cid), args)
+        draft, edit_receipts = _patched(service, load_project(service, cid), args)
     elif not isinstance(draft, dict):
         raise ValueError("请选择要保存的史稿或修改项。")
     elif cid and draft.get("chronicle_id") not in (None, cid):
@@ -162,7 +192,10 @@ def _save(service, args, cid):
             if len(project["generations"]) < len(old_norm["generations"]) or project["generations"][:len(history)] != history:
                 raise ValueError("已归档世代须保留，请把新沿革写入最新一代。")
         _add_finished_events(service, project)
-    return _envelope(service, project, persist=True, expected=expected)
+    result = _envelope(service, project, persist=True, expected=expected)
+    if edit_receipts:
+        result["editReceipts"] = edit_receipts
+    return result
 
 
 def _extract(service, args, cid):

@@ -724,12 +724,18 @@ def worldbook_entry(ref_id: str, source_paths=None):
 
 
 ENTRY_PAGE_SIZE = 24_000
+MCP_ENTRY_PAGE_SIZE = 12_000
+ENTRY_PAGE_MAX_LIMIT = 48_000
 
 
-def entry_page(text: str, offset: int = 0, limit: int = ENTRY_PAGE_SIZE) -> dict:
-    if offset < 0 or limit < 1:
-        raise ValueError("续读位置须为非负数，分页长度须为正数。")
-    end = offset + limit
+def entry_page(text: str, offset: int = 0, limit: int | None = None) -> dict:
+    page_limit = ENTRY_PAGE_SIZE if limit is None else limit
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        raise ValueError("续读位置须为非负整数。")
+    if isinstance(page_limit, bool) or not isinstance(page_limit, int) or page_limit < 1:
+        raise ValueError("分页长度须为正整数。")
+    page_limit = min(page_limit, ENTRY_PAGE_MAX_LIMIT)
+    end = offset + page_limit
     incomplete = end < len(text)
     result = {"truncated": incomplete, "nextOffset": end if incomplete else None}
     if incomplete:
@@ -738,7 +744,7 @@ def entry_page(text: str, offset: int = 0, limit: int = ENTRY_PAGE_SIZE) -> dict
     return {**result, "content": text[offset:end]}
 
 
-def inspect_local_reference(ref_id: str, *, offset: int = 0, limit: int = ENTRY_PAGE_SIZE,
+def inspect_local_reference(ref_id: str, *, offset: int = 0, limit: int | None = None,
                             include_reading: bool = False, source_paths=None) -> dict[str, Any]:
     """按检索返回的来源标识读取原文；较长条目明确返回下段位置。"""
     if ":uid:" in ref_id:
@@ -811,6 +817,165 @@ def _load_reference_entry_sample(uid: int | None, db_path: Path | None = None) -
     return None
 
 
+def _ascension_max_slots(info: dict, default: int = 1) -> int:
+    if not isinstance(info, dict):
+        return default
+    if isinstance(info.get("max_slots"), int):
+        return info["max_slots"]
+    for key, val in info.items():
+        if key.startswith("max_count_") and isinstance(val, int):
+            return val
+    return default
+
+
+def _combat_numeric_tables(baseline: dict) -> dict[str, Any]:
+    """从生效协议基线提取 7 张紧凑数值硬表，供战斗阶段直接查表。"""
+    tier_qualities = dict(baseline.get("tier_qualities") or {})
+    tier_levels = {str(k): list(v) for k, v in (baseline.get("tier_levels") or {}).items() if isinstance(v, (list, tuple))}
+    distance_layers = {
+        str(k): [v[0], v[1]] if isinstance(v, (list, tuple)) and len(v) >= 2 else v
+        for k, v in (baseline.get("distance_layers") or {}).items()
+    }
+    raw_gen = baseline.get("character_generation") or {}
+    char_gen = {
+        k: raw_gen[k]
+        for k in (
+            "status", "uid", "attributes", "resource_formulas", "ascension_bands",
+            "exclusive", "loadout", "coverage", "divinity",
+            "npc_attribute_max", "attribute_hard_max", "new_npc_base_totals",
+        )
+        if k in raw_gen
+    }
+    resource_multipliers = dict(baseline.get("resource_multipliers") or {})
+    hard_caps = dict(baseline.get("hard_caps") or {})
+    raw_asc = baseline.get("ascension_tiers") or {}
+    ascension_tiers: dict[str, dict[str, Any]] = {}
+    for label, info in raw_asc.items():
+        if not isinstance(info, dict):
+            continue
+        compact: dict[str, Any] = {
+            "min_tier": info.get("min_tier"),
+            "min_level": info.get("min_level"),
+            "max_slots": _ascension_max_slots(info, 3 if label == "要素" else 1),
+        }
+        if info.get("type"):
+            compact["type"] = info["type"]
+        if info.get("cost"):
+            compact["cost"] = info["cost"]
+        if info.get("effect_count") is not None:
+            compact["effect_count"] = info["effect_count"]
+        if info.get("required_effect_prefixes"):
+            compact["required_effect_prefixes"] = list(info["required_effect_prefixes"])
+        ascension_tiers[label] = compact
+    return {
+        "tier_qualities": tier_qualities,
+        "tier_levels": tier_levels,
+        "distance_layers": distance_layers,
+        "character_generation": char_gen,
+        "resource_multipliers": resource_multipliers,
+        "hard_caps": hard_caps,
+        "ascension_tiers": ascension_tiers,
+    }
+
+
+def _format_combat_tables_text(baseline: dict, tables: dict[str, Any]) -> list[str]:
+    lines: list[str] = []
+    tq = tables["tier_qualities"]
+    tl = tables["tier_levels"]
+    rm = tables["resource_multipliers"]
+    hp_m = rm.get("HP") or {}
+    mp_m = rm.get("MP/SP") or {}
+    tier_parts = []
+    for t in ("1", "2", "3", "4", "5", "6", "7"):
+        q = tq.get(t, "")
+        lv = tl.get(t)
+        lv_str = f"Lv.{lv[0]}-{lv[1]}" if isinstance(lv, list) and len(lv) == 2 and lv[0] != lv[1] else (f"Lv.{lv[0]}" if isinstance(lv, list) and lv else "")
+        hm = hp_m.get(t)
+        mm = mp_m.get(t)
+        mul_str = f" HP×{hm:g}/MP×{mm:g}" if isinstance(hm, (int, float)) and isinstance(mm, (int, float)) else ""
+        if q or lv_str or mul_str:
+            tier_parts.append(f"T{t}({lv_str},{q}{mul_str})")
+    if tier_parts:
+        lines.append("- 层级/等级/品质/资源乘数：" + " | ".join(tier_parts))
+
+    dist = tables["distance_layers"]
+    if dist:
+        dist_parts = []
+        for name, bounds in dist.items():
+            if isinstance(bounds, list) and len(bounds) >= 2:
+                lo, hi = bounds[0], bounds[1]
+                rng = f"{lo}" if hi == lo else (f"{lo}+" if hi is None else f"{lo}-{hi}")
+                dist_parts.append(f"{name}({rng})")
+        restricted = baseline.get("distance_restricted_quality")
+        suffix = f"（{restricted}及以下禁超距）" if restricted else ""
+        if dist_parts:
+            lines.append("- 距离层次：" + " | ".join(dist_parts) + suffix)
+
+    gen = tables["character_generation"]
+    if gen:
+        gen_parts = []
+        if attrs := gen.get("attributes"):
+            b_lo, b_hi = attrs.get("base", [1, 10])
+            t_lo, t_hi = attrs.get("base_total", [20, 30])
+            gen_parts.append(f"基础五维单{b_lo}-{b_hi}/总{t_lo}-{t_hi}，逐项=B+(T-{attrs.get('tier_offset', 1)})+D，ΣD=Lv-{attrs.get('level_offset', 1)}")
+        if rf := gen.get("resource_formulas"):
+            f_parts = []
+            for rname in ("HP", "MP", "SP"):
+                f = rf.get(rname)
+                if isinstance(f, dict):
+                    a_expr = "+".join(f.get("attributes") or [])
+                    if len(f.get("attributes") or []) > 1:
+                        a_expr = f"({a_expr})"
+                    add_tot = "+五维总和" if f.get("add_attribute_total") else ""
+                    f_parts.append(f"{rname}={a_expr}×{f.get('scale', 1)}×乘数{add_tot}")
+            if f_parts:
+                gen_parts.append("；".join(f_parts))
+        if npc_max := gen.get("npc_attribute_max"):
+            cap_str = "/".join(f"T{k}:{v}" for k, v in npc_max.items())
+            hard_max = gen.get("attribute_hard_max")
+            gen_parts.append(f"NPC五维上限({cap_str}" + (f",逻辑顶{hard_max}" if hard_max else "") + ")")
+        if loadout := gen.get("loadout"):
+            l_parts = []
+            if sk := loadout.get("skill"):
+                l_parts.append(f"技能=基{sk['base'][0]}-{sk['base'][1]}+ceil((T-{sk['offset']})/{sk['divisor']})+额外{sk['extra'][0]}-{sk['extra'][1]}")
+            for k, lbl in (("weapon", "武器"), ("armor", "防具"), ("item", "道具")):
+                if rng := loadout.get(k):
+                    l_parts.append(f"{lbl}{rng[0]}-{rng[1]}")
+            if l_parts:
+                gen_parts.append("配置(" + "，".join(l_parts) + ")")
+        if gen_parts:
+            lines.append("- 角色生成公式：" + "；".join(gen_parts) + "。")
+
+    asc = tables["ascension_tiers"]
+    if asc:
+        asc_parts = []
+        for label in ("要素", "权能", "法则", "神位"):
+            info = asc.get(label)
+            if not info:
+                continue
+            meta = f"T{info['min_tier']}/Lv.{info['min_level']} ≤{info['max_slots']}"
+            if info.get("type"):
+                meta += f" {info['type']}"
+            if info.get("required_effect_prefixes"):
+                meta += " " + "/".join(info["required_effect_prefixes"])
+            if info.get("cost"):
+                meta += f" 耗:{info['cost']}"
+            asc_parts.append(f"{label}({meta})")
+        if asc_parts:
+            lines.append("- 登神长阶（要素/权能/法则互斥，Lv.25神位与法则共存）：" + " | ".join(asc_parts))
+
+    hc = tables["hard_caps"]
+    if hc:
+        ua = hc.get("unit_actions_per_turn") or {}
+        lines.append(
+            f"- 硬性上限：每回合{ua.get('attack', 1)}[攻击]+{ua.get('action', 1)}[动作]，"
+            f"超限倍率≤{hc.get('overlimit_multiplier', 1):g}×，唯一品质不破上限，"
+            f"每战资源重置≤{hc.get('max_resource_reset_per_combat', 1)}次；"
+            "禁直改裸五维（改走状态/检定修正），对敌减益/控制须写明对抗/豁免检定与反制空间。"
+        )
+    return lines
+
+
 def build_stage_rule_pack(
     *,
     focus_stage: str = "free",
@@ -843,6 +1008,7 @@ def build_stage_rule_pack(
 
     dmg_cats = " / ".join(baseline.get("damage_major_categories") or ["物理", "能量", "精神", "真实"])
     asc = baseline.get("ascension_tiers") or {}
+    elem_max = _ascension_max_slots(asc.get("要素") or {}, 3)
     sections: list[str] = [
         "【《命定之诗》角色自然创作协作规范】",
         "写到本作的人物、地点或旧事，先看当前作品的依据。让实际经历影响人物此刻怎样说话、作选择。"
@@ -862,17 +1028,19 @@ def build_stage_rule_pack(
         sections.append("6. 【融入当前剧情】用户允许该角色与当前剧情/主角建立直接关联，但仍须保留其独立人格。")
         loaded_modules.append("剧情关联允许")
 
-    # 当前生效战斗协议摘要（动态对齐酒馆实际挂载：官方协议或《更复杂与全面的战斗协议》）
+    # 当前生效战斗协议摘要（动态对齐酒馆实际挂载；战斗阶段细则区统一给出硬表与红线，避免重复）
     proto_source_hint = f"（来源：{proto_filename}）" if proto_filename else ""
-    sections.extend(
-        [
-            "",
-            f"【当前酒馆生效战斗协议：{proto_display}{proto_source_hint}】",
-            f"- 协议模式：`{proto_mode}`｜版本基线：{proto}；人设起手、战斗机制起手或同步起手均可随时起草与记录战斗面板及技能。",
+    proto_block = [
+        "",
+        f"【当前酒馆生效战斗协议：{proto_display}{proto_source_hint}】",
+        f"- 协议模式：`{proto_mode}`｜版本基线：{proto}；人设起手、战斗机制起手或同步起手均可随时起草与记录战斗面板及技能。",
+    ]
+    if not combat_detail:
+        proto_block.append(
             f"- 通用红线：伤害大类仅限 {dmg_cats}；不得直接永久修改基础五维属性；对敌减益与控制须写明对抗/豁免检定与反制空间；"
-            f"登神长阶中要素（最多 {asc.get('要素', {}).get('max_slots', 3)} 个）、权能、法则互斥，Lv.25 神位可与法则共存。",
-        ]
-    )
+            f"登神长阶中要素（最多 {elem_max} 个）、权能、法则互斥，Lv.25 神位可与法则共存。"
+        )
+    sections.extend(proto_block)
 
     sample = _load_reference_entry_sample(reference_entry_uid, db_path=db_path)
     if sample:
@@ -929,8 +1097,10 @@ def build_stage_rule_pack(
             ]
         )
 
+    numeric_tables: dict[str, Any] | None = None
     if combat_detail:
         loaded_modules.append(f"战斗面板细则·{proto_display}")
+        numeric_tables = _combat_numeric_tables(baseline)
         q_limits = baseline.get("quality_limits") or {}
         caps_lines = []
         for q in QUALITY_ORDER:
@@ -947,21 +1117,23 @@ def build_stage_rule_pack(
         sections.extend(
             [
                 "",
-                f"【当前焦点：战斗面板细则（严格遵守 {proto_display} · {proto}）】",
+                f"【当前焦点：战斗面板细则与核心数值表（{proto_display} · {proto}）】",
                 "- 战斗设计绝不反过来破坏已定的人物经历与性格；先战斗起手时，后续人设也应与构筑风味相呼应。",
+                *_format_combat_tables_text(baseline, numeric_tables),
                 "- 品质上限约束：\n" + ("\n".join(caps_lines) if caps_lines else "  · 按当前生效协议档位核对品质上限。"),
-                "- 行动经济：每个主动技能必须写明标准消耗前缀（`动作: XX MP/SP`、`反应: ...`、`免费动作: ...`），被动技能注明 `无`。",
-                f"- 伤害大类仅限：{dmg_cats}（不要自造无归属属性伤害前缀）；禁止直接永久加减裸五维属性，属性增益请通过状态效果/检定修正表达。",
-                f"- 登神长阶规范：要素最多 {asc.get('要素', {}).get('max_slots', 3)} 个；权能建议唯一；法则键名使用「被动·名称」「主动·名称」。",
+                f"- 行动经济与伤害大类：伤害大类仅限 {dmg_cats}；主动技能须标明消耗前缀（`攻击/动作/反应/免费动作: XX MP/SP`），被动技能注明 `无`。",
             ]
         )
 
     sections.extend(["", "【回复形式】", "- 请直接以自然中文对话回复。闲聊、推敲或局部微调时，围绕当前话题，定稿修改直接落入档案版本链。"])
     _ = include_web_bridge  # 保留参数签名向下兼容；旧版桥接提案块已下线
 
-    return {
+    pack: dict[str, Any] = {
         "protocol_version": proto_ver,
         "active_protocol": baseline["active_protocol"],
         "loaded_modules": loaded_modules,
         "rules_text": "\n".join(sections),
     }
+    if numeric_tables is not None:
+        pack["numeric_tables"] = numeric_tables
+    return pack

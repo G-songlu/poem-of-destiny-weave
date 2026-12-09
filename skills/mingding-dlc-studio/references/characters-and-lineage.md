@@ -1,6 +1,8 @@
 # 角色写作、试戏房、防撞车与谱系资产
 
-本分册用于：原创角色与角色语料写作、酒馆单薄 NPC 扩写、角色试戏与助手代演、旧 OC 防撞车、档案「版本与演化」派生与指针回滚、构筑「双角对比」、双分区灵感抽屉与跨阶折算及角色交付导出。
+本分册用于：原创角色与角色语料写作、单薄 NPC 扩写、角色试戏与助手代演、旧 OC 防撞车、演化派生与指针回滚、双角对比、灵感抽屉跨阶折算及交付导出。
+
+> **节级目录与行号速查**（按需局部读册）：一、建档、默认模板与版本迭代（`L7-L23`）｜二、角色试戏房与助手代演（`L24-L37`）｜三、防撞车、准则豁免与灵感抽屉（`L38-L47`）｜三·附、`md_lineage` 演化与折算（`L48-L62`）｜四、角色交付导出（`L63-L70`）。
 
 ## 一、当轮即建档、官方默认模板与静默版本迭代
 
@@ -13,9 +15,9 @@
 - **名录与关系网（`character_relations` 4 入口）**：用 `md_dossier_list(action="tavern_characters")` 找名录，官书、DLC、全局书、角色附加书和角色档案里的已有角色都先核对原文。本地新建角色导出装回酒馆后，现装角色页同样显示「版本与演化」并与编辑页共享同一棵演化树，来回迭代不断链。核对关系网调用 `md_dossier_list(action="character_relations", ...)`，四选一传定位入口（每次只传其一，已自动纳入本地编辑中角色并去重）：`refId`（现装条目）、`dossierId`（本地档案，可配 `branchId` / `versionId`）、`protagonistId`（本地主控）或 `protagonistSave`（酒馆存档主控）。
 - **我的 OC 归属与受保护锁**：玩家问「我的 OC」时，用 `md_search_knowledge(mode="authored_characters", author?)` 按署名清点；保护锁与工坊 ID 均不能证明作者。受保护 OC 保留工坊整本更新防误删保护及对其原件打补丁前的显式确认保护，不再硬拦仅动本地草稿/配置的正常操作（绑定对照、删本地废稿、构筑单项豁免、灵感借用写入草稿）。
 - **把人写活、五维动机性格码与角色语料**：先读目标角色已有面板、关系、实际经历与文风参考。涉及《更复杂与全面的战斗协议》`v1.3.50` 性格设定时，按《角色辅助指导》五维动机模型记录 `[关系-情绪-行动-冲突-意义]-[稳定性]` 性格码（如 `RcEuApCpPf-Sk`，无自我意识存在不取码）。写角色语料从游玩中常遇情境下笔（如熟人求助、被打断、当众受夸），动作、措辞和停顿服务于酒馆模型直接扮演；完整世界书条目中角色语料、背景与关系彼此呼应。引用人物原文用 `md_open_page(refId, stage="profile"|"skills"|"voices"|"biography")`。
-- **直写版本链 + 自动后台轻量排雷**：玩家委托写稿或在聊天拍板后，直接调用 `md_dossier_record(action="revise", dossierId, branchId?, expectedRevision, operationId, data={userQuote, content|entry, reason, structuredDraft?, eventGraph?, templateSpec?, sourceRef?, contentSHA256?})` 保存完整成稿（仅改战斗构筑可用 `action="combat"`；改名用 `action="rename"`）：
-  - **完整酒馆条目 / EJS 硬规**：若当前正文为完整酒馆条目或含 EJS（`<%`），修改机制或构筑时**必须在 `data.content`（或 `data.entry`）同传完整新版正文**，不可只传局部补丁；常规写操作必带玩家原话 `data.userQuote`；
-  - 给旧稿补一小段也必须合入当前全文后提交；始终携带本方向 `expectedRevision` 与稳定 `operationId`（重试沿用同 ID，冲突时先重读）；跨宿主接力先核对最新小版本；
+- **直写版本链、局部 `edits` 替换与自动后台轻量排雷**：玩家委托写稿或在聊天拍板后，调用 `md_dossier_record(action="revise", dossierId, branchId?, expectedRevision, operationId, userQuote?, data={userQuote?, content|entry|edits, reason, structuredDraft?, eventGraph?, templateSpec?, sourceRef?, contentSHA256?})` 落盘（仅改构筑用 `action="combat"`；改名用 `action="rename"`；`userQuote` 兼收顶层与 `data.userQuote`；写回执已瘦身为精简红黄灯，需完整上下文按需调 `md_dossier_context(dossierId, detail="full")`，默认摘要即去重省 Token）：
+  - **局部 `edits` 优先 & 完整酒馆条目 / EJS 规则**：已有正文的局部数值或段落修改**优先传 `data.edits: [{oldText, newText, replaceAll?}]`**（与 `content`/`entry` 二选一，可附 `expected_sha256` 校验），自动保留原 EJS 骨架与 `worldbook_body_literal`，**不再强制重吐整篇 18 KB 正文与 `structuredDraft`**；仅当整篇重写且当前正文为完整酒馆条目或含 EJS（`<%`）时，才须在 `data.content`（或 `data.entry`）同传完整新版正文；常规写操作必带玩家原话 `data.userQuote`；
+  - 始终携带本方向 `expectedRevision` 与稳定 `operationId`（重试沿用同 ID，冲突先重读）；跨宿主接力先核对最新小版本；
   - **每次落盘自动触发后台轻量增量排雷与同步提醒**：回执附带 `preflight`、`completeness` 与 `syncReminders`；**改稿必须同步更新原始条目（`formal_markdown`）与结构化构筑（`structured_draft`），若回执 `syncReminders` 提示 `formal_markdown` 未同步或关联 `reading_arrangement` 已过期须同轮刷新，确保阅读版、构筑面板与原始条目 100% 一致**，交付前主动向玩家解读越界与提醒项；
   - **演化分支、指针回滚与只读快照预览**：多路线备选一律走同档演化分支（`md_dossier_record(action="fork", dossierId, branchId?, expectedRevision, operationId, data={name, versionId?, userQuote})`——传可选 `versionId` 可直接从指定历史节点分叉）；回滚调用 `md_dossier_record(action="rollback", dossierId, branchId?, expectedRevision, operationId, data={versionId, userQuote})`，**直接切换当前生效版本指针（`active_version_id`）并返回目标版本节点，不凭空生成假新版本号也不覆盖后续版本预检**，原后续历史枝梢完整保留随时可切回；改版摘要、同步提醒与试戏采纳锚点均基于当前生效指针计算，从非末梢历史节点继续 `revise` 时自动以该历史节点为父节点长出新演进分叉。只读查阅任意历史节点完整正文与面板调用 `md_dossier_context(dossierId, branchId?, versionId=目标versionId)`；对比任意两历史节点或分支用 `md_lineage(action="evolution_compare", leftNodeId, rightNodeId, dossierId?)`，网页在角色页「版本与演化」支持点击节点原地只读预览与章节/构筑红绿差异对照。
 
@@ -45,7 +47,7 @@
 
 ### 用 `md_lineage` 操作演化树、就地对比、双角对比与灵感抽屉
 
-- **演化树、就地两节点对比与双角对比**。用 `md_lineage(action="tree", dossierId, familyOnly=true)` 或 `md_lineage(action="tree", sourceRef, familyOnly=true)` 查同一棵完整演化树；同角跨版本/跨分支就地比对用 `md_lineage(action="evolution_compare", leftNodeId, rightNodeId, dossierId?)`；异质双角横向对读用 `md_lineage(action="compare", left, right)`，酒馆角色可直接传裸 `sourceRef`。另立独立新角色用 `md_lineage(action="fork", source, name, note?)`（`source` 可传节点 ID 或 `{dossierId, branchId?, versionId?}`，亦可直接传顶层 `dossierId`、`branchId`、`versionId` 从指定历史节点派生），显式留存带剧情摘要的快照用 `milestone(node, title, summary, buildSnapshot?)`。
+- **演化树、就地两节点对比与双角对比**。用 `md_lineage(action="tree", dossierId, familyOnly=true)` 或 `md_lineage(action="tree", sourceRef, familyOnly=true)` 查同一棵完整演化树（默认摘要，需全量传 `detail="full"`）；同角跨版本/跨分支就地比对用 `md_lineage(action="evolution_compare", leftNodeId, rightNodeId, dossierId?)`；异质双角横向对读用 `md_lineage(action="compare", left, right)`，酒馆角色可直接传裸 `sourceRef`。另立独立新角色用 `md_lineage(action="fork", source, name, note?)`（`source` 可传节点 ID 或 `{dossierId, branchId?, versionId?}`，亦可直接传顶层 `dossierId`、`branchId`、`versionId` 从指定历史节点派生），显式留存带剧情摘要的快照用 `milestone(node, title, summary, buildSnapshot?)`。
 - **双态自由便笺、收藏与一键转建角色档**。`md_lineage(action="drawer_list")` 返回全部收藏（含 `bucket` 与 `formatState`: `"memo"` 随手便笺 / `"formalized"` 已按协议规格化）。
   - `kind` 完整枚举：战斗区（`bucket="combat"`）支持 `"skill"` / `"equipment"` / `"element"` / `"power"` / `"law"` / `"divinity"` / `"domain"`；人设区（`bucket="persona"`）支持 `"quote"` / `"trait"` / `"story"` / `"relation"` / `"concept"` / `"rejected"`；
   - 从已有版本采战斗卡：`md_lineage(action="drawer_add", node, kind="skill", name, tags?, note?)`（装备传 `"equipment"`，登神按对应英文类别）；

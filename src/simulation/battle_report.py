@@ -618,12 +618,107 @@ def _comparison(data: dict, sources: dict, texts: dict) -> dict:
             "validation": "按两案所填的裁定核对开局、骰序、原文引文和账目。"}
 
 
+_DETAIL_HINT_READ = (
+    "当前返回战报紧凑摘要（未回显逐回合明细与技能原件）；"
+    "传 round=<回合号> 查看指定单回合，或传 detail='full' 查看完整战报。"
+)
+_DETAIL_HINT_LEDGER = (
+    "当前返回紧凑摘要（已省略长引文 basis / 裁定详述与 skillGlossary）；"
+    "传 detail='full' 可查看完整逐回合明细、原文引文与技能原件。"
+)
+
+
 def _summary(report: dict) -> dict:
     return {key: report[key] for key in ("reportId", "title", "kind", "createdAt", "roundCount", "outcome", "viewURL")}
 
 
+def _compact_setup_summary(setup: dict | None) -> dict:
+    if not isinstance(setup, dict):
+        return {}
+    actors = []
+    for actor in setup.get("actors") or []:
+        if not isinstance(actor, dict):
+            continue
+        compact_actor = {
+            k: actor[k]
+            for k in ("uid", "name", "origin", "attributes", "resources", "maxResources", "roundResources", "coord")
+            if k in actor
+        }
+        actors.append(compact_actor)
+    out = {
+        "actors": actors,
+        "distance": setup.get("distance"),
+        "notes": setup.get("notes"),
+        "diceOrigin": setup.get("diceOrigin"),
+        "diceCount": len(setup.get("dice") or []),
+    }
+    if "coordMode" in setup:
+        out["coordMode"] = setup["coordMode"]
+    return out
+
+
+def _compact_round_summary(turn: dict) -> dict:
+    compact_actions = []
+    for action in turn.get("actions") or []:
+        if not isinstance(action, dict):
+            continue
+        compact_actions.append({
+            k: action[k]
+            for k in ("actorUid", "action", "distanceBefore", "distanceAfter", "costs", "effects", "rolls")
+            if k in action
+        })
+    return {
+        "number": turn.get("number"),
+        "before": turn.get("before"),
+        "after": turn.get("after"),
+        "distanceBefore": turn.get("distanceBefore"),
+        "distanceAfter": turn.get("distanceAfter"),
+        "actions": compact_actions,
+    }
+
+
+def _report_metrics_summary(report: dict) -> dict:
+    rounds = report.get("rounds") if isinstance(report.get("rounds"), list) else []
+    setup = report.get("setup") if isinstance(report.get("setup"), dict) else {}
+    actors = [
+        {"uid": a.get("uid"), "name": a.get("name"), "origin": a.get("origin")}
+        for a in (setup.get("actors") or [])
+        if isinstance(a, dict)
+    ]
+    spend: dict[str, dict[str, int]] = {str(a["uid"]): {} for a in actors if a.get("uid") is not None}
+    dice_used = 0
+    for turn in rounds:
+        if not isinstance(turn, dict):
+            continue
+        for act in turn.get("actions") or []:
+            if not isinstance(act, dict):
+                continue
+            dice_used += len(act.get("rolls") or [])
+            for cost in act.get("costs") or []:
+                if not isinstance(cost, dict):
+                    continue
+                bucket = spend.setdefault(str(cost.get("uid")), {})
+                res = str(cost.get("resource") or "")
+                if res:
+                    bucket[res] = bucket.get(res, 0) - int(cost.get("delta") or 0)
+    last_round = rounds[-1] if rounds and isinstance(rounds[-1], dict) else {}
+    return {
+        "title": report.get("title"),
+        "kind": report.get("kind"),
+        "outcome": report.get("outcome"),
+        "roundCount": report.get("roundCount", len(rounds)),
+        "distanceAfter": last_round.get("distanceAfter", setup.get("distance")),
+        "finalBalances": last_round.get("after", {}),
+        "totalSpend": spend,
+        "diceUsed": dice_used,
+        "actors": actors,
+    }
+
+
 def handle_battle_report(service, args: dict) -> dict:
     action = args["action"]
+    detail = str(args.get("detail") or "summary").strip().lower()
+    full_detail = detail == "full"
     did, branch = args.get("dossierId"), args.get("branchId", "main")
     if did is None and (action not in {"prepare", "compare"} or "branchId" in args):
         raise ValueError("缺少参数 dossierId。")
@@ -640,14 +735,35 @@ def handle_battle_report(service, args: dict) -> dict:
         if report is None:
             raise FileNotFoundError("本方向没有这份战报。")
         report = dict(report)
-        if not report.get("skillGlossary"):
-            report["skillGlossary"] = freeze_skill_glossary(service, report)
         number = args.get("round")
         if number is not None:
             _count(number, "要回看的回合", 1, report["roundCount"])
+            if not report.get("skillGlossary"):
+                report["skillGlossary"] = freeze_skill_glossary(service, report)
             report = {**report, "rounds": [report["rounds"][number - 1]],
                       "viewURL": view_url(did, port=service.port, branch=branch, battle=report["reportId"], round=number)}
-        return {**context, "displayedRound": number, "report": report}
+            return {**context, "displayedRound": number, "report": report}
+        if full_detail:
+            if not report.get("skillGlossary"):
+                report["skillGlossary"] = freeze_skill_glossary(service, report)
+            return {**context, "displayedRound": None, "report": report}
+        metrics = _report_metrics_summary(report)
+        compact_report = {
+            **{k: report[k] for k in ("reportId", "title", "kind", "createdAt", "roundCount", "outcome", "viewURL",
+                                      "requestQuote", "recordQuote") if k in report},
+            "setup": _compact_setup_summary(report.get("setup")),
+            "summary": metrics,
+            "roundsOmitted": True,
+        }
+        return {
+            **context,
+            "displayedRound": None,
+            "summaryOnly": True,
+            "roundsOmitted": True,
+            "detailHint": _DETAIL_HINT_READ,
+            "summary": metrics,
+            "report": compact_report,
+        }
 
     if action not in {"prepare", "preview", "compare", "save"}:
         raise ValueError("请选择准备、预演、对照、保存、列出或回看。")
@@ -679,7 +795,32 @@ def handle_battle_report(service, args: dict) -> dict:
     if data.get("sourceSHA256") != source_hash:
         raise DossierConflict("开场选中的角色条目或协议已有变化。请重新核对所选版本。")
     if action == "compare":
-        return {**context, "sourceSHA256": source_hash, "saved": False, **_comparison(data, sources, texts)}
+        comparison = _comparison(data, sources, texts)
+        if full_detail:
+            return {**context, "sourceSHA256": source_hash, "saved": False, **comparison}
+        compact_variants = []
+        variant_summaries = []
+        for variant in comparison["variants"]:
+            compact_variants.append({
+                **variant,
+                "rounds": [_compact_round_summary(turn) for turn in variant["rounds"]],
+            })
+            variant_summaries.append({
+                k: variant[k]
+                for k in ("title", "change", "outcome", "roundCount", "distanceAfter", "diceUsed", "spend", "balances")
+            })
+        return {
+            **context,
+            "sourceSHA256": source_hash,
+            "saved": False,
+            "summaryOnly": True,
+            "detailHint": _DETAIL_HINT_LEDGER,
+            "summary": {"variantCount": len(variant_summaries), "variants": variant_summaries},
+            "kind": comparison["kind"],
+            "setup": _compact_setup_summary(comparison["setup"]),
+            "variants": compact_variants,
+            "validation": comparison["validation"],
+        }
     from src.simulation.battle_skill_glossary import battle_glossary_receipt
 
     report = _report(data, sources, texts)
@@ -690,9 +831,35 @@ def handle_battle_report(service, args: dict) -> dict:
     glossary_meta = battle_glossary_receipt(service, report, freeze=True)
     report["skillGlossary"] = glossary_meta["skillGlossary"]
     if action == "preview":
-        return {**context, "sourceSHA256": source_hash, "report": report, "saved": False,
-                "combatantSkillNames": glossary_meta["combatantSkillNames"],
-                "unmatchedSkillMentions": glossary_meta["unmatchedSkillMentions"]}
+        number = args.get("round")
+        if number is not None:
+            _count(number, "要回看的回合", 1, report["roundCount"])
+            single_report = {**report, "rounds": [report["rounds"][number - 1]]}
+            return {**context, "sourceSHA256": source_hash, "displayedRound": number, "report": single_report, "saved": False,
+                    "combatantSkillNames": glossary_meta["combatantSkillNames"],
+                    "unmatchedSkillMentions": glossary_meta["unmatchedSkillMentions"]}
+        if full_detail:
+            return {**context, "sourceSHA256": source_hash, "report": report, "saved": False,
+                    "combatantSkillNames": glossary_meta["combatantSkillNames"],
+                    "unmatchedSkillMentions": glossary_meta["unmatchedSkillMentions"]}
+        metrics = _report_metrics_summary(report)
+        compact_report = {
+            **{k: report[k] for k in ("kind", "title", "requestQuote", "roundCount", "outcome") if k in report},
+            "setup": _compact_setup_summary(report.get("setup")),
+            "rounds": [_compact_round_summary(turn) for turn in report["rounds"]],
+            "summary": metrics,
+        }
+        return {
+            **context,
+            "sourceSHA256": source_hash,
+            "summaryOnly": True,
+            "detailHint": _DETAIL_HINT_LEDGER,
+            "summary": metrics,
+            "report": compact_report,
+            "saved": False,
+            "combatantSkillNames": glossary_meta["combatantSkillNames"],
+            "unmatchedSkillMentions": glossary_meta["unmatchedSkillMentions"],
+        }
     report_id = _new_id("bat")
     report.update(reportId=report_id, createdAt=_now_iso(),
                   recordQuote=exact_text(args.get("userQuote"), "用户要求保存战报的原话", 5000),

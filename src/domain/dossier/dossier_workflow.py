@@ -12,6 +12,7 @@ from urllib.parse import urlencode
 from src.protocol.dossier_guardrail import (
     GUARDRAIL_FIELDS,
     check_dossier_revision,
+    compact_compliance_receipt,
     compute_dossier_completeness,
     dossier_guardrail_card,
     load_protocol_baseline,
@@ -50,6 +51,7 @@ from src.domain.dossier.dossier_worldbook import (
 from src.core.safety import sha256_text
 from src.core.scanner import parse_life_tier
 from src.core.studio_runtime import studio_url
+from src.core.text_edits import apply_text_edits, ensure_exclusive_content_edits
 
 _DIRECTION_FIELDS = (
     "formal_markdown", "structured_draft", "event_graph", "combat_enabled",
@@ -153,6 +155,129 @@ def _brief_preflight(preflight: dict | None) -> dict | None:
     if "yellowCount" in preflight:
         brief["yellowCount"] = int(preflight.get("yellowCount") or 0)
     return brief
+
+
+def _compact_preflight_receipt(preflight: dict | None, *, max_findings: int = 8) -> dict | None:
+    """瘦身写回执中的 preflight：保留状态/耗时/计数与最多 8 条精简提醒。"""
+    if not isinstance(preflight, dict):
+        return None
+    sanitized = _sanitize_preflight_payload(preflight) or preflight
+    out: dict = {
+        "status": str(sanitized.get("status") or "ok"),
+        "checkedAt": str(sanitized.get("checkedAt") or ""),
+        "redCount": int(sanitized.get("redCount") or 0),
+        "yellowCount": int(sanitized.get("yellowCount") or 0),
+        "protocolRed": int(sanitized.get("protocolRed") or 0),
+        "protocolYellow": int(sanitized.get("protocolYellow") or 0),
+        "consistencyCount": int(sanitized.get("consistencyCount") or 0),
+        "conflictCount": int(sanitized.get("conflictCount") or 0),
+    }
+    if "elapsedMs" in sanitized:
+        out["elapsedMs"] = sanitized["elapsedMs"]
+    raw_findings = [item for item in (sanitized.get("findings") or []) if isinstance(item, dict)]
+    compact_items: list[dict] = []
+    for item in raw_findings[:max_findings]:
+        row: dict = {
+            "level": str(item.get("level") or "yellow"),
+            "category": str(item.get("category") or "protocol"),
+            "title": str(item.get("title") or ""),
+        }
+        rule_id = str(item.get("rule_id") or item.get("ruleId") or "").strip()
+        if rule_id:
+            row["rule_id"] = rule_id
+            row["ruleId"] = rule_id
+        if item.get("line") is not None:
+            row["line"] = item["line"]
+        card_name = str(item.get("cardName") or "").strip()
+        if card_name:
+            row["cardName"] = card_name
+        detail = str(item.get("detail") or item.get("reason") or item.get("message") or "").strip()
+        if detail:
+            row["detail"] = detail if len(detail) <= 180 else detail[:179] + "…"
+        compact_items.append(row)
+    out["findings"] = compact_items
+    if len(raw_findings) > max_findings:
+        out["findingsTotal"] = len(raw_findings)
+    return out
+
+
+def _normalize_guardrail_aliases(data: dict) -> None:
+    """将驼峰护栏字段归一化为规范蛇形字段（冲突时报错）。"""
+    for camel, snake, label in (
+        ("designAnchors", "design_anchors", "核心设计锚点"),
+        ("acceptedExceptions", "accepted_exceptions", "已确认例外"),
+    ):
+        if camel in data:
+            if snake in data and data[snake] != data[camel]:
+                raise ValueError(f"{label}的 {camel} 与 {snake} 取值不一致。")
+            data[snake] = data.pop(camel)
+
+
+def _extract_exception_quotes(data: dict) -> str:
+    raw = data.get("accepted_exceptions")
+    if not isinstance(raw, list):
+        return ""
+    quotes: list[str] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        q = item.get("user_quote") if item.get("user_quote") is not None else item.get("userQuote")
+        if isinstance(q, str) and q.strip():
+            cleaned = q.strip()
+            if cleaned not in quotes:
+                quotes.append(cleaned)
+    return "\n".join(quotes)
+
+
+def _resolve_change_quote(args: dict, data: dict, action: str | None, origin: str) -> str:
+    if origin == "web":
+        return "网页选择"
+
+    data_camel = data.get("userQuote")
+    data_snake = data.get("user_quote")
+    if isinstance(data_camel, str) and data_camel.strip() and isinstance(data_snake, str) and data_snake.strip() and data_camel != data_snake:
+        raise ValueError("data.userQuote 与 data.user_quote 取值不一致。")
+    explicit_data_quote = data_camel if (isinstance(data_camel, str) and data_camel.strip()) else (
+        data_snake if (isinstance(data_snake, str) and data_snake.strip()) else None
+    )
+
+    top_camel = args.get("userQuote")
+    top_snake = args.get("user_quote")
+    if isinstance(top_camel, str) and top_camel.strip() and isinstance(top_snake, str) and top_snake.strip() and top_camel != top_snake:
+        raise ValueError("顶层 userQuote 与 user_quote 取值不一致。")
+    explicit_top_quote = top_camel if (isinstance(top_camel, str) and top_camel.strip()) else (
+        top_snake if (isinstance(top_snake, str) and top_snake.strip()) else None
+    )
+
+    if explicit_data_quote is not None:
+        quote = exact_text(explicit_data_quote, "用户原话", 80_000)
+        data["userQuote"] = quote
+        return quote
+    if explicit_top_quote is not None:
+        quote = exact_text(explicit_top_quote, "用户原话", 80_000)
+        data["userQuote"] = quote
+        return quote
+
+    if action in {"rename", "template"}:
+        return str(data.get("reason") or ("聊天更名" if action == "rename" else "聊天更新模板")).strip()
+
+    fallback_quote = _extract_exception_quotes(data)
+    if fallback_quote:
+        quote = exact_text(fallback_quote, "用户原话", 80_000)
+        data["userQuote"] = quote
+        return quote
+
+    expected_by_action = {
+        "guardrails": ["userQuote", "data.userQuote", "data.design_anchors", "data.accepted_exceptions"],
+        "revise": ["userQuote", "data.userQuote", "data.content", "data.edits"],
+        "combat": ["userQuote", "data.userQuote", "data.enabled", "data.structuredDraft"],
+    }
+    expected_keys = expected_by_action.get(str(action or ""), ["userQuote", "data.userQuote"])
+    raise ValueError(
+        "缺少用户原话：请在 data.userQuote 或顶层 userQuote 提供玩家确认原话"
+        "（记录例外时也可在 accepted_exceptions[*].user_quote 中填写）。"
+        f"expectedKeys: {', '.join(expected_keys)}。"
+    )
 
 
 _SECTION_HEADING_RE = re.compile(r"^\s*(?:#{1,6}\s+(.+?)\s*#*|【([^】]{1,40})】)\s*$")
@@ -1017,22 +1142,22 @@ class DossierWorkflow:
         action = args.get("action")
         if action in _LEGACY_DROPPED_ACTIONS:
             raise ValueError("旧提案与零散资料操作已下线，请改用 revise / combat / fork / rollback / rename / template 直写版本链。")
-        data = args.get("data") if isinstance(args.get("data"), dict) else {}
-
-        if origin == "web":
-            quote = "网页选择"
-        elif action in {"rename", "template"} and not (isinstance(data.get("userQuote"), str) and data["userQuote"].strip()):
-            quote = str(data.get("reason") or ("聊天更名" if action == "rename" else "聊天更新模板")).strip()
-        else:
-            quote = exact_text(data.get("userQuote", ""), "用户原话", 80_000)
+        raw_data = args.get("data") if isinstance(args.get("data"), dict) else {}
+        data = dict(raw_data)
+        _normalize_guardrail_aliases(data)
+        quote = _resolve_change_quote(args, data, action, origin)
 
         has_guardrail_update = any(field in data for field in GUARDRAIL_FIELDS)
         human_exception = (origin == "human" and action == "guardrails" and "accepted_exceptions" in data
-                           and data.keys() <= {"accepted_exceptions", "reason", "userQuote"})
+                           and data.keys() <= {"accepted_exceptions", "reason", "userQuote", "user_quote"})
         if has_guardrail_update and not human_exception and (origin != "chat" or action not in _GUARDRAIL_CHAT_ACTIONS):
             raise ValueError("请用已明确拍板的聊天操作记录核心设计锚点或已确认例外。")
         if action == "guardrails" and not has_guardrail_update:
-            raise ValueError("请提交本次拍板后的核心设计锚点或已确认例外列表。")
+            raise ValueError(
+                "请提交本次拍板后的核心设计锚点或已确认例外列表。"
+                "expectedKeys: userQuote, data.userQuote, data.design_anchors (或 designAnchors), "
+                "data.accepted_exceptions (或 acceptedExceptions)。"
+            )
 
         previous_version = _active_version(current)
         previous_tail = _tail_version(current)
@@ -1136,7 +1261,7 @@ class DossierWorkflow:
 
         version_advanced = _tail_version(current) != previous_tail or action == "fork"
         if action in {"revise", "combat"} or version_advanced:
-            raw_submitted = data.get("structuredDraft")
+            raw_submitted = data.get("structuredDraft") if "structuredDraft" in data else data.get("structured_draft")
             submitted_draft = raw_submitted if isinstance(raw_submitted, dict) else None
             compliance = check_dossier_revision(
                 {**current, "name": dossier["name"]},
@@ -1145,7 +1270,7 @@ class DossierWorkflow:
                 submitted_draft=submitted_draft,
             )
             if compliance is not None:
-                result["compliance"] = compliance
+                result["compliance"] = compact_compliance_receipt(compliance)
 
         return self._commit(
             dossier,
@@ -1157,7 +1282,14 @@ class DossierWorkflow:
             version_advanced=version_advanced,
         )
 
-    def _run_unlocked_preflight(self, dossier: dict, branch_id: str, version_id: str | None) -> tuple[dict, dict | None]:
+    def _run_unlocked_preflight(
+        self,
+        dossier: dict,
+        branch_id: str,
+        version_id: str | None,
+        *,
+        include_completeness: bool = True,
+    ) -> tuple[dict, dict | None]:
         """在写锁释放后执行单条轻量增量排雷，并无递增 revision 地轻量写回版本摘要。"""
         from src.simulation.consistency_playtest import preflight_single_entry
 
@@ -1189,7 +1321,7 @@ class DossierWorkflow:
         except OSError:
             pass
         completeness = None
-        if _catalog_kind(direction) == "character":
+        if include_completeness and _catalog_kind(direction) == "character":
             completeness = compute_dossier_completeness(dossier, direction, baseline, preflight=preflight)
         return preflight, completeness
 
@@ -1248,10 +1380,14 @@ class DossierWorkflow:
         if run_preflight:
             direction = _direction(dossier, branch_id)
             vid = result.get("versionId") or _active_version(direction)
-            preflight, completeness = self._run_unlocked_preflight(dossier, branch_id, vid)
-            response["preflight"] = preflight
-            if completeness is not None:
-                response["completeness"] = completeness
+            preflight, completeness = self._run_unlocked_preflight(
+                dossier, branch_id, vid, include_completeness=bool(new)
+            )
+            response["preflight"] = _compact_preflight_receipt(preflight)
+            if new and isinstance(completeness, dict):
+                response["completeness"] = {
+                    k: v for k, v in completeness.items() if k not in {"preflight", "highlights"}
+                }
         return response
 
     def _set_collection(self, dossier: dict, current: dict, enabled: object) -> None:
@@ -1411,7 +1547,7 @@ class DossierWorkflow:
             "manuscript_needs_review",
         )
         accepted_fields = {
-            "content", "manuscript", "entry", "sourceRef",
+            "content", "manuscript", "entry", "edits", "sourceRef",
             "structuredDraft", "structured_draft",
             "eventGraph", "event_graph",
             "templateSpec", "template_spec",
@@ -1465,6 +1601,14 @@ class DossierWorkflow:
             or ("manuscript" in data and data["manuscript"] is not None)
             or ("content" in entry and entry["content"] is not None)
         )
+        has_edits = "edits" in data and data["edits"] is not None
+        ensure_exclusive_content_edits(
+            has_text_content,
+            has_edits,
+            content_field="content/manuscript/entry.content",
+            edits_field="edits",
+        )
+        edit_receipts: list[dict] | None = None
         if has_text_content:
             direct_content = data.get("content") if data.get("content") is not None else data.get("manuscript")
             if direct_content is not None and "content" in entry and entry["content"] is not None and direct_content != entry["content"]:
@@ -1475,6 +1619,21 @@ class DossierWorkflow:
                 current["worldbook_body_literal"] = True
             else:
                 current.pop("worldbook_body_literal", None)
+        elif has_edits:
+            has_expected_sha, raw_expected_sha = _pick_alias(data, "expectedEntrySHA256", "expected_sha256")
+            expected_sha = str(raw_expected_sha).strip() if has_expected_sha and raw_expected_sha is not None else None
+            base_text = str(current.get("formal_markdown") or "")
+            if not base_text and current.get("tavern_binding"):
+                installed, _ = current_entry(dossier, current, self.source_dlc)
+                if installed and isinstance(installed.entry.get("content"), str):
+                    base_text = installed.entry["content"]
+            patched, edit_receipts = apply_text_edits(
+                base_text,
+                data["edits"],
+                expected_sha256=expected_sha or None,
+            )
+            current["formal_markdown"] = patched
+            current["manuscript_needs_review"] = False
 
         has_tier, raw_tier = _pick_alias(data, "lifeTier", "life_tier")
         if has_tier:
@@ -1510,8 +1669,8 @@ class DossierWorkflow:
             if not isinstance(value, dict):
                 raise ValueError(f"{aliases[0]} 须为完整方案对象。")
             if ((current.get("worldbook_body_literal") or "<%" in (current.get("formal_markdown") or ""))
-                    and not has_text_content):
-                raise ValueError("当前正文是完整酒馆条目。修改机制时请同时交回整条新版正文。")
+                    and not (has_text_content or has_edits)):
+                raise ValueError("当前正文是完整酒馆条目。修改机制时请同时交回整条新版正文或使用 edits 局部替换。")
             if target == "character_script" and not current.get("combat_enabled") and not (has_combat_flag and raw_combat is False):
                 current.update(combat_enabled=True, combat_source_quote=quote)
             from src.domain.studio_scripts import review_script_proposal
@@ -1538,6 +1697,7 @@ class DossierWorkflow:
             "version": _direction_display_version(current),
             "changed": changed,
             "includeInCollection": bool(current.get("include_in_collection")),
+            **({"editReceipts": edit_receipts} if edit_receipts is not None else {}),
         }
 
 

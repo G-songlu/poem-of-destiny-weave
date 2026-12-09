@@ -68,6 +68,41 @@ from src.core.safety import (
 from src.domain.studio_scripts import audit_patch, event_preview, export_dossier, inspect_graph, make_ejs_draft, package_compat, read_entry
 
 
+_PROTAGONIST_WRITE_ACTIONS = frozenset({
+    "create", "update", "delete", "delete_version", "rollback", "version_snapshot",
+    "adopt_tavern_save", "import_partner", "remove_partner",
+    "save_to_opening_archive", "apply_opening_archive", "delete_opening_archive",
+    "spawn_event_dossier", "set_portrait",
+    "rumor_set_state", "rumor_upsert", "rumor_delete",
+    "decision_upsert", "decision_delete",
+    "discussion_import", "save_bind", "save_sync", "plan_save", "plan_delete",
+    "legacy_derive",
+})
+_ERA_LEGACY_WRITE_ACTIONS = frozenset({"save", "delete", "update", "archive", "import", "compile"})
+_WORKSHOP_WRITE_ACTIONS = frozenset({
+    "draft_save", "draft_delete", "draft_entry_upsert", "draft_entry_delete",
+    "update_apply", "update_adopt", "submission_save", "submission_delete",
+})
+_REHEARSAL_WRITE_ACTIONS = frozenset({"adopt", "save", "record", "delete", "reset"})
+_EVENT_SUMMARY_FIELDS = (
+    "id", "dossierId", "branchId", "branch", "sourceRef", "title", "name",
+    "kind", "summary", "sourceLabel", "dlcGroup", "nodeCount",
+    "url", "viewURL", "status", "revision",
+)
+_DOSSIER_MCP_META_FIELDS = (
+    "dossier_id", "dossierId", "branchId", "name", "kind", "tagline", "revision",
+    "status", "viewURL", "combat_enabled", "life_tier", "lifeTier", "race", "identity",
+    "standalone_generic", "reference_entry_uid", "templateSpec", "template_spec",
+    "templateCompleteness", "tavernStatus", "directions", "includeInCollection",
+    "battleReportCount", "formalContentSHA256", "manuscript_needs_review",
+    "lastChangeSummary", "updated_at", "created_at",
+    "origin_source_ref", "origin_source_label", "origin_source_name", "lineage_origin",
+    "design_anchors", "accepted_exceptions",
+    "combat_guardrail_card", "creative_guardrails",
+    "exportContent", "exportContentError", "manuscriptSkills",
+)
+
+
 class StudioService:
     def __init__(
         self, *, dossiers_dir: Path = DOSSIERS_DIR, db_path: Path = DEFAULT_DB_PATH,
@@ -146,17 +181,190 @@ class StudioService:
             name=args.get("name"),
         )
 
-    def _with_preferences(self, result: dict, dossier_id: str | None, *, stage_rules: bool = False) -> dict:
+    def _with_preferences(
+        self,
+        result: dict,
+        dossier_id: str | None,
+        *,
+        stage_rules: bool = False,
+        hash_only: bool = False,
+    ) -> dict:
         if not isinstance(result, dict):
             return result
         text = self.preferences.active_text(dossier_id)
         if text:
+            if hash_only:
+                result["preferencesHash"] = sha256_text(text)[:12]
+                return result
             field = "combat_guardrail_card" if result.get("combat_guardrail_card") else (
                 "rules_text" if stage_rules else "creative_guardrails")
             previous = result.get(field)
             if not (isinstance(previous, str) and text in previous):
                 result[field] = f"{previous}\n\n{text}" if previous else text
         return result
+
+    @staticmethod
+    def _slim_preflight(raw_pf: dict | None, active_protocol: dict | None = None) -> dict | None:
+        if not isinstance(raw_pf, dict):
+            return None
+        kept_findings: list[dict] = []
+        red_n = 0
+        yellow_n = 0
+        exempted_n = 0
+        for item in raw_pf.get("findings") or ():
+            if not isinstance(item, dict):
+                continue
+            lvl = str(item.get("level") or item.get("status") or "").strip().lower()
+            is_exempt = bool(item.get("exempted") or item.get("exception") or lvl == "exempted")
+            if is_exempt:
+                exempted_n += 1
+                kept_findings.append(item)
+            elif lvl in {"red", "error"}:
+                red_n += 1
+                kept_findings.append(item)
+            elif lvl in {"yellow", "warn", "warning"}:
+                yellow_n += 1
+                kept_findings.append(item)
+        proto_red = int(raw_pf.get("protocolRed") or red_n)
+        proto_yellow = int(raw_pf.get("protocolYellow") or yellow_n)
+        counts = raw_pf.get("counts")
+        if not isinstance(counts, dict):
+            counts = {"red": max(proto_red, red_n), "yellow": max(proto_yellow, yellow_n), "exempted": exempted_n}
+        else:
+            counts = {k: counts[k] for k in ("red", "yellow", "exempted") if k in counts}
+        level = raw_pf.get("level")
+        if not isinstance(level, str) or not level:
+            level = "red" if counts.get("red", 0) > 0 else ("yellow" if counts.get("yellow", 0) > 0 else "green")
+        out: dict = {
+            "status": str(raw_pf.get("status") or ("error" if level == "red" else ("warn" if level == "yellow" else "ok"))),
+            "level": level,
+            "counts": counts,
+            "protocolRed": proto_red,
+            "protocolYellow": proto_yellow,
+            "consistencyCount": int(raw_pf.get("consistencyCount") or 0),
+            "conflictCount": int(raw_pf.get("conflictCount") or 0),
+            "findings": kept_findings,
+        }
+        if raw_pf.get("checkedAt"):
+            out["checkedAt"] = raw_pf["checkedAt"]
+        if "elapsedMs" in raw_pf:
+            out["elapsedMs"] = raw_pf["elapsedMs"]
+        ap = raw_pf.get("active_protocol") or active_protocol
+        if isinstance(ap, dict) and ap:
+            out["active_protocol"] = ap
+        return out
+
+    @staticmethod
+    def _summarize_structured_draft(draft: dict) -> dict:
+        if len(json.dumps(draft, ensure_ascii=False)) <= 4096:
+            return draft
+        skills = [s for s in (draft.get("skills") or []) if isinstance(s, dict)]
+        return {
+            "summaryOnly": True,
+            "lifeTier": draft.get("lifeTier") or draft.get("life_tier"),
+            "skillCount": len(skills),
+            "skillNames": [str(s.get("name") or "") for s in skills[:20] if s.get("name")],
+            "equipmentCount": len(draft.get("equipment") or []),
+            "itemCount": len(draft.get("items") or []),
+            "ascensionCount": len(draft.get("ascensions") or []) + len(draft.get("laws") or []),
+            "keys": sorted(draft.keys()),
+        }
+
+    @staticmethod
+    def _summarize_event_graph(graph: dict) -> dict:
+        if len(json.dumps(graph, ensure_ascii=False)) <= 4096:
+            return graph
+        nodes = [n for n in (graph.get("nodes") or []) if isinstance(n, dict)]
+        edges = [e for e in (graph.get("edges") or []) if isinstance(e, dict)]
+        return {
+            "summaryOnly": True,
+            "title": graph.get("title"),
+            "nodeCount": len(nodes),
+            "edgeCount": len(edges),
+            "nodeTitles": [str(n.get("title") or n.get("id") or "") for n in nodes[:20]],
+            "keys": sorted(graph.keys()),
+        }
+
+    @classmethod
+    def _slim_dossier_context(cls, ctx: dict) -> dict:
+        """MCP 出口精简投影：仅留 1 份正文、1 份去绿灯排雷与核心元数据，剥离 5 份冗余正文副本。"""
+        if not isinstance(ctx, dict) or "dossier_id" not in ctx:
+            return ctx
+        out: dict = {}
+        for key in _DOSSIER_MCP_META_FIELDS:
+            if key in ctx:
+                out[key] = ctx[key]
+
+        # 仅保留 1 份正文：优先 formal_markdown，为空时回退 rawEntryPreview
+        formal = ctx.get("formal_markdown")
+        has_formal = isinstance(formal, str) and bool(formal.strip())
+        if "formal_markdown" in ctx:
+            out["formal_markdown"] = formal
+        if not has_formal and isinstance(ctx.get("rawEntryPreview"), str) and ctx["rawEntryPreview"].strip():
+            out["rawEntryPreview"] = ctx["rawEntryPreview"]
+
+        # tavern_binding 剥离 base_entry 与 fields.content 等大正文副本，保留元字段
+        if isinstance(ctx.get("tavern_binding"), dict):
+            tb = {k: v for k, v in ctx["tavern_binding"].items() if k != "base_entry"}
+            if isinstance(tb.get("fields"), dict) and "content" in tb["fields"]:
+                tb["fields"] = {fk: fv for fk, fv in tb["fields"].items() if fk != "content"}
+            out["tavern_binding"] = tb
+
+        # 版本与分支摘要
+        if isinstance(ctx.get("versions"), list):
+            out["versions"] = [
+                {
+                    k: v[k]
+                    for k in ("version_id", "edit_version", "created_at", "reason", "confirmed_by_user", "preflight", "changeSummary")
+                    if k in v
+                }
+                for v in ctx["versions"]
+                if isinstance(v, dict)
+            ]
+        if isinstance(ctx.get("branches"), dict):
+            out["branches"] = {
+                bid: {k: b[k] for k in ("branch_name", "parent_branch_id", "updated_at") if k in b}
+                for bid, b in ctx["branches"].items()
+                if isinstance(b, dict)
+            }
+
+        # completeness 去掉内嵌重复 preflight
+        active_proto = None
+        if isinstance(ctx.get("completeness"), dict):
+            comp = {k: v for k, v in ctx["completeness"].items() if k != "preflight"}
+            out["completeness"] = comp
+            if isinstance(comp.get("activeProtocol"), dict):
+                active_proto = comp["activeProtocol"]
+
+        # 单份精简 preflight（仅红/黄/豁免）
+        raw_pf = (
+            ctx.get("preflight")
+            or ctx.get("latest_preflight")
+            or (ctx.get("completeness") or {}).get("preflight")
+        )
+        slim_pf = cls._slim_preflight(raw_pf, active_proto)
+        if slim_pf is not None:
+            out["preflight"] = slim_pf
+
+        # structured_draft 与 event_graph 超大时仅保留摘要
+        if isinstance(ctx.get("structured_draft"), dict) and ctx["structured_draft"]:
+            out["structured_draft"] = cls._summarize_structured_draft(ctx["structured_draft"])
+        if isinstance(ctx.get("event_graph"), dict) and ctx["event_graph"]:
+            out["event_graph"] = cls._summarize_event_graph(ctx["event_graph"])
+
+        out["detailHint"] = "需要完整前端上下文时传 detail=full。"
+        return out
+
+    @staticmethod
+    def _slim_event_row(row: dict) -> dict:
+        slim = {
+            k: row[k]
+            for k in _EVENT_SUMMARY_FIELDS
+            if k in row and row[k] is not None and (row[k] != "" or k in {"id", "title"})
+        }
+        if isinstance(slim.get("summary"), str) and len(slim["summary"]) > 48:
+            slim["summary"] = slim["summary"][:48] + "…"
+        return slim
 
     def source_project_state(self, ref_id: str) -> dict:
         if not isinstance(ref_id, str) or not ref_id.strip():
@@ -1594,19 +1802,37 @@ class StudioService:
         return page
 
     def stage_rules(self, args: dict) -> dict:
+        from src.protocol.dossier_guardrail import dossier_guardrail_card
+
         baseline = self.dossiers.protocol_baseline()
-        context = {}
+        combat_enabled = False
+        standalone_generic = True
+        reference_entry_uid = None
+        guardrail_card: str | None = None
         if project_id := args.get("dossierId"):
-            context = self._other_project_context(project_id) or self.dossiers.context(
-                project_id, args.get("branchId", "main"), baseline=baseline)
+            other = self._other_project_context(project_id)
+            if other is not None:
+                combat_enabled = bool(other.get("combat_enabled"))
+                standalone_generic = other.get("standalone_generic", True)
+                reference_entry_uid = other.get("reference_entry_uid")
+                guardrail_card = other.get("combat_guardrail_card")
+            else:
+                dossier, direction = self.dossiers.load_direction(args)
+                combat_enabled = bool(direction.get("combat_enabled"))
+                standalone_generic = dossier.get("standalone_generic", True)
+                reference_entry_uid = dossier.get("reference_entry_uid")
+                guardrail_card = dossier_guardrail_card(
+                    {**direction, "name": dossier["name"]},
+                    lambda: baseline,
+                )
         phase = args.get("stage", "free")
-        rules = build_stage_rule_pack(focus_stage=phase, include_combat=bool(context.get("combat_enabled")),
-            standalone_generic=context.get("standalone_generic", True),
-            reference_entry_uid=context.get("reference_entry_uid"), db_path=self.db_path, include_web_bridge=False, baseline=baseline)
-        if "combat_guardrail_card" in context:
-            rules["combat_guardrail_card"] = context["combat_guardrail_card"]
+        rules = build_stage_rule_pack(focus_stage=phase, include_combat=combat_enabled,
+            standalone_generic=standalone_generic,
+            reference_entry_uid=reference_entry_uid, db_path=self.db_path, include_web_bridge=False, baseline=baseline)
+        if guardrail_card is not None:
+            rules["combat_guardrail_card"] = guardrail_card
         self._with_preferences(rules, args.get("dossierId"), stage_rules=True)
-        return {**rules, "stage": phase, "combatActive": phase == "combat" and bool(context.get("combat_enabled"))}
+        return {**rules, "stage": phase, "combatActive": phase == "combat" and combat_enabled}
 
     def source_page(self, args: dict) -> dict:
         if args["refId"].startswith("history:"):
@@ -1644,7 +1870,8 @@ class StudioService:
     def reference(self, args: dict, *, include_reading: bool = False) -> dict:
         ref = args["refId"]
         source_paths = {"primary_dlc": self.source_dlc_path} if self.source_dlc_path and ref.startswith("primary_dlc:uid:") else None
-        return {**inspect_local_reference(ref, offset=args.get("offset", 0), include_reading=include_reading, source_paths=source_paths),
+        return {**inspect_local_reference(ref, offset=args.get("offset", 0), limit=args.get("limit"),
+                                          include_reading=include_reading, source_paths=source_paths),
                 "viewURL": view_url(port=self.port, sourceRef=ref, dossier=args.get("dossierId"),
                                     branch=args.get("branchId"), stage=args.get("stage"))}
 
@@ -2321,7 +2548,12 @@ class StudioService:
                 pid = args.get("protagonistId") or result.get("protagonistId")
                 if not pid and isinstance(result.get("protagonist"), dict):
                     pid = result["protagonist"].get("protagonist_id")
-                self._with_preferences(result, pid if isinstance(pid, str) and pid else None)
+                action = str(args.get("action") or "").strip()
+                self._with_preferences(
+                    result,
+                    pid if isinstance(pid, str) and pid else None,
+                    hash_only=action in _PROTAGONIST_WRITE_ACTIONS,
+                )
             return result
         return _wrapped
 
@@ -2400,14 +2632,23 @@ class StudioService:
         if action == "update":
             if not pid:
                 raise ValueError("请提供 protagonistId。")
-            patch = data if data else {k: v for k, v in args.items() if k not in {"action", "protagonistId", "id", "expectedRevision", "operationId", "reason"}}
+            from src.domain.protagonist.actions import apply_protagonist_text_edits
+
+            patch = dict(data) if data else {k: v for k, v in args.items() if k not in {"action", "protagonistId", "id", "expectedRevision", "operationId", "reason"}}
             reason = str(args.get("reason") or patch.pop("reason", None) or "更新主控档案")
+            edit_receipts: list[dict] = []
+            if any(k in patch and patch[k] is not None for k in ("edits", "textEdits", "text_edits")):
+                existing = load_protagonist(pid, protagonists_dir=self.protagonists_dir, expected_revision=expected_rev)
+                patch, edit_receipts = apply_protagonist_text_edits(existing, patch)
             updated = update_protagonist(
                 pid, patch, reason=reason, expected_revision=expected_rev, operation_id=op_id,
                 protagonists_dir=self.protagonists_dir,
             )
             detail = self.protagonist_detail(updated["protagonist_id"])
-            return {**detail, "protagonistId": updated["protagonist_id"], "revision": updated["revision"]}
+            out = {**detail, "protagonistId": updated["protagonist_id"], "revision": updated["revision"]}
+            if edit_receipts:
+                out["editReceipts"] = edit_receipts
+            return out
         if action == "delete":
             if not pid:
                 raise ValueError("请提供 protagonistId。")
@@ -2772,14 +3013,55 @@ class StudioService:
             if args.keys() - {"reportKey", "caseId", "round"}:
                 raise ValueError("请一次打开一份战报。")
             return open_tactics_report(self, args)
+        if "reportId" in args and args["reportId"] is not None:
+            if not args.get("dossierId"):
+                raise ValueError("打开已保存战报需要同时提供 dossierId 与 reportId。")
+            if args.keys() - {"dossierId", "branchId", "reportId", "round"}:
+                raise ValueError("请一次打开一份战报。")
+            dossier, direction = self.dossiers.load_direction(args)
+            report_id = str(args["reportId"]).strip()
+            report = (direction.get("_battle_reports") or {}).get(report_id)
+            if not isinstance(report, dict):
+                raise FileNotFoundError("找不到该档案下的指定战报。")
+            round_no = args.get("round")
+            if round_no is not None:
+                rounds = report.get("rounds") or []
+                if isinstance(round_no, bool) or not isinstance(round_no, int) or not (1 <= round_no <= max(1, len(rounds))):
+                    raise ValueError("所选回放回合超出战报范围。")
+            branch_id = args.get("branchId") or "main"
+            url = view_url(args["dossierId"], port=self.port, branch=branch_id, battle=report_id, round=round_no)
+            title = str(report.get("title") or "战斗回放")
+            label = "查看档案战报"
+            page = {
+                "kind": "report",
+                "title": title,
+                "value": report,
+                "dossierId": args["dossierId"],
+                "branchId": branch_id,
+                "reportId": report_id,
+                "viewURL": url,
+                "linkLabel": label,
+                "markdownLink": f"[{label}]({url})",
+                "body": title,
+            }
+            if round_no is not None:
+                page["displayedRound"] = round_no
+            return self.enrich_battle_page(page)
         if any(key in args for key in ("buildBoard", "actionInfo", "battleReport")):
             from src.domain.studio_showcase import present
             direction = None
             if "buildBoard" in args and ("dossierId" in args or "branchId" in args):
                 dossier, direction = self.dossiers.load_direction(args)
                 direction = {**direction, "name": dossier["name"]}
-            page = present(args, port=self.port, cache=self.showcase_cache,
-                           baseline_loader=self.dossiers.protocol_baseline, dossier=direction)
+            present_kwargs = {
+                "port": self.port,
+                "cache": self.showcase_cache,
+                "baseline_loader": self.dossiers.protocol_baseline,
+                "dossier": direction,
+            }
+            if "service" in inspect.signature(present).parameters:
+                present_kwargs["service"] = self
+            page = present(args, **present_kwargs)
             return self.enrich_battle_page(page)
         if "sourceRef" in args:
             if "refId" in args and args["refId"] != args["sourceRef"]:
@@ -2791,6 +3073,8 @@ class StudioService:
             raise ValueError("旧版提案审阅已下线，请直接打开档案并在「版本与演化」中对比版本。")
         if "branchId" in args and not did:
             raise ValueError("请选择一份档案或一个来源条目。")
+        if args.get("versionId") and not did:
+            raise ValueError("指定历史版本 versionId 时须同时提供 dossierId。")
         detail = {}
         if ref:
             entry = self.source_page(args)
@@ -2856,14 +3140,22 @@ class StudioService:
             if tab is not None and tab not in allowed_dossier_tabs:
                 raise ValueError("这个档案没有所选页签。")
             kind, title = "dossier", ctx["name"]
-            body = ctx.get("formal_markdown") or ctx.get("rawEntryPreview") or ctx.get("tagline") or "尚未起草正文。"
+            version_id = str(args.get("versionId") or "").strip() or None
             detail = {"dossierId": did, "branchId": branch, "tavernStatus": ctx["tavernStatus"]}
             if tab:
                 detail["tab"] = tab
-            if (reading := ctx.get("manuscriptReading")) is not None:
-                body = "\n\n".join("\n".join(filter(None, (section["heading"], section["text"])))
-                                    for section in reading["sections"]) or "完整模板可在档案的「原始条目」查看。"
-            url = view_url(did, port=self.port, branch=branch, tab=tab)
+            if version_id:
+                ver = self.dossiers.version(did, version_id, branch)
+                body = ver.get("formal_markdown") or ctx.get("tagline") or "该历史版本尚未起草正文。"
+                detail["versionId"] = version_id
+                if ver.get("edit_version"):
+                    detail["editVersion"] = ver["edit_version"]
+            else:
+                body = ctx.get("formal_markdown") or ctx.get("rawEntryPreview") or ctx.get("tagline") or "尚未起草正文。"
+                if (reading := ctx.get("manuscriptReading")) is not None:
+                    body = "\n\n".join("\n".join(filter(None, (section["heading"], section["text"])))
+                                        for section in reading["sections"]) or "完整模板可在档案的「原始条目」查看。"
+            url = view_url(did, port=self.port, branch=branch, tab=tab, version=version_id)
             label = "查看事件档案" if ctx.get("kind") == "event" else "查看角色档案"
         else:
             kind, title, body = "catalog", "角色档案", "可在命定织谱打开已收录的人物和故事。"
@@ -3150,11 +3442,16 @@ class StudioService:
         if name in DOMAIN_TOOLS:
             result = call_domain(self, name, args)
             if isinstance(result, dict):
+                dom_action = str(args.get("action") or "").strip()
                 if name == "md_era_legacy":
                     pid = args.get("protagonist_id") or result.get("protagonist_id")
                     if not pid and isinstance(result.get("chronicle"), dict):
                         pid = result["chronicle"].get("protagonist_id")
-                    self._with_preferences(result, pid if isinstance(pid, str) and pid else None)
+                    self._with_preferences(
+                        result,
+                        pid if isinstance(pid, str) and pid else None,
+                        hash_only=dom_action in _ERA_LEGACY_WRITE_ACTIONS,
+                    )
                 elif name == "md_workshop_pack":
                     eid = args.get("id") or result.get("id")
                     if not eid and isinstance(result.get("draft"), dict):
@@ -3164,7 +3461,11 @@ class StudioService:
                         if isinstance(eid, str) and eid and not eid.startswith("exp_")
                         else (eid if isinstance(eid, str) and eid else None)
                     )
-                    self._with_preferences(result, proj_id)
+                    self._with_preferences(
+                        result,
+                        proj_id,
+                        hash_only=dom_action in _WORKSHOP_WRITE_ACTIONS,
+                    )
             return result
         if name == "md_open_page" and "pageView" in args:
             return navigation(self, args)
@@ -3202,7 +3503,12 @@ class StudioService:
                     )
                     if isinstance(ref, str) and ref.strip():
                         did = "src_" + sha256_text(ref.strip())[:16]
-                self._with_preferences(result, did if isinstance(did, str) and did else None)
+                reh_action = str(args.get("action") or "").strip()
+                self._with_preferences(
+                    result,
+                    did if isinstance(did, str) and did else None,
+                    hash_only=reh_action in _REHEARSAL_WRITE_ACTIONS,
+                )
             return result
         if name in {"md_search_history", "md_inspect_history"}:
             from src.core.history_search import HistorySearch
@@ -3227,10 +3533,13 @@ class StudioService:
                 "搜索命中仅表示词语相近。给玩家展示实际引用的原文时，用 md_open_page 的 refId。"
                 if hits else "没有找到对应条目。可换人物、地点或规则的原名查找；创作设想保留为提议。")}
         if name == "md_inspect_entry":
+            from src.domain.knowledge_base import MCP_ENTRY_PAGE_SIZE
+
+            effective_limit = args.get("limit") if args.get("limit") is not None else MCP_ENTRY_PAGE_SIZE
             if "refId" in args:
-                return self.reference(args)
+                return self.reference({**args, "limit": effective_limit})
             entry = read_entry(args["uid"], self.db_path, source_dlc_path=self.source_dlc_path)
-            page = entry_page(entry.pop("content"), args.get("offset", 0))
+            page = entry_page(entry.pop("content"), args.get("offset", 0), effective_limit)
             return {**page, **entry}
         if name == "md_stage_rules":
             return self.stage_rules(args)
@@ -3278,7 +3587,50 @@ class StudioService:
                 return {"characters": projected}
             if action == "events":
                 from src.domain.event.event_showcase import event_catalog
-                return event_catalog(self.dossiers.dossiers_dir, port=self.port, source_dlc=self.source_dlc_path)
+
+                catalog = event_catalog(self.dossiers.dossiers_dir, port=self.port, source_dlc=self.source_dlc_path)
+                all_events = catalog.get("events") or []
+                raw_query = str(args.get("query") or "").strip()
+                raw_clues = [str(c).strip() for c in (args.get("clues") or []) if isinstance(c, str) and c.strip()]
+                raw_limit = args.get("limit")
+                limit = raw_limit if isinstance(raw_limit, int) and not isinstance(raw_limit, bool) and raw_limit > 0 else None
+                detail = args.get("detail", "summary")
+                rows = all_events
+                if raw_query or raw_clues:
+                    q_lower = raw_query.casefold()
+                    q_terms = [t for t in q_lower.split() if t]
+                    c_terms = [c.casefold() for c in raw_clues]
+
+                    def _matches_event(row: dict) -> bool:
+                        haystack = " ".join(
+                            str(part) for part in (
+                                row.get("title"),
+                                row.get("name"),
+                                row.get("sourceRef"),
+                                row.get("summary"),
+                                row.get("dossierId"),
+                                row.get("id"),
+                                row.get("dlcGroup"),
+                                row.get("sourceLabel"),
+                                *(row.get("keywords") or ()),
+                                *(row.get("locations") or ()),
+                                *(row.get("characters") or ()),
+                            ) if part
+                        ).casefold()
+                        if q_terms and not (q_lower in haystack or all(term in haystack for term in q_terms)):
+                            return False
+                        if c_terms and not any(term in haystack for term in c_terms):
+                            return False
+                        return True
+
+                    rows = [row for row in all_events if _matches_event(row)]
+                matched_total = len(rows)
+                if limit is not None:
+                    rows = rows[:limit]
+                projected = rows if detail == "full" else [self._slim_event_row(row) for row in rows if isinstance(row, dict)]
+                if raw_query or raw_clues or limit is not None:
+                    return {"events": projected, "total": matched_total, "totalAvailable": len(all_events)}
+                return {"events": projected}
             if action == "character_relations":
                 from src.domain.character.character_relations import character_relations
                 return character_relations(self, args)
@@ -3322,9 +3674,12 @@ class StudioService:
                 return self._with_preferences(version, args["dossierId"])
             if args.get("compareInstalled"):
                 return self._with_preferences(self.dossier_diff(args), args["dossierId"])
-            return self.context(args)
+            full_ctx = self.context(args)
+            if args.get("detail") == "full":
+                return full_ctx
+            return self._slim_dossier_context(full_ctx)
         if name == "md_dossier_record":
-            return self.dossiers.change(args)
+            return self._with_preferences(self.dossiers.change(args), args.get("dossierId"), hash_only=True)
         if name == "md_ejs_draft":
             return make_ejs_draft(args, self.optional_context(args), db_path=self.db_path,
                 patches_dir=self.patches_dir, port=self.port, source_dlc_path=self.source_dlc_path)

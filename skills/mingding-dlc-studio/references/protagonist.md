@@ -4,10 +4,10 @@
 
 ## 一、列表、建档、酒馆存档接管与演化指针回滚
 
-- **浏览与发现**：`md_protagonist(action="list")` 查看本地主控档案及自动只读发现的本机酒馆存档主控；用 `tavern_saves` / `open_tavern_save(saveId)` 查看存档主角真实面板、开场白、装备与技能。
-- **按需取全量**。`list` 只用于挑选档案。读具体人设、装备和技能时用 `open(protagonistId)`，无存档也可直接起草主控和开局。
+- **浏览与发现（默认摘要、按需展开）**：`md_protagonist(action="list")` 查看本地主控档案及自动只读发现的本机酒馆存档主控；用 `tavern_saves` / `open_tavern_save(saveId)` 查看存档主角真实面板、开场白、装备与技能。`open`、`open_tavern_save`、`growth_view`、`tavern_saves` 与 `official_openings` 默认返回紧凑摘要（避免单次塞入数百 KB），确需查看未截断全文时按需传 `detail="full"`。
+- **按需取全量**。`list` 只用于挑选档案。读具体人设、装备和技能时用 `open(protagonistId)`（或加 `detail="full"`），无存档也可直接起草主控和开局。
 - **接着现玩存档修订**。优化或整理已有主角，先用 `tavern_saves` 定位玩家指的那份存档，再用 `adopt_tavern_save(saveId)` 将现玩酒馆存档主角另存为本地可编辑主控档案（**绝不写入酒馆原档**）。
-- **日常读写、版本快照与指针回滚**：全新主控才用 `create`。已接管的主控用 `open` / `update` / `delete` 维护 `data: {persona, opening, custom_start, causal_web, ...}`（`update` 对对象做深合并，传 `data: {persona: {continue_anchors: [string], forbidden_ooc: [string]}}` 不会覆盖 `persona` 其余字段）；写入务必携带 `expectedRevision` 与稳定 `operationId`。立绘用 `set_portrait(mode="tavern_persona"|"custom"|"none", ...)`。
+- **日常读写、局部 `edits` 替换、版本快照与指针回滚**：全新主控才用 `create`。已接管的主控用 `open` / `update` / `delete` 维护 `data: {persona, opening, custom_start, causal_web, ...}`（`update` 对对象做深合并，传 `data: {persona: {continue_anchors: [string], forbidden_ooc: [string]}}` 不会覆盖 `persona` 其余字段；修改长文段如 `opening.greeting_text`、`persona.background` 等优先在对应字段传 `{edits: [{oldText, newText, replaceAll?}]}` 或局部补丁，避免整段重吐）；写操作默认返回精简确认回执（不含整份档案冗余回吐），写入务必携带 `expectedRevision` 与稳定 `operationId`。立绘用 `set_portrait(mode="tavern_persona"|"custom"|"none", ...)`。
   - **版本快照只读查看**：查任意历史版本的完整只读人设、构筑与开场白快照调用 `version_snapshot`（传 `protagonistId, versionId`），网页版本历史弹窗点击历史版本同样直接只读展示；
   - **生效指针回滚**：`rollback(protagonistId, versionId, expectedRevision, operationId)` 直接切换当前生效版本指针 `active_version_id` 至目标版，**不凭空生成假新版本号**，原后续版本枝梢完整保留随时可切回；从非末梢旧版继续 `update` 时自动以该版为父节点形成分叉；
   - **清理废版**：确认删除无用历史版本用 `delete_version(protagonistId, versionId, expectedRevision, operationId)`。

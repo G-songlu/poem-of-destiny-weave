@@ -54,6 +54,7 @@ from src.protocol.dossier_guardrail import RULE_TITLE_MAP, localize_rule_title, 
 from src.protocol.entry_audits import audit_entries_batch, audit_entry_narrative_and_mvu, load_life_tier_scale_baseline
 from src.protocol.entry_guardrail import _collect_batch_declared_prefixes
 from src.core.safety import assert_writable_path, entry_name, get_source_paths, load_config, sha256_text
+from src.core.text_edits import apply_text_edits, ensure_exclusive_content_edits
 from src.core.portrait_cache import PortraitCache, PortraitUnavailable, portrait_key
 from src.domain.character import portrait_overrides
 from src.domain.workshop.submission import (
@@ -257,11 +258,58 @@ def _entry_portrait_info(service, *, source_ref=None, dossier=None):
     return {"portraitUrl": "", "portraitKey": ""}
 
 
+_SELECTOR_EXPECTED_KEYS_HINT = (
+    "合法定位键（expectedKeys）：sourceRef（现装条目）、dossierId（本地编辑稿，可选 branchId）、"
+    "id + uid / draftId + uid（扩展草稿单条目），或体检时直接传 content。"
+)
+
+
 def _selected_entry(service, paths, selector):
     ref = selector.get("sourceRef")
     dossier_id = selector.get("dossierId")
-    if bool(ref) == bool(dossier_id):
-        raise ValueError("请选择一个条目或一份本地编辑稿。")
+    draft_id = selector.get("id") or selector.get("draftId") or selector.get("draft_id")
+    raw_uid = selector.get("uid")
+    has_uid = raw_uid is not None and raw_uid != ""
+    has_draft = bool(draft_id) or has_uid
+    modes = int(bool(ref)) + int(bool(dossier_id)) + int(has_draft)
+    if modes != 1:
+        raise ValueError(f"请选择唯一一种条目定位方式。{_SELECTOR_EXPECTED_KEYS_HINT}")
+    if has_draft:
+        if not draft_id or not has_uid:
+            raise ValueError(f"定位扩展草稿条目时请同时提供 id（或 draftId）与 uid。{_SELECTOR_EXPECTED_KEYS_HINT}")
+        folder = service.dossiers.dossiers_dir.parent.resolve() / "expansions"
+        draft = _read_draft(folder, draft_id)
+        target_uid = _uid(raw_uid)
+        matched = next(
+            (row for row in (draft.get("entries") or [])
+             if isinstance(row, dict) and _validate_uid(row.get("uid")) == target_uid),
+            None,
+        )
+        if matched is None:
+            raise FileNotFoundError(f"在扩展草稿「{draft['id']}」中找不到 UID={target_uid} 的条目。")
+        entry = dict(matched)
+        if entry.get("linkMode") == "reference" and entry.get("linkedDossierId"):
+            resolved_entries, _ = resolve_entries_for_compile(None, service, folder=folder, draft_id=draft["id"])
+            resolved = next(
+                (row for row in resolved_entries
+                 if isinstance(row, dict) and _validate_uid(row.get("uid")) == target_uid),
+                None,
+            )
+            if isinstance(resolved, dict):
+                entry = dict(resolved)
+        kind = _entry_kind(entry)
+        if kind not in _AUDIT_TYPES:
+            kind = "expansion"
+        return {
+            "id": draft["id"],
+            "draftId": draft["id"],
+            "uid": target_uid,
+            "title": _title(entry) or f"条目 #{target_uid}",
+            "kind": kind,
+            "entry": entry,
+            "portraitUrl": "",
+            "portraitKey": "",
+        }
     if ref:
         if not isinstance(ref, str):
             raise ValueError("请选择一个世界书条目。")
@@ -494,8 +542,15 @@ def _audit(service, paths, body):
     draft = None
     include_combat = _parse_include_combat(body.get("includeCombat", True))
     if "content" in body:
-        if body.get("sourceRef") or body.get("dossierId"):
-            raise ValueError("请选择档案、选取条目或粘贴正文，其中一种即可。")
+        if (
+            body.get("sourceRef")
+            or body.get("dossierId")
+            or body.get("id")
+            or body.get("draftId")
+            or body.get("draft_id")
+            or (body.get("uid") is not None and body.get("uid") != "")
+        ):
+            raise ValueError(f"请选择档案、选取条目、扩展草稿或粘贴正文，其中一种即可。{_SELECTOR_EXPECTED_KEYS_HINT}")
         content = body["content"]
         meta = body.get("meta", {})
         if not isinstance(content, str) or not content.strip() or not isinstance(meta, dict):
@@ -1295,9 +1350,46 @@ def _resolve_expected_revision(body):
 
 
 def _upsert_expansion_entry(folder, body, *, health_evaluator=None):
-    entry = body.get("entry")
-    if not isinstance(entry, dict) or "entries" in entry:
+    raw_entry = body.get("entry")
+    top_edits = body.get("edits") if "edits" in body else None
+    top_uid = body.get("uid")
+    has_top_uid = top_uid is not None and top_uid != ""
+    if raw_entry is None and top_edits is not None and has_top_uid:
+        entry = {}
+    elif not isinstance(raw_entry, dict) or "entries" in raw_entry:
         raise ValueError("请提供一条扩展条目。")
+    else:
+        entry = dict(raw_entry)
+
+    entry_uid = entry.get("uid")
+    has_entry_uid = entry_uid is not None and entry_uid != ""
+    if has_top_uid and has_entry_uid:
+        if _uid(top_uid) != _uid(entry_uid):
+            raise ValueError("顶层 uid 与 entry.uid 取值不一致。")
+    elif has_top_uid and not has_entry_uid:
+        entry["uid"] = top_uid
+
+    entry_edits = entry.pop("edits", None) if "edits" in entry else None
+    if top_edits is not None and entry_edits is not None:
+        raise ValueError("请只在顶层 edits 或 entry.edits 其中一处传入局部替换列表。")
+    edits = top_edits if top_edits is not None else entry_edits
+    has_edits = edits is not None
+
+    has_top_content = "content" in body and body.get("content") is not None
+    has_entry_content = "content" in entry and entry.get("content") is not None
+    if has_top_content and has_entry_content and body.get("content") != entry.get("content"):
+        raise ValueError("顶层 content 与 entry.content 取值不一致。")
+    if has_top_content and not has_entry_content:
+        entry["content"] = body["content"]
+    has_content = has_top_content or has_entry_content
+    ensure_exclusive_content_edits(has_content, has_edits, content_field="content", edits_field="edits")
+
+    expected_sha = entry.pop("expectedContentSHA256", None)
+    if expected_sha is None:
+        expected_sha = entry.pop("expected_sha256", None)
+    if expected_sha is None:
+        expected_sha = body.get("expectedContentSHA256") or body.get("expected_sha256")
+
     draft = _read_draft(folder, body.get("id") or body.get("draft_id") or body.get("draftId"))
     expected_revision = _resolve_expected_revision(body)
     if expected_revision is not None and expected_revision != draft["revision"]:
@@ -1305,6 +1397,8 @@ def _upsert_expansion_entry(folder, body, *, health_evaluator=None):
     entries = draft["entries"]
     raw_uid = entry.get("uid")
     if raw_uid is None or raw_uid == "":
+        if has_edits:
+            raise ValueError("局部替换 edits 仅适用于扩展草案中已存在的条目，请提供有效的 uid（顶层 uid 或 entry.uid）。")
         used_uids = {
             int(row["uid"]) for row in entries
             if isinstance(row, dict) and _validate_uid(row.get("uid")) is not None
@@ -1316,6 +1410,17 @@ def _upsert_expansion_entry(folder, body, *, health_evaluator=None):
     else:
         uid = _uid(raw_uid)
     previous = next((row for row in entries if row["uid"] == uid), None)
+    edit_receipts: list[dict] = []
+    if has_edits:
+        if previous is None:
+            raise ValueError(f"在扩展草案「{draft['id']}」中找不到 UID={uid} 的已有条目，无法应用局部替换 edits。")
+        new_content, edit_receipts = apply_text_edits(
+            str(previous.get("content") or ""),
+            edits,
+            expected_sha256=expected_sha,
+        )
+        entry["content"] = new_content
+
     updated = {**(previous or {}), **entry, "uid": uid}
     if previous is None:
         entries.append(updated)
@@ -1333,7 +1438,8 @@ def _upsert_expansion_entry(folder, body, *, health_evaluator=None):
     title = str(updated.get("comment") or updated.get("name") or f"条目 #{uid}").strip()
     custom_summary = str(body.get("changeSummary") or body.get("change_summary") or "").strip()
     summary = custom_summary or (f"新增条目「{title}」" if previous is None else f"修改条目「{title}」")
-    return _save_draft(folder, draft, change_summary=summary, health_evaluator=health_evaluator)
+    saved = _save_draft(folder, draft, change_summary=summary, health_evaluator=health_evaluator)
+    return saved, uid, edit_receipts
 
 
 def _fork_installed_expansion(folder, service, paths, body):
@@ -1464,8 +1570,12 @@ def workshop_pack_action(service, body):
             draft = _read_draft(folder, draft_id)
             return _enrich_draft_response(folder, service, paths, draft, refresh_health=True)
         if action == "draft_entry_upsert":
-            saved = _upsert_expansion_entry(folder, body, health_evaluator=health_eval)
-            return _enrich_draft_response(folder, service, paths, saved)
+            saved, changed_uid, edit_receipts = _upsert_expansion_entry(folder, body, health_evaluator=health_eval)
+            enriched = _enrich_draft_response(folder, service, paths, saved)
+            enriched["changedUid"] = changed_uid
+            if edit_receipts:
+                enriched["editReceipts"] = edit_receipts
+            return enriched
         if action == "draft_entry_delete":
             saved = delete_draft_entry(
                 folder,

@@ -297,10 +297,44 @@ def normalize_template_spec(spec: dict | None) -> dict[str, Any]:
     }
 
 
+def _extract_alias_field(mapping: dict, primary: str, alias: str, label: str) -> tuple[bool, Any]:
+    has_primary = primary in mapping
+    has_alias = alias in mapping
+    if has_primary and has_alias and mapping[primary] != mapping[alias]:
+        raise ValueError(f"{label} 的 {primary} 与 {alias} 取值不一致。")
+    if has_primary:
+        return True, mapping[primary]
+    if has_alias:
+        return True, mapping[alias]
+    return False, None
+
+
+def _normalize_exception_item(item: object) -> dict[str, Any]:
+    if not isinstance(item, dict):
+        raise ValueError(
+            "每条已确认例外须提供 rule_id、topic、reason、user_quote 和 scope"
+            "（expectedKeys: rule_id/ruleId, topic, reason, user_quote/userQuote, scope）。"
+        )
+    normalized: dict[str, Any] = {}
+    alias_map = {"ruleId": "rule_id", "userQuote": "user_quote"}
+    for key, val in item.items():
+        canon = alias_map.get(key, key)
+        if canon in normalized and normalized[canon] != val:
+            raise ValueError(f"已确认例外的 {key} 与 {canon} 取值不一致。")
+        normalized[canon] = val
+    if set(normalized) != set(_EXCEPTION_FIELDS):
+        raise ValueError(
+            "每条已确认例外须提供 rule_id、topic、reason、user_quote 和 scope"
+            "（expectedKeys: rule_id/ruleId, topic, reason, user_quote/userQuote, scope）。"
+        )
+    return normalized
+
+
 def update_confirmed_guardrails(direction: dict, data: dict, quote: str) -> bool:
     changes = {}
-    if "design_anchors" in data:
-        raw = data["design_anchors"]
+    has_anchors, raw_anchors = _extract_alias_field(data, "design_anchors", "designAnchors", "核心设计锚点")
+    if has_anchors:
+        raw = raw_anchors
         if not isinstance(raw, list) or len(raw) > 5:
             raise ValueError("核心设计锚点须为短句列表，最多 5 条。")
         anchors = [_nonempty_text(item, "核心设计锚点").strip() for item in raw]
@@ -308,19 +342,27 @@ def update_confirmed_guardrails(direction: dict, data: dict, quote: str) -> bool
             raise ValueError("每条核心设计锚点须为不重复的单行短句，最多 160 字符。")
         changes["design_anchors"] = anchors
 
-    if "accepted_exceptions" in data:
-        raw = data["accepted_exceptions"]
+    has_exceptions, raw_exceptions = _extract_alias_field(data, "accepted_exceptions", "acceptedExceptions", "已确认例外")
+    if has_exceptions:
+        raw = raw_exceptions
         if not isinstance(raw, list):
             raise ValueError("已确认例外须为列表。")
         existing = direction.get("accepted_exceptions") or []
+        effective_quote = quote if isinstance(quote, str) and quote.strip() else ""
         keys, exceptions = set(), []
-        for item in raw:
-            if not isinstance(item, dict) or set(item) != set(_EXCEPTION_FIELDS):
-                raise ValueError("每条已确认例外须提供 rule_id、topic、reason、user_quote 和 scope。")
+        normalized_rows = [_normalize_exception_item(item) for item in raw]
+        if not effective_quote:
+            fallback_quotes = list(dict.fromkeys(
+                str(row["user_quote"]).strip()
+                for row in normalized_rows
+                if isinstance(row.get("user_quote"), str) and row["user_quote"].strip()
+            ))
+            effective_quote = "\n".join(fallback_quotes)
+        for item in normalized_rows:
             exception = {key: _nonempty_text(item[key], key) for key in _EXCEPTION_FIELDS}
             for key in ("rule_id", "topic", "scope"):
                 exception[key] = exception[key].strip()
-            if exception not in existing and exception["user_quote"] not in quote:
+            if exception not in existing and exception["user_quote"] not in effective_quote:
                 raise ValueError("新增或修改例外时，user_quote 须逐字摘自本次提交的用户原话。")
             identity = (exception["rule_id"], exception["scope"])
             if identity in keys:
@@ -712,6 +754,90 @@ def _normalize_preflight_summary(
         "conflictCount": 0,
         "findings": live_findings,
     }
+
+
+def _trim_text(value: object, limit: int) -> str:
+    text = str(value or "").strip()
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def compact_compliance_receipt(compliance: dict | None, *, max_findings: int = 24) -> dict[str, Any] | None:
+    """瘦身写回执中的 compliance：去绿灯卡与重复 findings，仅保留红/黄/豁免摘要与核心统计。"""
+    if not isinstance(compliance, dict):
+        return None
+    counts = dict(compliance.get("counts") or {})
+    level = str(compliance.get("level") or "").strip().lower()
+    if level not in {"red", "yellow", "green", "exempted"}:
+        if int(counts.get("red") or 0) > 0:
+            level = "red"
+        elif int(counts.get("yellow") or 0) > 0:
+            level = "yellow"
+        else:
+            level = "green"
+
+    compact_findings: list[dict[str, Any]] = []
+    seen: set[tuple[str, str, str, str]] = set()
+    for card in compliance.get("cards") or []:
+        if not isinstance(card, dict):
+            continue
+        card_name = str(card.get("name") or card.get("cardName") or "").strip()
+        card_comp = card.get("compliance") if isinstance(card.get("compliance"), dict) else {}
+        card_exempted = _is_exempted_entry(card) or _is_exempted_entry(card_comp)
+        raw_items = card_comp.get("findings")
+        if not isinstance(raw_items, list):
+            raw_items = card.get("findings") if isinstance(card.get("findings"), list) else []
+        for item in raw_items:
+            if not isinstance(item, dict):
+                continue
+            item_exempted = card_exempted or _is_exempted_entry(item)
+            raw_lvl = _normalize_light_level(
+                item.get("level") or item.get("light") or item.get("severity") or item.get("status")
+            )
+            if item_exempted:
+                eff_lvl = "exempted"
+            elif raw_lvl in {"red", "yellow"}:
+                eff_lvl = raw_lvl
+            else:
+                continue
+            rule_id = str(item.get("rule_id") or item.get("ruleId") or item.get("code") or "").strip()
+            scope = str(item.get("scope") or card_name or "").strip()
+            title = sanitize_finding_title(item.get("title"), rule_id=rule_id, card_name=card_name)
+            message = _trim_text(item.get("reason") or item.get("message") or item.get("detail") or "", 240)
+            dedup_key = (eff_lvl, rule_id, scope, message)
+            if dedup_key in seen:
+                continue
+            seen.add(dedup_key)
+            row: dict[str, Any] = {
+                "rule_id": rule_id,
+                "level": eff_lvl,
+                "scope": scope,
+                "title": title,
+                "message": message,
+            }
+            if hint := _trim_text(item.get("hint") or "", 160):
+                row["hint"] = hint
+            if user_quote := _trim_text(item.get("user_quote") or "", 200):
+                row["user_quote"] = user_quote
+            if item_exempted and item.get("originalLevel"):
+                row["original_level"] = str(item["originalLevel"])
+            compact_findings.append(row)
+
+    order = {"red": 0, "yellow": 1, "exempted": 2}
+    compact_findings.sort(key=lambda row: order.get(row["level"], 3))
+
+    out: dict[str, Any] = {
+        "level": level,
+        "counts": counts,
+        "active_protocol": compliance.get("active_protocol") or {},
+        "findings": compact_findings[:max_findings],
+    }
+    if len(compact_findings) > max_findings:
+        out["findingsTotal"] = len(compact_findings)
+    if anchors := compliance.get("design_anchors"):
+        out["design_anchors"] = list(anchors)
+    if pcode := compliance.get("personalityCode"):
+        out["personalityCode"] = pcode
+    return out
 
 
 def compute_dossier_completeness(

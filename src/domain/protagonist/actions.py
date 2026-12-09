@@ -5,6 +5,7 @@ from __future__ import annotations
 from copy import deepcopy
 from uuid import uuid4
 
+from src.core.text_edits import apply_text_edits, ensure_exclusive_content_edits
 from src.protocol.combat_guardrail import check_board
 
 from .exports import export_extended_protagonist
@@ -17,6 +18,168 @@ from .growth_legacy import (
     _sync_bindings,
 )
 from .store import get_protagonist_version_snapshot, update_protagonist
+
+
+_PROTAGONIST_TEXT_FIELDS: dict[str, tuple[str, ...]] = {
+    "opening.greeting_text": ("opening", "greeting_text"),
+    "opening.first_ai_reply": ("opening", "first_ai_reply"),
+    "opening.companion_hooks": ("opening", "companion_hooks"),
+    "persona.personality_core": ("persona", "personality_core"),
+    "persona.speech_style": ("persona", "speech_style"),
+    "persona.appearance": ("persona", "appearance"),
+    "persona.attire": ("persona", "attire"),
+    "persona.reputation": ("persona", "reputation"),
+    "persona.important_dates": ("persona", "important_dates"),
+    "persona.emotional_thresholds": ("persona", "emotional_thresholds"),
+    "persona.combat_temperament": ("persona", "combat_temperament"),
+    "persona.background": ("persona", "background"),
+    "notes": ("notes",),
+    "epithet": ("epithet",),
+}
+
+_PROTAGONIST_TEXT_FIELD_ALIASES: dict[str, str] = {
+    "greeting_text": "opening.greeting_text",
+    "greetingText": "opening.greeting_text",
+    "opening.greetingText": "opening.greeting_text",
+    "first_ai_reply": "opening.first_ai_reply",
+    "firstAiReply": "opening.first_ai_reply",
+    "opening.firstAiReply": "opening.first_ai_reply",
+    "companion_hooks": "opening.companion_hooks",
+    "companionHooks": "opening.companion_hooks",
+    "opening.companionHooks": "opening.companion_hooks",
+    "personality_core": "persona.personality_core",
+    "personalityCore": "persona.personality_core",
+    "persona.personalityCore": "persona.personality_core",
+    "speech_style": "persona.speech_style",
+    "speechStyle": "persona.speech_style",
+    "persona.speechStyle": "persona.speech_style",
+    "appearance": "persona.appearance",
+    "attire": "persona.attire",
+    "reputation": "persona.reputation",
+    "important_dates": "persona.important_dates",
+    "importantDates": "persona.important_dates",
+    "emotional_thresholds": "persona.emotional_thresholds",
+    "emotionalThresholds": "persona.emotional_thresholds",
+    "combat_temperament": "persona.combat_temperament",
+    "combatTemperament": "persona.combat_temperament",
+    "background": "persona.background",
+}
+
+
+def _resolve_protagonist_text_field(raw_field: str) -> str:
+    cleaned = str(raw_field or "").strip()
+    canonical = _PROTAGONIST_TEXT_FIELD_ALIASES.get(cleaned, cleaned)
+    if canonical not in _PROTAGONIST_TEXT_FIELDS:
+        valid = ", ".join(sorted(_PROTAGONIST_TEXT_FIELDS))
+        raise ValueError(f"不支持的主控局部编辑字段「{cleaned}」。支持的长文段字段：{valid}。")
+    return canonical
+
+
+def _get_nested_text(obj: dict, path: tuple[str, ...]) -> str:
+    cur = obj
+    for key in path:
+        if not isinstance(cur, dict):
+            return ""
+        cur = cur.get(key)
+    return cur if isinstance(cur, str) else ""
+
+
+def _has_nested_key(obj: dict, path: tuple[str, ...]) -> bool:
+    cur = obj
+    for key in path[:-1]:
+        if not isinstance(cur, dict) or key not in cur or not isinstance(cur[key], dict):
+            return False
+        cur = cur[key]
+    return isinstance(cur, dict) and path[-1] in cur and cur[path[-1]] is not None
+
+
+def _set_nested_text(obj: dict, path: tuple[str, ...], value: str) -> None:
+    cur = obj
+    for key in path[:-1]:
+        nxt = cur.get(key)
+        if not isinstance(nxt, dict):
+            nxt = {}
+            cur[key] = nxt
+        cur = nxt
+    cur[path[-1]] = value
+
+
+def apply_protagonist_text_edits(record: dict, patch: dict) -> tuple[dict, list[dict]]:
+    """对主控长文段（开场白、人设核心、说话风格、外貌/背景、备注等）应用局部文本替换。
+
+    支持 ``patch["edits"]`` 或 ``patch["textEdits"]``（兼收 ``text_edits``），每项形如
+    ``{field?, oldText, newText, replaceAll?}``；与对应字段的全量覆写互斥。
+    """
+    if not isinstance(patch, dict):
+        return patch, []
+    present_keys = [k for k in ("edits", "textEdits", "text_edits") if k in patch and patch[k] is not None]
+    if not present_keys:
+        return patch, []
+    if len(present_keys) > 1:
+        raise ValueError(f"{' 与 '.join(present_keys)} 不能同时传入，请仅使用 edits 或 textEdits 之一。")
+
+    edit_key = present_keys[0]
+    raw_edits = patch[edit_key]
+    if not isinstance(raw_edits, list) or not raw_edits:
+        raise ValueError(f"{edit_key} 必须为非空列表，每项需包含 oldText 与 newText（可选 field / replaceAll）。")
+
+    new_patch = deepcopy(patch)
+    for k in ("edits", "textEdits", "text_edits"):
+        new_patch.pop(k, None)
+
+    working: dict[str, str] = {
+        field_name: _get_nested_text(record, path)
+        for field_name, path in _PROTAGONIST_TEXT_FIELDS.items()
+    }
+    touched_fields: set[str] = set()
+    receipts: list[dict] = []
+
+    for idx, item in enumerate(raw_edits):
+        if not isinstance(item, dict):
+            raise ValueError(f"第 {idx + 1} 项局部替换必须为对象（含 oldText / newText，可选 field）。")
+        raw_field = item.get("field") if item.get("field") is not None else item.get("path")
+        old_text = item.get("oldText") if item.get("oldText") is not None else item.get("old_text")
+        if not isinstance(old_text, str) or not old_text:
+            raise ValueError(f"第 {idx + 1} 项局部替换缺少非空字符串 oldText。")
+
+        if raw_field is not None and str(raw_field).strip():
+            target_field = _resolve_protagonist_text_field(str(raw_field))
+        else:
+            hits = [fname for fname, text in working.items() if text and old_text in text]
+            if not hits:
+                populated = [fname for fname, text in working.items() if text]
+                pop_desc = ", ".join(populated) if populated else "（当前所有长文段均为空）"
+                raise ValueError(
+                    f"第 {idx + 1} 项局部替换未指定 field，且在主控现有长文段中均未命中 oldText。"
+                    f"当前非空字段：{pop_desc}；支持字段：{', '.join(sorted(_PROTAGONIST_TEXT_FIELDS))}。"
+                )
+            if len(hits) > 1:
+                raise ValueError(
+                    f"第 {idx + 1} 项局部替换未指定 field，但 oldText 同时命中了多个字段：{', '.join(hits)}。"
+                    "请显式指定 field 后重试。"
+                )
+            target_field = hits[0]
+
+        path = _PROTAGONIST_TEXT_FIELDS[target_field]
+        if target_field not in touched_fields:
+            ensure_exclusive_content_edits(
+                _has_nested_key(new_patch, path),
+                True,
+                content_field=target_field,
+                edits_field=edit_key,
+            )
+
+        single_edit = {k: v for k, v in item.items() if k not in {"field", "path"}}
+        updated_text, single_receipts = apply_text_edits(working[target_field], [single_edit])
+        working[target_field] = updated_text
+        touched_fields.add(target_field)
+        for rec in single_receipts:
+            receipts.append({**rec, "index": idx, "field": target_field})
+
+    for field_name in touched_fields:
+        _set_nested_text(new_patch, _PROTAGONIST_TEXT_FIELDS[field_name], working[field_name])
+
+    return new_patch, receipts
 
 
 def enrich_protagonist_detail(service, record, base_detail, *, baseline=None, saves_by_id=None):

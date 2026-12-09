@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -17,6 +18,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import zipfile
 from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -81,6 +83,11 @@ EXCLUDED_FILES: frozenset[str] = frozenset({
     "tools/build_kaine_sfw_preview.py",
     "tools/package_demo.py",
     "src/fixtures/wo01_action_info.txt",
+    "web/assets/cover-social.png",
+})
+
+ZIP_EXCLUDED_FILES: frozenset[str] = frozenset({
+    "web/assets/cover-social.png",
 })
 
 SKIP_DIR_NAMES: frozenset[str] = frozenset({
@@ -427,10 +434,80 @@ def _init_orphan_git_repo(output_dir: Path, *, branch: str, commit_message: str)
     return {"branch": branch, "commit_sha": commit_sha, "commit_count": commit_count}
 
 
+def _ensure_safe_zip_path(source_root: Path, zip_path: Path, *, force: bool) -> Path:
+    src = source_root.resolve()
+    dst = zip_path.resolve()
+    if dst == src or src.is_relative_to(dst):
+        raise ValueError(f"输出压缩包路径不能是源仓库本身或其父目录：{dst}")
+    if dst.is_relative_to(src):
+        rel_first = dst.relative_to(src).parts[0].casefold()
+        if rel_first in {"src", "web", "config", "data", "references", "skills", "node_helper", ".git"}:
+            raise ValueError(f"禁止将发版压缩包写入受保护仓库子目录：{dst}")
+    if dst.exists():
+        if dst.is_dir() or dst.is_symlink():
+            raise ValueError(f"输出压缩包路径不是可覆盖的普通文件：{dst}")
+        if not force:
+            raise FileExistsError(f"输出压缩包已存在：{dst}（如确认覆盖请加 --force）")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    return dst
+
+
+def _write_clean_zip(
+    source_root: Path,
+    entries: list[tuple[str, Path]],
+    zip_path: Path,
+    *,
+    force: bool,
+) -> dict[str, Any]:
+    """将通过零泄露审计的白名单文件打成洁净 .zip，并写出配套 .sha256（标准 sha256sum 格式）。"""
+    dst = _ensure_safe_zip_path(source_root, zip_path, force=force)
+    excluded_cf = {item.casefold() for item in ZIP_EXCLUDED_FILES}
+    zip_entries = [(rel, path) for rel, path in entries if rel.casefold() not in excluded_cf]
+
+    with zipfile.ZipFile(dst, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        for rel, src_path in zip_entries:
+            zf.write(src_path, arcname=rel)
+
+    # 二次校验压缩包内容：全成员合法、无排除图床文件、必备文件齐全
+    with zipfile.ZipFile(dst, "r") as zf:
+        names = zf.namelist()
+    if len(names) != len(zip_entries):
+        raise RuntimeError(f"压缩包文件数异常（期望 {len(zip_entries)}，实际 {len(names)}）。")
+    for member in names:
+        if member.casefold() in excluded_cf:
+            raise RuntimeError(f"压缩包意外包含排除文件：{member}")
+        if err := _validate_relative_path(member):
+            raise RuntimeError(f"压缩包包含违规路径：{err}")
+    member_set = set(names)
+    missing_req = [req for req in sorted(REQUIRED_FILES) if req not in member_set]
+    if missing_req:
+        raise RuntimeError(f"压缩包缺少必备文件：{', '.join(missing_req)}")
+
+    hasher = hashlib.sha256()
+    with dst.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            hasher.update(chunk)
+    digest = hasher.hexdigest()
+
+    sha_path = Path(f"{dst}.sha256")
+    if sha_path.exists() and (sha_path.is_dir() or sha_path.is_symlink()):
+        raise ValueError(f"校验文件路径无效：{sha_path}")
+    sha_path.write_text(f"{digest}  {dst.name}\n", encoding="utf-8")
+
+    return {
+        "path": str(dst),
+        "sha256": digest,
+        "sha256_path": str(sha_path),
+        "file_count": len(zip_entries),
+        "size_bytes": dst.stat().st_size,
+    }
+
+
 def export_clean_release(
     *,
     source_root: Path = REPO_ROOT,
     output_dir: Path | None = None,
+    zip_path: Path | None = None,
     dry_run: bool = False,
     init_git: bool = True,
     branch: str = "main",
@@ -438,12 +515,13 @@ def export_clean_release(
     force: bool = False,
     extra_terms: Sequence[str] | None = None,
 ) -> dict[str, Any]:
-    """执行白名单扫描，并在非 dry-run 模式下导出干净发版树与可选 orphan 提交（绝不 git push）。"""
+    """执行白名单扫描，并在非 dry-run 模式下导出干净发版树、洁净 .zip 或二者兼得（绝不 git push）。"""
     src = source_root.resolve()
     entries = collect_whitelist(src)
     audit = audit_entries(src, entries, extra_terms=extra_terms)
+    mode = "dry-run" if dry_run else ("export+zip" if (output_dir is not None and zip_path is not None) else ("zip" if zip_path is not None else "export"))
     result: dict[str, Any] = {
-        "mode": "dry-run" if dry_run else "export",
+        "mode": mode,
         "source_root": str(src),
         "file_count": audit["file_count"],
         "ok": audit["ok"],
@@ -454,31 +532,38 @@ def export_clean_release(
     if not audit["ok"] or dry_run:
         return result
 
-    if output_dir is None:
-        raise ValueError("非 --dry-run 模式必须提供 --output-dir <目标目录>。")
+    if output_dir is None and zip_path is None:
+        raise ValueError("非 --dry-run 模式必须提供 --output-dir <目标目录> 或 --zip <目标压缩包>。")
 
-    dst = _ensure_safe_output_dir(src, output_dir, force=force)
-    for rel, src_path in entries:
-        target = dst / rel
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(src_path, target)
+    if output_dir is not None:
+        dst = _ensure_safe_output_dir(src, output_dir, force=force)
+        for rel, src_path in entries:
+            target = dst / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src_path, target)
 
-    post_audit = verify_exported_tree(dst, extra_terms=extra_terms)
-    if not post_audit["ok"]:
-        result["ok"] = False
-        result["violations"] = post_audit["violations"]
-        return result
+        post_audit = verify_exported_tree(dst, extra_terms=extra_terms)
+        if not post_audit["ok"]:
+            result["ok"] = False
+            result["violations"] = post_audit["violations"]
+            return result
 
-    result["output_dir"] = str(dst)
-    result["verified_file_count"] = post_audit["file_count"]
-    if init_git:
-        git_info = _init_orphan_git_repo(dst, branch=branch, commit_message=commit_message)
-        result["git"] = git_info
-    result["manual_push_hint"] = [
-        f'cd "{dst}"',
-        "git remote add origin <你的公开仓库 URL>",
-        f"git push -u origin {branch}",
-    ]
+        result["output_dir"] = str(dst)
+        result["verified_file_count"] = post_audit["file_count"]
+        if init_git:
+            git_info = _init_orphan_git_repo(dst, branch=branch, commit_message=commit_message)
+            result["git"] = git_info
+        result["manual_push_hint"] = [
+            f'cd "{dst}"',
+            "git remote add origin <你的公开仓库 URL>",
+            f"git push -u origin {branch}",
+        ]
+
+    if zip_path is not None:
+        zip_info = _write_clean_zip(src, entries, zip_path, force=force)
+        result["zip"] = zip_info
+        result.setdefault("verified_file_count", zip_info["file_count"])
+
     return result
 
 
@@ -489,18 +574,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--source-root", type=Path, default=REPO_ROOT, help="待审计的源仓库根目录")
     parser.add_argument("--dry-run", action="store_true", help="仅执行白名单收集与全量零泄露审计，不写入磁盘")
     parser.add_argument("--output-dir", type=Path, default=None, help="洁净发版导出目录（绝不覆盖源仓库）")
+    parser.add_argument("--zip", dest="zip_path", type=Path, default=None, help="打包洁净发版 .zip 压缩包并生成配套 .sha256（自动排除外部图床封面图）")
     parser.add_argument("--commit-message", default="Initial clean AGPL-3.0 public release of 命定织谱", help="孤儿提交说明")
     parser.add_argument("--branch", default="main", help="孤儿分支名称（默认 main）")
     parser.add_argument("--no-git", action="store_true", help="仅导出文件，不初始化本地 orphan Git 仓库")
-    parser.add_argument("--force", action="store_true", help="允许清空非空的 --output-dir 后重新导出")
+    parser.add_argument("--force", action="store_true", help="允许清空非空的 --output-dir 或覆盖已有 --zip 后重新导出")
     parser.add_argument("--json", action="store_true", help="以 JSON 格式输出审计与导出报告")
     args = parser.parse_args(argv)
 
-    dry_run = args.dry_run or args.output_dir is None
+    dry_run = args.dry_run or (args.output_dir is None and args.zip_path is None)
     try:
         report = export_clean_release(
             source_root=args.source_root,
             output_dir=args.output_dir,
+            zip_path=args.zip_path,
             dry_run=dry_run,
             init_git=not args.no_git,
             branch=args.branch,
@@ -521,12 +608,19 @@ def main(argv: list[str] | None = None) -> int:
             if dry_run:
                 print(f"[OK] 零泄露审计通过：共核验 {report['file_count']} 个白名单公开发版文件（0 泄露，未写入磁盘，未执行 git push）。")
             else:
-                print(f"[OK] 洁净发版导出完成：共导出并二次核验 {report['verified_file_count']} 个文件 -> {report['output_dir']}")
-                if git_info := report.get("git"):
-                    print(f"[OK] 已生成单条干净孤儿提交：分支 {git_info['branch']}，commit {git_info['commit_sha'][:12]}（历史提交数={git_info['commit_count']}）。")
-                print("[提示] 本脚本严禁自动推送远程。人工复核无误后，可手动执行：")
-                for cmd in report.get("manual_push_hint", []):
-                    print(f"  {cmd}")
+                if report.get("output_dir"):
+                    print(f"[OK] 洁净发版导出完成：共导出并二次核验 {report['verified_file_count']} 个文件 -> {report['output_dir']}")
+                    if git_info := report.get("git"):
+                        print(f"[OK] 已生成单条干净孤儿提交：分支 {git_info['branch']}，commit {git_info['commit_sha'][:12]}（历史提交数={git_info['commit_count']}）。")
+                if zip_info := report.get("zip"):
+                    print(
+                        f"[OK] 洁净发版压缩包生成完成：{zip_info['path']}（{zip_info['file_count']} 个文件，"
+                        f"{zip_info['size_bytes']} bytes，SHA-256={zip_info['sha256'][:16]}... -> {zip_info['sha256_path']}）"
+                    )
+                if report.get("manual_push_hint"):
+                    print("[提示] 本脚本严禁自动推送远程。人工复核无误后，可手动执行：")
+                    for cmd in report.get("manual_push_hint", []):
+                        print(f"  {cmd}")
         else:
             print(f"[FAIL] 零泄露门禁拦截：发现 {len(report['violations'])} 项问题：", file=sys.stderr)
             for item in report["violations"]:
