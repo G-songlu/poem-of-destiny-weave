@@ -2018,56 +2018,84 @@ button.back-to-top:hover { background: var(--destiny-input); }
 }
 .cabinet-empty-guide {
   grid-column: 1 / -1;
-  max-inline-size: 48rem;
 }
-.cabinet-empty-body {
-  flex: 1 1 auto;
-  min-inline-size: 0;
-}
-.cabinet-empty-examples {
-  list-style: none;
+/* 3 步读懂战报展板：对齐后世编年极简留白 + 字阶 + 极淡分隔线，彻底去套框与复制按钮 */
+.report-onboarding {
   margin: .35rem 0 0;
-  padding: 0;
-  border-top: 1px solid var(--destiny-hairline);
+  border: 0;
+  border-block: 1px solid color-mix(in srgb, var(--destiny-hairline) 90%, transparent);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
-.cabinet-empty-examples li {
+.report-onboarding-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: .85rem;
-  padding: .62rem 0;
-  border-bottom: 1px solid var(--destiny-hairline);
+  flex-wrap: wrap;
+  gap: .45rem .75rem;
+  padding: .62rem .1rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--destiny-hairline) 70%, transparent);
+  color: var(--destiny-heading);
 }
-.cabinet-empty-examples li:last-child {
-  border-bottom: 0;
-  padding-bottom: .1rem;
-}
-.cabinet-empty-example-text {
-  display: flex;
-  flex-direction: column;
-  gap: .16rem;
-  min-inline-size: 0;
-  font-size: .88rem;
-  line-height: 1.5;
-  color: var(--destiny-ink);
-}
-.cabinet-empty-example-text strong {
-  font-size: .8rem;
-  font-weight: 600;
+.report-onboarding-head svg {
   color: var(--destiny-gold);
-  letter-spacing: .02em;
+  flex: none;
 }
-.cabinet-empty-examples .studio-prompt-button {
-  flex: 0 0 auto;
-  min-height: 30px;
-  padding: .24rem .62rem;
-  font-size: .8rem;
+.report-onboarding-head strong {
+  font-family: var(--destiny-serif);
+  font-size: .96rem;
 }
-@media (max-width: 640px) {
-  .cabinet-empty-examples li {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: .45rem;
+.report-onboarding-head small {
+  color: var(--destiny-muted);
+  font-size: .82rem;
+}
+.report-onboarding-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .65rem 1.25rem;
+  list-style: none;
+  margin: 0;
+  padding: .85rem .1rem 1rem;
+}
+.report-onboarding-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: .55rem;
+  padding: .1rem 0;
+  border: 0;
+  background: transparent;
+}
+.report-onboarding-steps li + li {
+  padding-inline-start: 1.1rem;
+  border-inline-start: 1px solid color-mix(in srgb, var(--destiny-hairline) 75%, transparent);
+}
+.report-step-no {
+  flex: none;
+  color: var(--destiny-gold);
+  font: 700 1.05rem/1.3 var(--destiny-serif);
+}
+.report-onboarding-steps b {
+  display: block;
+  font-size: .9rem;
+  color: var(--destiny-heading);
+  line-height: 1.45;
+}
+.report-onboarding-steps p {
+  margin: .22rem 0 0;
+  color: var(--destiny-muted);
+  font-size: .82rem;
+  line-height: 1.6;
+}
+@media (max-width: 820px) {
+  .report-onboarding-steps {
+    grid-template-columns: 1fr;
+    gap: .8rem;
+  }
+  .report-onboarding-steps li + li {
+    padding-inline-start: 0;
+    padding-top: .75rem;
+    border-inline-start: 0;
+    border-top: 1px solid color-mix(in srgb, var(--destiny-hairline) 70%, transparent);
   }
 }
 .edition-manuscript-flow > [data-dossier-relations]:empty {

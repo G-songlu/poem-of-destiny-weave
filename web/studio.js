@@ -3799,11 +3799,6 @@ async function renderCabinet({ sync, page, title, items, placeholder, categories
     const mode = activeProtocol.coord_mode === "2d" ? "2D 网格" : "1D 轴";
     return [name, ver, mode].filter(Boolean).join(" · ");
   })();
-  const reportEmptyExamples = [
-    ["双角实战对抗", "让【角色A】和【角色B】按当前协议跑一轮同骰运模拟对战，并收录战报回放。"],
-    ["新旧版本对照", "对比【角色A】的最新修改版和原版，跑一轮同骰运对照战报看改动影响。"],
-    ["二维战场推演", "用二维战场坐标（2D 网格）跑一场【角色A】对阵【角色B】，顺便测地形与奇袭。"],
-  ];
   main.innerHTML = `<section class="studio-cabinet${page === "events" ? " event-showcase" : ""}" data-cabinet="${page}"
     ${page === "events" ? "data-event-showcase" : ""} aria-label="${esc(title)}">
     ${page === "events" ? StudioControls.pageBanner({ title: "事件档案", titleId: "events-title" }) : archiveHeading(page)}
@@ -4002,16 +3997,18 @@ async function renderCabinet({ sync, page, title, items, placeholder, categories
     count.textContent = `${matches.length} ${page === "report" ? "份战报" : "条事件"}`;
     let previousGroup;
     const emptyMarkup = page === "report" && !items.length
-      ? `<div class="cabinet-empty-guide"><section class="studio-prompt-card" aria-label="模拟对战引导">
-          <div class="studio-prompt-mark">${window.StudioIcons?.icon?.("chat", 23) || ""}</div>
-          <div class="cabinet-empty-body">
-            <h3>在聊天里让助手跑一场模拟对战</h3>
-            <p>直接跟聊天助手说出参战角色或想对照的版本，助手会按现行协议${reportProtoLabel ? `（${esc(reportProtoLabel)}）` : ""}跑完批量同骰运模拟，并把战报与逐回合回放自动收录在这里。</p>
-            <ul class="cabinet-empty-examples">${reportEmptyExamples.map(([label, prompt]) =>
-              `<li><span class="cabinet-empty-example-text"><strong>${esc(label)}</strong><span>${esc(prompt)}</span></span>${StudioPrompt.button("复制", prompt)}</li>`
-            ).join("")}</ul>
-          </div>
-        </section></div>`
+      ? `<section class="cabinet-empty-guide report-onboarding" aria-label="3 步读懂战报展板">
+          <header class="report-onboarding-head">
+            ${cabinetIcon("swords", 16)}
+            <strong>3 步读懂战报展板</strong>
+            ${reportProtoLabel ? `<small>当前生效：${esc(reportProtoLabel)}</small>` : ""}
+          </header>
+          <ol class="report-onboarding-steps">
+            <li><span class="report-step-no" aria-hidden="true">①</span><div><b>在聊天里发起模拟对战</b><p>直接告诉聊天助手想让哪两位角色交手，或拿同一角色的新旧版本对照，也可顺口指定用一维轴还是二维网格（2D 战场）演练。</p></div></li>
+            <li><span class="report-step-no" aria-hidden="true">②</span><div><b>按现行协议跑同骰运批量推演</b><p>助手会自动读取你酒馆当前生效的战斗协议与角色面板，用同骰运跑完单局或多局对照，避免单次脸黑脸白失真。</p></div></li>
+            <li><span class="report-step-no" aria-hidden="true">③</span><div><b>回到展板看胜率与逐回合回放</b><p>结果自动收录在这里，可查看伤害、血蓝走势、站位与距离判定，随时检验强度平衡与机制手感。</p></div></li>
+          </ol>
+        </section>`
       : `<p class="quiet">${esc(empty)}</p>`;
     list.innerHTML = matches.length ? matches.map(({ item, index }) => {
       const label = group?.(item);
